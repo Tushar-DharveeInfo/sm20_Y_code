@@ -4,7 +4,8 @@ import { OpenSidebar24x24 } from '@n20a/libicon'
 import { Splitter, SplitterPanel, SplitterResizeEndEvent } from 'primereact/splitter'
 import { Key } from 'rc-tree/lib/interface'
 import './ExplorerContainer.css'
-import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums } from '../../constants/Feature';
+import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums, ProspectEnums } from '../../constants/Feature';
+import { FnIsProspectMenuFeature } from '../../shared/allcommon/searchfilter/FnGetClientExplorerAutoFilter';
 // import { FnFindNearestNodeByType } from '../../shared/allcommon/FnFindNearestNodeByType'
 import { useCommonVariableContext } from '../../shared/context/hooks/CommonVariableHooks'
 import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeHooks'
@@ -106,6 +107,9 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         Boolean(explorerContainerProps.headerText?.toLowerCase().includes("eqid")) ||
         Boolean(explorerContainerProps.selectedFeatureData?.Label?.toLowerCase().includes("eqid"));
 
+    const isProspect =
+        FnIsProspectMenuFeature(explorerContainerProps.featureId) ||
+        explorerContainerProps.selectedFeatureData?.MenuID === ProspectEnums.Prospect
     const saasCompanyItems: IActionLabelItem[] = useMemo(() => {
         const businesses = smDataContext.datasets?.businesses ?? [];
         return businesses
@@ -621,6 +625,29 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 const cid = info.cid!;
                 const bid = info.bid;
 
+                let contactsForBusiness = (smDataContext.datasets?.contacts ?? []).filter(
+                    (contact) => String(contact.bid ?? '').trim().toLowerCase() === bid.trim().toLowerCase()
+                );
+                try {
+                    const result = await firestore.queryDocuments({
+                        pathSegments: ['businesses', bid, 'contacts'],
+                    });
+                    if (Array.isArray(result?.data) && result.data.length > 0) {
+                        contactsForBusiness = result.data;
+                    }
+                } catch (e) {
+                    console.warn('Failed to check business contacts before deletion:', e);
+                }
+                if (contactsForBusiness.length === 1) {
+                    const message = 'The last contact for this business cannot be deleted individually. Delete the business to remove its contacts.';
+                    if (explorerContainerProps.handleShowUserMessage) {
+                        explorerContainerProps.handleShowUserMessage(message);
+                    } else {
+                        alert(message);
+                    }
+                    return;
+                }
+
                 // Delete from businesses/{bid}/contacts/{cid}
                 try {
                     await firestore.deleteDocument({
@@ -1115,7 +1142,8 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     // Business node selected -> + btn with label "Add New Contact for <selected business name>"
     // Contact node selected -> hide + button
     // Sidebar QA not found -> hide + button completely
-    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid;
+    // Prospect menus -> hide create business and create contact button
+    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isProspect;
     const addLabel = isRootNode
         ? "Add New Business"
         : selectedBusinessName

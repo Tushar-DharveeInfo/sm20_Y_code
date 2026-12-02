@@ -1,7 +1,6 @@
 import type { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IEqidDoc, IMfgRecord } from '../../../shared/context/allinterface/IRms';
 import Styles from '../../../shared/sidebar/rms/rmscollection/Style.json';
-import { getFullTicketsCached } from '../../tickets/allcommon/TicketsDataStore';
 
 export function normalizeKey(key: string): string {
     return (key || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '_');
@@ -95,44 +94,12 @@ export function extractShapeStylesForEqid(eqidRecord: any, eqid: string): IShape
 
 /**
  * Ensures we have a non-empty list of EQID records.
- * Falls back to synthesizing from tickets if no EQID documents exist yet.
+ * Returns empty array if no EQID documents exist.
  */
 function ensureEqidRecords(rawRecords: IEqidDoc[]): IEqidDoc[] {
     if (Array.isArray(rawRecords) && rawRecords.length > 0) {
         return rawRecords;
     }
-
-    // Fallback: extract tickets from cache
-    const tickets = getFullTicketsCached();
-    if (Array.isArray(tickets) && tickets.length > 0) {
-        return tickets.map((t, idx) => {
-            const mfg = String(t.mfg || 'Generic Vendor').trim();
-            const prodline = String(t.prodline || 'Standard Series').trim();
-            const eqtype = String(t.eqtype || 'Network Node').trim();
-            const prodno = String(t.prodno || `PRD-${100 + idx}`).trim();
-            const eqid = String((t as any).eqid || (t as any).EQID || `0${mfg.substring(0, 3).toUpperCase()}${String(idx + 1).padStart(3, '0')}`);
-
-            return {
-                ticketid: t.ticketid,
-                bid: t.bid,
-                cid: t.cid,
-                EQID: eqid,
-                eqid: eqid,
-                Manufacturer: mfg,
-                mfg: mfg,
-                ProdLine: prodline,
-                prodline: prodline,
-                EqType: eqtype,
-                eqtype: eqtype,
-                ProdNo: prodno,
-                prodno: prodno,
-                Acronym: mfg.substring(0, 4).toUpperCase(),
-                Description: t.moreinfo || `${mfg} ${prodline} ${eqtype}`,
-                lastupdated: t.lastupdated,
-            } as unknown as IEqidDoc;
-        });
-    }
-
     return [];
 }
 
@@ -154,6 +121,9 @@ export function buildEqidByMfgTree(
     mfgRecords?: IMfgRecord[]
 ): ITreeNode[] {
     const eqidRecords = ensureEqidRecords(rawEqidRecords);
+    if (!eqidRecords || eqidRecords.length === 0) {
+        return [];
+    }
 
     // Map: mfgName -> Map<prodline, Map<eqtype, IEqidDoc[]>>
     const mfgMap = new Map<string, Map<string, Map<string, IEqidDoc[]>>>();
@@ -166,25 +136,53 @@ export function buildEqidByMfgTree(
         }
     }
 
+    const canonicalMfgMap = new Map<string, string>();
+    const canonicalProdlineMap = new Map<string, Map<string, string>>();
+    const canonicalEqtypeMap = new Map<string, Map<string, string>>();
+
     for (let i = 0; i < eqidRecords.length; i++) {
         const record = eqidRecords[i];
         const rawMfg = String(
             record.Manufacturer || (record as any).mfg || (record as any).mfgname || (record as any).Mfg || (record as any).Acronym || 'Generic'
-        ).trim();
-        const mfg = rawMfg || 'Generic';
+        ).trim() || 'Generic';
+        const mfgNorm = normalizeKey(rawMfg);
+        let mfg = canonicalMfgMap.get(mfgNorm);
+        if (!mfg) {
+            mfg = rawMfg;
+            canonicalMfgMap.set(mfgNorm, mfg);
+        }
 
         const rawProd = String(
-            record.ProdLine || (record as any).prodline || (record as any).ProductLine || (record as any).productline || 'General'
-        ).trim();
-        const prodline = rawProd || 'General';
+            (record as any).ProdLine || (record as any).prodline || record.MfgProdLine || (record as any).ProductLine || (record as any).productline || 'General'
+        ).trim() || 'General';
+        if (!canonicalProdlineMap.has(mfgNorm)) {
+            canonicalProdlineMap.set(mfgNorm, new Map());
+        }
+        const mfgProdMap = canonicalProdlineMap.get(mfgNorm)!;
+        const prodNorm = normalizeKey(rawProd);
+        let prodline = mfgProdMap.get(prodNorm);
+        if (!prodline) {
+            prodline = rawProd;
+            mfgProdMap.set(prodNorm, prodline);
+        }
 
         const rawEqType = String(
-            record.EqType || (record as any).eqtype || (record as any).EquipmentType || (record as any).equipmenttype || (record as any).mfgeqtype || 'General'
-        ).trim();
-        const eqtype = rawEqType || 'General';
+            record.Eqtype || record.MfgEqtype || (record as any).EqType || (record as any).eqtype || (record as any).EquipmentType || (record as any).equipmenttype || 'General'
+        ).trim() || 'General';
+        const eqtypeScope = `${mfgNorm}__${prodNorm}`;
+        if (!canonicalEqtypeMap.has(eqtypeScope)) {
+            canonicalEqtypeMap.set(eqtypeScope, new Map());
+        }
+        const mfgEqtypeMap = canonicalEqtypeMap.get(eqtypeScope)!;
+        const eqtypeNorm = normalizeKey(rawEqType);
+        let eqtype = mfgEqtypeMap.get(eqtypeNorm);
+        if (!eqtype) {
+            eqtype = rawEqType;
+            mfgEqtypeMap.set(eqtypeNorm, eqtype);
+        }
 
         const rawEqid = String(
-            record.EQID || (record as any).eqid || (record as any).id || (record as any).ticketid || `EQID_${i + 1}`
+            record.eqid || (record as any).EQID || (record as any).id || (record as any).ticketid || `EQID_${i + 1}`
         ).trim();
         const eqid = rawEqid || `EQID_${i + 1}`;
 
@@ -205,12 +203,12 @@ export function buildEqidByMfgTree(
 
         // Deduplicate EQIDs within the same EqType
         const existingIdx = eqidList.findIndex(
-            (e) => String(e.EQID || (e as any).eqid || '').trim().toLowerCase() === eqid.toLowerCase()
+            (e) => String(e.eqid || (e as any).EQID || '').trim().toLowerCase() === eqid.toLowerCase()
         );
         if (existingIdx >= 0) {
             eqidList[existingIdx] = { ...eqidList[existingIdx], ...record };
         } else {
-            eqidList.push({ ...record, EQID: eqid, eqid: eqid });
+            eqidList.push({ ...record, eqid: eqid, EQID: eqid } as any);
         }
     }
 
@@ -240,7 +238,7 @@ export function buildEqidByMfgTree(
                 const eqTypeKey = eqtypeNodeKey(mfg, prodline, eqtype);
                 const eqidList = eqtypeMap.get(eqtype)!;
                 const sortedEqids = [...eqidList].sort((a, b) =>
-                    String(a.EQID || (a as any).eqid || '').localeCompare(String(b.EQID || (b as any).eqid || ''))
+                    String(a.eqid || (a as any).EQID || '').localeCompare(String(b.eqid || (b as any).EQID || ''))
                 );
                 const eqidNodes: ITreeNode[] = [];
 
@@ -248,10 +246,10 @@ export function buildEqidByMfgTree(
                 totalEqidsForMfg += sortedEqids.length;
 
                 for (const eqidRecord of sortedEqids) {
-                    const eqid = String(eqidRecord.EQID || (eqidRecord as any).eqid || '').trim();
+                    const eqid = String(eqidRecord.eqid || (eqidRecord as any).EQID || '').trim();
                     const eKey = eqidNodeKey(mfg, prodline, eqtype, eqid);
 
-                    const prodno = String(eqidRecord.prodno || eqidRecord.ProdNo || '').trim();
+                    const prodno = String((eqidRecord as any).prodno || (eqidRecord as any).ProdNo || eqidRecord.MfgProdNo || '').trim();
                     const ticketid = String(eqidRecord.ticketid || eqid).trim();
 
                     // Under each EQID node, display its associated ShapeStyles with nodeType: "ShapeStyle"
@@ -260,17 +258,22 @@ export function buildEqidByMfgTree(
                         const styleKey = shapestyleNodeKey(eqid, style.id);
                         return {
                             key: styleKey,
+                            NodeEntID: style.id,
+                            stepNo: 0,
+                            parentEntID: eKey,
+                            Description: style.description,
                             title: style.name,
+                            children: [],
+                            treetype: 'ShapeStyle',
                             Name: style.name,
+                            Type: 'ShapeStyle',
+                            icon: null,
+                            HasChildren: 0,
                             TableLabel: style.name,
                             NodeType: 'ShapeStyle',
-                            treetype: 'ShapeStyle',
                             nodeType: 'ShapeStyle',
                             NodeEntityname: 'ShapeStyle',
-                            parentEntID: eKey,
                             isLeaf: true,
-                            HasChildren: 0,
-                            children: [],
                             eqid: eqid,
                             EQID: eqid,
                             ticketid: ticketid,
@@ -294,19 +297,29 @@ export function buildEqidByMfgTree(
                     // Set nodeType: "EQID" for EQID nodes
                     const eqidTitle = prodno ? `${eqid} (${prodno})` : eqid;
                     eqidNodes.push({
+                        ...eqidRecord,
                         key: eKey,
+                        NodeEntID: eqid,
+                        stepNo: 0,
+                        parentEntID: eqTypeKey,
+                        Description: String(eqidRecord.MfgDesc || (eqidRecord as any).Description || (eqidRecord as any).moreinfo || ''),
                         title: eqidTitle,
+                        children: shapeStyleNodes,
+                        treetype: 'EQID',
                         Name: eqid,
+                        Type: 'EQID',
+                        icon: null,
+                        HasChildren: shapeStyleNodes.length,
                         TableLabel: eqidTitle,
                         NodeType: 'EQID',
-                        treetype: 'EQID',
                         nodeType: 'EQID',
                         NodeEntityname: 'EQID',
-                        parentEntID: eqTypeKey,
+                        isLeaf: shapeStyleNodes.length === 0,
                         eqid: eqid,
                         EQID: eqid,
                         ticketid: ticketid,
                         prodno: prodno,
+                        ProdNo: prodno,
                         mfg: mfg,
                         Manufacturer: mfg,
                         prodline: prodline,
@@ -315,50 +328,56 @@ export function buildEqidByMfgTree(
                         EqType: eqtype,
                         eqidRecord: eqidRecord,
                         mfgName: mfg,
-                        isLeaf: shapeStyleNodes.length === 0,
-                        HasChildren: shapeStyleNodes.length,
-                        children: shapeStyleNodes,
-                        ...eqidRecord,
                     });
                 }
 
                 eqTypeNodes.push({
                     key: eqTypeKey,
+                    NodeEntID: eqTypeKey,
+                    stepNo: 0,
+                    parentEntID: prodLineKey,
+                    Description: eqtype,
                     title: `${eqtype} (${eqidNodes.length})`,
+                    children: eqidNodes,
+                    treetype: 'EqType',
                     Name: eqtype,
+                    Type: 'EqType',
+                    icon: null,
+                    HasChildren: eqidNodes.length,
                     TableLabel: eqtype,
                     NodeType: 'EqType',
-                    treetype: 'EqType',
                     nodeType: 'EqType',
                     NodeEntityname: 'EqType',
-                    parentEntID: prodLineKey,
                     mfgName: mfg,
                     prodline: prodline,
                     eqtype: eqtype,
                     totalEqids: eqidNodes.length,
                     isLeaf: eqidNodes.length === 0,
-                    HasChildren: eqidNodes.length,
-                    children: eqidNodes,
                 });
             }
 
             prodLineNodes.push({
                 key: prodLineKey,
+                NodeEntID: prodLineKey,
+                stepNo: 0,
+                parentEntID: mfgKey,
+                Description: prodline,
                 title: `${prodline} (${eqTypeNodes.length})`,
+                children: eqTypeNodes,
+                treetype: 'ProdLine',
                 Name: prodline,
+                Type: 'ProdLine',
+                icon: null,
+                HasChildren: eqTypeNodes.length,
                 TableLabel: prodline,
                 NodeType: 'ProdLine',
-                treetype: 'ProdLine',
                 nodeType: 'ProdLine',
                 NodeEntityname: 'ProdLine',
-                parentEntID: mfgKey,
                 mfgName: mfg,
                 prodline: prodline,
                 totalEqtypes: eqTypeNodes.length,
                 totalEqids: totalEqidsForProdline,
                 isLeaf: eqTypeNodes.length === 0,
-                HasChildren: eqTypeNodes.length,
-                children: eqTypeNodes,
             });
         }
 
@@ -367,14 +386,21 @@ export function buildEqidByMfgTree(
 
         mfgNodes.push({
             key: mfgKey,
+            NodeEntID: mfgKey,
+            stepNo: 0,
+            parentEntID: ROOT_KEY,
+            Description: mfg,
             title: `${mfg} (${prodLineNodes.length})`,
+            children: prodLineNodes,
+            treetype: 'Mfg',
             Name: mfg,
+            Type: 'Mfg',
+            icon: null,
+            HasChildren: prodLineNodes.length,
             TableLabel: mfg,
             NodeType: 'Mfg',
-            treetype: 'Mfg',
             nodeType: 'Mfg',
             NodeEntityname: 'Mfg',
-            parentEntID: ROOT_KEY,
             mfgName: mfg,
             acronym: acronym,
             mfgRecord: matchedRecord,
@@ -382,25 +408,31 @@ export function buildEqidByMfgTree(
             totalEqtypes: totalEqtypesForMfg,
             totalEqids: totalEqidsForMfg,
             isLeaf: prodLineNodes.length === 0,
-            HasChildren: prodLineNodes.length,
-            children: prodLineNodes,
         });
+    }
+
+    if (mfgNodes.length === 0) {
+        return [];
     }
 
     const rootNode: ITreeNode = {
         key: ROOT_KEY,
+        NodeEntID: ROOT_KEY,
+        stepNo: 0,
+        parentEntID: null,
+        Description: 'Manufacturers',
         title: `Manufacturers (${mfgNodes.length})`,
+        children: mfgNodes,
+        treetype: 'Root',
         Name: `Manufacturers (${mfgNodes.length})`,
+        Type: 'Root',
+        icon: null,
+        HasChildren: mfgNodes.length,
         TableLabel: `Manufacturers (${mfgNodes.length})`,
         NodeType: 'Root',
-        treetype: 'Root',
         nodeType: 'Root',
         NodeEntityname: 'Root',
-        NodeEntID: ROOT_KEY,
-        parentEntID: null,
         isLeaf: mfgNodes.length === 0,
-        HasChildren: mfgNodes.length,
-        children: mfgNodes,
     };
 
     return [rootNode];

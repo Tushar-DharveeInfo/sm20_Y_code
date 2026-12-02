@@ -1,4 +1,5 @@
 import type { IDeploymentEnv } from "../../allinterface/IApiResponse";
+import type { IAxiosInterceptorDeps } from "@n20a/libaxios";
 
 interface IFeatureItem {
     PopupQa?: boolean;
@@ -81,6 +82,9 @@ interface IMainApp {
     setDeploymentVars: React.Dispatch<
         React.SetStateAction<IDeploymentEnv[]>
     >;
+
+    firebaseToken: string | null;
+    deps: IAxiosInterceptorDeps;
 
 
 

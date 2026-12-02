@@ -2,7 +2,8 @@ import { createContext, useEffect, useMemo, useState, useCallback } from "react"
 import { IFeatureItem, IMainApp, IUserAuthSession, IAp } from "../allinterface/IMainApp";
 import { IAppContextWrapper } from "../allinterface/IAppContextWrapper";
 import { IStatusBar } from "../allinterface/IStatusBar";
-import { useFileDownload } from "@n20a/libfsdb";
+import { useFileDownload, useFirebaseIdToken } from "@n20a/libfsdb";
+import type { IAxiosInterceptorDeps } from "@n20a/libaxios";
 import { fnFilterPermittedFeatures } from "../../allcommon/menu/FnFeatureNodeType";
 import { LoadJson } from "../../allcommon/LoadJson";
 import type { IDeploymentEnv } from "../../allinterface/IApiResponse";
@@ -23,6 +24,21 @@ function MainAppProvider({ children }: IAppContextWrapper) {
     const [ap, setAp] = useState<IAp[]>();
     const folderName = authSession?.baseFolder ?? "";
     const { downloadSingleFile } = useFileDownload();
+
+    const firebaseToken = useFirebaseIdToken();
+    console.log('firebaseToken', firebaseToken)
+
+    // Memoize Axios interceptor dependencies for authenticated requests
+    const deps = useMemo<IAxiosInterceptorDeps>(() => {
+        const cfg = (window as Window & { APP_CONFIG?: Record<string, string> }).APP_CONFIG ?? {};
+        return {
+            getBaseApiUrl: () => (cfg.CLOUDRUN_URL ?? 'http://localhost:8080'),
+            getSessionId: () => (firebaseToken ? `Bearer ${firebaseToken}` : null),
+            sessionHeaderName: 'Authorization',
+            defaultTimeoutMs: 30000,
+        };
+    }, [firebaseToken]);
+    console.log('firebaseToken deps', deps)
 
     useEffect(() => {
         let cancelled = false;
@@ -112,7 +128,8 @@ function MainAppProvider({ children }: IAppContextWrapper) {
             ap,
             setAp,
             getApValue,
-
+            firebaseToken,
+            deps,
         }),
         [
             featureRecords,
@@ -121,6 +138,8 @@ function MainAppProvider({ children }: IAppContextWrapper) {
             deploymentVars,
             authSession,
             fetchApRecords,
+            firebaseToken,
+            deps,
         ]
     );
 

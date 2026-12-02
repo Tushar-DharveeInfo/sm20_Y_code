@@ -921,11 +921,11 @@ const Reminder = (reminderProps: IReminder) => {
 						/>
 					</div>
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
-						{loading && (
+						{/* {loading && (
 							<div className="nz-notes-loading" style={{ textAlign: 'center' }}>
 								<Label uniqueName="reminder-loading" label="Loading Reminders..." />
 							</div>
-						)}
+						)} */}
 						{error && (
 							<div className="nz-notes-error" style={{ color: 'var(--danger, #ff4d4f)' }}>
 								<Label uniqueName="reminder-error" label={typeof error === 'string' ? error : 'Failed to load Reminders	'} />

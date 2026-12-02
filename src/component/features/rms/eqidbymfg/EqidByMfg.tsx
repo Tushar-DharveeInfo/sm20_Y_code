@@ -161,6 +161,13 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 node: rootNode,
                 selectedNodes: [rootNode],
             });
+        } else if (treeData.length === 0 && hasInitializedRef.current) {
+            hasInitializedRef.current = false;
+            setExpandedKeys([]);
+            setSelectedKeys([]);
+            setSelectedNode(null);
+            setSelectedNodeInfo(null);
+            setActiveTicketCard(null);
         }
     }, [treeData]);
 
@@ -688,7 +695,7 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                     >
                         {isLoading && <Label uniqueName={`${uniqueName}-loading`} label="loading..." />}
                         {!isLoading && treeData.length === 0 && (
-                            <div style={{ padding: 12 }}>
+                            <div className='nz-wh-100 nz-d-flex-hv-left nz-eqid-by-mfg-detail-empty'>
                                 <Label uniqueName={`${uniqueName}-empty`} label="No EQID records found" />
                             </div>
                         )}
@@ -704,6 +711,7 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                                 defaultSelectedKeys={selectedKeys}
                                 defaultSelectedNodeInfo={selectedNodeInfo || undefined}
                                 autoFocus={false}
+                                allowVirtual={true}
                                 handleNodeSelect={handleNodeSelect}
                                 handleNodeExpand={handleNodeExpand}
                                 handleKebabMenuSelect={handleKebabMenuSelect}

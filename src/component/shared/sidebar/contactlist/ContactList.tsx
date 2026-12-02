@@ -240,6 +240,16 @@ const ContactList = (props: IContactList) => {
             return;
         }
 
+        if (businessContacts.length <= 1) {
+            const msg = "The last contact for this business cannot be deleted individually. Delete the business to remove its contacts.";
+            if (props.handleShowUserMessage) {
+                props.handleShowUserMessage(msg);
+            } else {
+                alert(msg);
+            }
+            return;
+        }
+
         const name = contact.cname || contact.cid;
         setContactToDelete(contact);
         setConfirmMessage(`Are you sure you want to delete contact "${name}"?`);
@@ -255,6 +265,13 @@ const ContactList = (props: IContactList) => {
         try {
             if (deleteContact) {
                 await deleteContact(targetContact.cid);
+                try {
+                    await smDataContext.createActivityLog?.(
+                        `Deleted contact "${targetContact.cname || targetContact.cid}" (${targetContact.cid}) from business ${targetContact.bid || bid} successfully.`
+                    );
+                } catch (logErr) {
+                    console.warn("ContactList: activity log failed after contact deletion:", logErr);
+                }
             }
             if (smDataContext?.updateDataset && smDataContext.datasets?.contacts) {
                 const remaining = smDataContext.datasets.contacts.filter((c) => c.cid !== targetContact.cid);

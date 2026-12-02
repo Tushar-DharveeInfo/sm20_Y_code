@@ -352,6 +352,11 @@ const TreeForHierarchicalDataContainer = (treeContainerHierarchicalDataProps: IT
     function handleNodeSelect(selectedKeys: Key[], info: ISelectedNodeInfo, expandedNodeKeys?: Key[]) {
         if (expandedNodeKeys) {
             setDefaultExpandedKeys(expandedNodeKeys);
+            propsRef.current.handleNodeExpand?.(expandedNodeKeys, {
+                node: info.node,
+                expanded: true,
+                nativeEvent: info.nativeEvent as MouseEvent
+            });
         }
         setDefaultSelectedKeys([info.node.key]);
         setDefaultSelectedNodeInfo(info);
@@ -397,6 +402,7 @@ const TreeForHierarchicalDataContainer = (treeContainerHierarchicalDataProps: IT
                     allowEdit={currentProps.allowEdit}
                     allowDelete={currentProps.allowDelete}
                     disableAdd={currentProps.disableAdd}
+                    allowVirtual={treeContainerHierarchicalDataProps.allowVirtual}
                     disableEdit={currentProps.disableEdit}
                     disableDelete={currentProps.disableDelete}
                     allowCheckStrictly={currentProps.featureTreeProps.allowCheckStrictly}
@@ -426,4 +432,4 @@ const TreeForHierarchicalDataContainer = (treeContainerHierarchicalDataProps: IT
     )
 }
 const MemoizedTreeForHierarchicalDataContainer = React.memo(TreeForHierarchicalDataContainer);
-export { MemoizedTreeForHierarchicalDataContainer as TreeForHierarchicalDataContainer }
+export { MemoizedTreeForHierarchicalDataContainer as TreeForHierarchicalDataContainer }

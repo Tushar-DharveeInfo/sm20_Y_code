@@ -185,6 +185,10 @@ const TreeControl = (treeControlProps: ITreeControl) => {
           mergedArray
         );
       }
+      propsRef.current.handleNodeExpand?.(mergedArray, info);
+    } else {
+      setExpandedKeys(expandedNodeKeys);
+      propsRef.current.handleNodeExpand?.(expandedNodeKeys, info);
     }
   }, []);
 
@@ -208,6 +212,7 @@ const TreeControl = (treeControlProps: ITreeControl) => {
       selectedNode,
       expandedNodeKeys
     );
+    propsRef.current.handleNodeExpand?.(expandedNodeKeys, info);
   }, []);
 
   // Helper to handle node collapse
@@ -236,6 +241,7 @@ const TreeControl = (treeControlProps: ITreeControl) => {
       updatedExpandedKeys,
       true
     );
+    propsRef.current.handleNodeExpand?.(updatedExpandedKeys, info);
   }, [removeKeysRecursively]);
 
   // Placeholder handlers
@@ -382,6 +388,10 @@ const TreeControl = (treeControlProps: ITreeControl) => {
 
   const onActiveChange = useCallback((key: Key) => {
     if (key) {
+      if (propsRef.current.allowVirtual) {
+        treeRef.current?.scrollTo({ key });
+        return;
+      }
       const activeNode = document?.querySelector(
         ".rc-tree-treenode-active"
       ) as HTMLElement | null;
@@ -462,6 +472,13 @@ const TreeControl = (treeControlProps: ITreeControl) => {
 
   useEffect(() => {
     if (!selectedNodeInfo || !treeDivRef.current) return;
+
+    if (propsRef.current.allowVirtual) {
+      if (treeRef.current && selectedNodeInfo.node?.key) {
+        treeRef.current.scrollTo({ key: selectedNodeInfo.node.key });
+      }
+      return;
+    }
 
     const raf = requestAnimationFrame(() => {
       const container = treeDivRef.current;
@@ -552,6 +569,7 @@ const TreeControl = (treeControlProps: ITreeControl) => {
           treeData={treeData}
           activeKey={activeKey ?? null}
           selectable={!isDragging}
+          allowVirtual={treeControlProps.allowVirtual || false}
           allowMultiple={treeControlProps.allowMultiple || false}
           allowIcon={treeControlProps.allowIcon || false}
           allowDefaultExpandAll={treeControlProps.allowDefaultExpandAll || false}

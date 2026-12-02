@@ -585,7 +585,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                         contact: checkedContacts?.[0],
                     }
                 );
-                setHtmlContent(resolvedContent);
+                setHtmlContent(resolvedContent.replace(/\[#|#\]/g, ""));
             } else {
                 // API not working in HTML if no response
                 setHtmlContent("<p>API not working</p>");

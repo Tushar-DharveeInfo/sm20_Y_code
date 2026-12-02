@@ -428,7 +428,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                         contact: targetContacts?.[0],
                     }
                 );
-                setHtmlContent(resolvedContent);
+                setHtmlContent(resolvedContent.replace(/\[#|#\]/g, ""));
             } else {
                 setHtmlContent("<p>Template content not found</p>");
             }

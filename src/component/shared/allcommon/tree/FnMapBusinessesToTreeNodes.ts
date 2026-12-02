@@ -27,7 +27,8 @@ const FnMapBusinessesToTreeNodes = (
     const seenBids = new Set<string>();
     const uniqueBusinesses: IBusinessDoc[] = [];
     for (const b of businesses) {
-        const cleanBid = (b.bid || (b as any).EntID || (b as any).id || '').toLowerCase();
+        const rawBid = b.bid ? String(b.bid) : String((b as any).cid || (b as any).EntID || (b as any).id || '');
+        const cleanBid = rawBid.toLowerCase();
         if (cleanBid && !seenBids.has(cleanBid)) {
             seenBids.add(cleanBid);
             uniqueBusinesses.push(b);
@@ -35,40 +36,45 @@ const FnMapBusinessesToTreeNodes = (
     }
 
     return uniqueBusinesses.map((business: any) => {
+        const id = business.bid ? String(business.bid) : String(business.cid || business.EntID || business.id || '');
+        const nodeName = business.bname?.trim() ? business.bname : (business.name || business.whattodo || business.cid || "Business");
+        const nodeStatus = business.status || business.bstatus || business.whattodo || "";
+        const nodeVerified = Boolean(business.verified ?? business.bverified);
+
         const treeNode: ITreeNode = {
-            key: business.bid,
-            NodeEntID: business.bid,
-            EntID: business.bid,
+            key: id,
+            NodeEntID: id,
+            EntID: id,
             NodeEntityname: "Business",
             NodeType: "Business",
-            Name: business.bname?.trim() ? business.bname : "Business",
-            Description: business.status,
-            NodeState: business.status,
-            IsAuthorized: business.verified,
-            title: business.bname?.trim() ? business.bname : "Business",
+            Name: nodeName,
+            Description: nodeStatus,
+            NodeState: nodeStatus,
+            IsAuthorized: nodeVerified,
+            title: nodeName,
             icon: null,
             children: [],
             treetype: "Business",
-            Type: business.btype,
+            Type: business.btype || business.type,
             parentEntID: null,
             stepNo: 0,
             HasChildren: 1,
             isLeaf: false,
             checkable: false,
-            bid: business.bid,
-            btype: business.btype,
-            salesexec: business.salesexec,
-            country: business.country,
-            state: business.state,
+            bid: id,
+            btype: business.btype || business.type,
+            salesexec: business.salesexec || business.bsalesexec,
+            country: business.country || business.bcountry,
+            state: business.state || business.bstate,
             daysnoticeperiod: business.daysnoticeperiod,
             mmfinyear: business.mmfinyear,
             relatedbids: business.relatedbids,
             datecreated: business.datecreated,
             dateupdated: business.dateupdated,
-            verified: business.verified,
-            status: business.status,
-            bname: business.bname,
-            tag: business.tag,
+            verified: nodeVerified,
+            status: nodeStatus,
+            bname: business.bname || business.name || id,
+            tag: business.tag || business.btag,
         };
 
         if (featureTreeProps && featureId) {

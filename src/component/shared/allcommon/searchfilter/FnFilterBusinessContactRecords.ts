@@ -511,7 +511,7 @@ export function filterBusinessRecords(
     return businesses.filter((business) => {
         // Feature: Followup, where verified === true
         if (isFollowup) {
-            if (!isTruthyFlag(business.bverified)) {
+            if (!isTruthyFlag(business.bverified ?? (business as any).verified)) {
                 return false;
             }
         } else if (isRecent) {
@@ -524,12 +524,10 @@ export function filterBusinessRecords(
                 return false;
             }
         } else if (isPast) {
-            if (cutoffTime === undefined) {
-                return false;
-            }
             const rawDate = (business as any).lastupdated || business.dateupdated || business.datecreated;
             const recordTime = rawDate ? new Date(rawDate).getTime() : NaN;
-            if (Number.isNaN(recordTime) || recordTime >= cutoffTime) {
+            // Past includes records without a usable date; apply the cutoff only when both dates exist.
+            if (!Number.isNaN(recordTime) && cutoffTime !== undefined && recordTime >= cutoffTime) {
                 return false;
             }
         }

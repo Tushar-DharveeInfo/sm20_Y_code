@@ -80,6 +80,7 @@ interface ITreeForHierarchicalDataContainer {
     disableEdit?: boolean; //To disable Edit
     disableDelete?: boolean; // To disable Delete
     allowMultiple?: boolean; // Whether multiple node selection is allowed
+    allowVirtual?: boolean;
     className?: string; // Optional CSS class name for styling
     treeDataFor?: string; // This is used for Device Model whether it is "0" forLibrary 
     allowGenerateUID?: boolean // it will create unic key of tree node

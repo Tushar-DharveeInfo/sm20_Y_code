@@ -17,6 +17,7 @@ import { useSmDataContext } from '../context/hooks/SmDataHooks.ts'
 import {
   FnGetClientExplorerAutoFilter,
   FnIsClientOrProspectFeature,
+  FnIsProspectMenuFeature,
   FnIsTicketsNoFilterFeature,
 } from '../allcommon/searchfilter/FnGetClientExplorerAutoFilter.ts'
 import { FnAddSubNode } from '../allcommon/tree/FnAddSubNode.ts'
@@ -164,18 +165,36 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   treeDataRef.current = treeData
   originalTreeDataRef.current = originalTreeData
 
+  const logTreeStatusChange = useCallback(async (
+    action: 'unapproved' | 'block' | 'delete',
+    nodeType: 'contact' | 'business',
+    bid: string,
+    cid?: string
+  ) => {
+    const message = nodeType === 'contact'
+      ? `Status changed to [${action}] for contact: ${cid ?? ''} of business: ${bid}`
+      : `Status changed to [${action}] for business: ${bid}`
+    try {
+      await smDataContext.createActivityLog?.(message)
+    } catch (err) {
+      console.warn('Tree status activity log failed:', err)
+    }
+  }, [smDataContext.createActivityLog])
+
   const fetchContactsFromApi = useCallback(async (bid: string): Promise<Record<string, unknown>[]> => {
     if (!bid) return []
     try {
+      const isProspect = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId);
+      const parentCol = isProspect ? 'prospects' : 'businesses';
       const res = await firestore.queryDocuments({
-        pathSegments: ['businesses', bid, 'contacts'],
+        pathSegments: [parentCol, bid, 'contacts'],
       })
       return (res?.data ?? []) as Record<string, unknown>[]
     } catch (err) {
       console.warn('fetchContactsFromApi error for bid:', bid, err)
       return []
     }
-  }, [firestore])
+  }, [firestore, treeExplorerContainerProps.featureId])
 
 
 
@@ -255,15 +274,19 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           }
         }
 
+        const isProspect = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId);
+        const parentCol = isProspect ? 'prospects' : 'businesses';
+
         if (isUnapproved) {
           targetNode.verified = false;
           targetNode.IsAuthorized = false;
           if (isContact) {
             void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
+              pathSegments: [parentCol, parentBid, 'contacts', cid],
               data: { verified: false, monitor: false },
               allowedKeys: ['verified', 'monitor'],
-            }).catch((err) => console.warn('firestore updateDocument contact unapproved error:', err));
+            }).then(() => logTreeStatusChange('unapproved', 'contact', parentBid, cid))
+              .catch((err) => console.warn('firestore updateDocument contact unapproved error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, verified: false, monitor: false } : c
@@ -272,10 +295,18 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           } else {
             const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
             void firestore.updateDocument({
-              pathSegments: ['businesses', bid],
+              pathSegments: [parentCol, bid],
               data: { verified: false },
               allowedKeys: ['verified'],
-            }).catch((err) => console.warn('firestore updateDocument business unapproved error:', err));
+            }).then(() => logTreeStatusChange('unapproved', 'business', bid))
+              .catch((err) => console.warn('firestore updateDocument business unapproved error:', err));
+            if (isProspect && smDataContext.prospects) {
+              const updated = (smDataContext.prospects as any[]).map((p) =>
+                String(p.bid || p.cid || p.id).toLowerCase() === bid.toLowerCase() ? { ...p, verified: false, bverified: false } : p
+              );
+              smDataContext.setProspects?.(updated);
+              smDataContext.setDatasets?.((prev) => ({ ...prev, prospects: updated }));
+            }
             if (smDataContext.datasets?.businesses) {
               smDataContext.updateDataset('businesses', smDataContext.datasets.businesses.map((b) =>
                 String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, verified: false } : b
@@ -288,10 +319,11 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           targetNode.Description = 'Blocked';
           if (isContact) {
             void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
+              pathSegments: [parentCol, parentBid, 'contacts', cid],
               data: { status: 'Blocked' },
               allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument contact Blocked error:', err));
+            }).then(() => logTreeStatusChange('block', 'contact', parentBid, cid))
+              .catch((err) => console.warn('firestore updateDocument contact Blocked error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'Blocked' } : c
@@ -300,10 +332,18 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           } else {
             const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
             void firestore.updateDocument({
-              pathSegments: ['businesses', bid],
+              pathSegments: [parentCol, bid],
               data: { status: 'Blocked' },
               allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument business Blocked error:', err));
+            }).then(() => logTreeStatusChange('block', 'business', bid))
+              .catch((err) => console.warn('firestore updateDocument business Blocked error:', err));
+            if (isProspect && smDataContext.prospects) {
+              const updated = (smDataContext.prospects as any[]).map((p) =>
+                String(p.bid || p.cid || p.id).toLowerCase() === bid.toLowerCase() ? { ...p, status: 'Blocked' } : p
+              );
+              smDataContext.setProspects?.(updated);
+              smDataContext.setDatasets?.((prev) => ({ ...prev, prospects: updated }));
+            }
             if (smDataContext.datasets?.businesses) {
               smDataContext.updateDataset('businesses', smDataContext.datasets.businesses.map((b) =>
                 String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, status: 'Blocked' } : b
@@ -316,10 +356,11 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           targetNode.Description = 'deleted';
           if (isContact) {
             void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
+              pathSegments: [parentCol, parentBid, 'contacts', cid],
               data: { status: 'deleted' },
               allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument contact deleted error:', err));
+            }).then(() => logTreeStatusChange('delete', 'contact', parentBid, cid))
+              .catch((err) => console.warn('firestore updateDocument contact deleted error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'deleted' } : c
@@ -328,10 +369,18 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           } else {
             const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
             void firestore.updateDocument({
-              pathSegments: ['businesses', bid],
+              pathSegments: [parentCol, bid],
               data: { status: 'deleted' },
               allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument business deleted error:', err));
+            }).then(() => logTreeStatusChange('delete', 'business', bid))
+              .catch((err) => console.warn('firestore updateDocument business deleted error:', err));
+            if (isProspect && smDataContext.prospects) {
+              const updated = (smDataContext.prospects as any[]).map((p) =>
+                String(p.bid || p.cid || p.id).toLowerCase() === bid.toLowerCase() ? { ...p, status: 'deleted' } : p
+              );
+              smDataContext.setProspects?.(updated);
+              smDataContext.setDatasets?.((prev) => ({ ...prev, prospects: updated }));
+            }
             if (smDataContext.datasets?.businesses) {
               smDataContext.updateDataset('businesses', smDataContext.datasets.businesses.map((b) =>
                 String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, status: 'deleted' } : b
@@ -348,7 +397,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         });
       }
     }
-  }, [treeExplorerContainerProps.handleKebabMenuSelect, treeExplorerContainerProps.featureId, defaultSelectedNodeInfo, smDataContext, firestore, commonVariableContext]);
+  }, [treeExplorerContainerProps.handleKebabMenuSelect, treeExplorerContainerProps.featureId, defaultSelectedNodeInfo, smDataContext, firestore, commonVariableContext, logTreeStatusChange]);
 
   const selectNode = (
     node: ITreeNode,
@@ -372,8 +421,10 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   }
 
   const setBusinessTree = (nodes: ITreeNode[], targetIdToSelect?: string, isMenuSwitch?: boolean) => {
-    const rawRootLabel = treeExplorerContainerProps.wrapWithRootLabel ?? 'Businesses'
-    const baseLabel = rawRootLabel.replace(/\s*\(\d+\)$/, '').trim() || 'Businesses'
+    const isProspect = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId);
+    const defaultLabel = 'Businesses';
+    const rawRootLabel = treeExplorerContainerProps.wrapWithRootLabel ?? defaultLabel;
+    const baseLabel = rawRootLabel.replace(/\s*\(\d+\)$/, '').trim() || defaultLabel;
     const rootLabel = `${baseLabel} (${nodes.length})`
 
     const businessesOnly = !!treeExplorerContainerProps.businessesOnly
@@ -475,11 +526,15 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       const featureProps = featureTreeProps ?? buildFeatureTreeProps(!!treeExplorerContainerProps.allowCheckbox);
 
       // Only fetch businesses from API if not already present in memory
-      const existingBs = smDataContext.datasets.businesses ?? [];
-      const apiBusinesses = !existingBs.length
+      const isProspect = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId);
+      const prospectData = (smDataContext.prospects?.length ? smDataContext.prospects : smDataContext.datasets.prospects) as unknown as IBusinessDoc[];
+      const existingBs = isProspect
+        ? (prospectData ?? [])
+        : (smDataContext.datasets.businesses ?? []);
+      const apiBusinesses = (!existingBs.length && !isProspect)
         ? await getBusinessesRef.current().catch(() => null)
         : null;
-      if (apiBusinesses?.length) {
+      if (apiBusinesses?.length && !isProspect) {
         smDataContext.setDatasets((prev) => ({
           ...prev,
           businesses: FnMapToBusinessDocs(apiBusinesses),
@@ -492,7 +547,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       const freshBusinesses = apiBusinesses?.length ? FnMapToBusinessDocs(apiBusinesses) : [];
       const sourceBusinesses = [
         ...freshBusinesses,
-        ...(smDataContext.datasets.businesses ?? []),
+        ...existingBs,
       ];
 
       const seenBids = new Set<string>();
@@ -749,8 +804,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         const isReviewDeleted = isReviewDeletedFeature(treeExplorerContainerProps.featureId);
 
         if (isReviewDeleted) {
+          const parentCol = isProspect ? 'prospects' : 'businesses';
           const fallbackBids = uniqueBusinesses.map((b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim()).filter(Boolean);
-          const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids);
+          const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids, parentCol);
 
           smDataContext.setDatasets((prev) => ({
             ...prev,
@@ -1000,7 +1056,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   ) => {
     const autoFilter = FnGetClientExplorerAutoFilter(featureId)
     const mergedForm: IDCFilterControlValues = { ...autoFilter, ...form }
-    const sourceBusinesses = source ?? smDataContext.datasets.businesses ?? []
+    const isProspect = FnIsProspectMenuFeature(featureId);
+    const prospectRecords = (smDataContext.prospects?.length ? smDataContext.prospects : smDataContext.datasets.prospects) as unknown as IBusinessDoc[];
+    const sourceBusinesses = source ?? (isProspect ? (prospectRecords ?? []) : (smDataContext.datasets.businesses ?? []))
     const isReviewDeleted = isReviewDeletedFeature(featureId);
     const isRmsEqid = isRmsEqidFeature(featureId);
 
@@ -1264,7 +1322,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   useEffect(() => {
     if (!treeExplorerContainerProps.featureId) return
 
-    const configKey = `${treeExplorerContainerProps.featureId}-${!!treeExplorerContainerProps.allowCheckbox}`
+    const isProspect = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId);
+    const configKey = `${treeExplorerContainerProps.featureId}-${!!treeExplorerContainerProps.allowCheckbox}-${isProspect ? (smDataContext.prospects?.length ?? 0) : (smDataContext.datasets.businesses?.length ?? 0)}`
     if (prevFeatureIdRef.current === configKey) return
 
     setDefaultExpandedKeys(['root-businesses'])
@@ -1277,9 +1336,16 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
     // For Client and Prospect menus, use cached businesses once loaded
     if (isClientOrProspect) {
-      if (!smDataContext.isBusinessesLoaded) {
-        smDataContext.loadBusinessesOnce()
-        return
+      if (isProspect) {
+        if (!smDataContext.isProspectsLoaded) {
+          smDataContext.loadProspectsOnce();
+          return;
+        }
+      } else {
+        if (!smDataContext.isBusinessesLoaded) {
+          smDataContext.loadBusinessesOnce();
+          return;
+        }
       }
       prevFeatureIdRef.current = configKey
 
@@ -1304,17 +1370,27 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           statusBarContext?.setIsLoading?.(true);
           statusBarContext?.setLoadingLabel?.('Loading contacts...');
           try {
-            let currentBusinesses = smDataContext.datasets.businesses ?? [];
+            let currentBusinesses = isProspect
+              ? ((smDataContext.prospects?.length ? smDataContext.prospects : smDataContext.datasets.prospects) as unknown as IBusinessDoc[] ?? [])
+              : (smDataContext.datasets.businesses ?? []);
             if (!currentBusinesses.length) {
-              const apiBs = await getBusinessesRef.current().catch(() => null);
-              if (apiBs?.length) {
-                currentBusinesses = FnMapToBusinessDocs(apiBs);
-                smDataContext.setDatasets((prev) => ({ ...prev, businesses: currentBusinesses }));
+              if (isProspect) {
+                if (smDataContext.loadProspects) {
+                  await smDataContext.loadProspects();
+                  currentBusinesses = (smDataContext.prospects?.length ? smDataContext.prospects : smDataContext.datasets.prospects) as unknown as IBusinessDoc[] ?? [];
+                }
+              } else {
+                const apiBs = await getBusinessesRef.current().catch(() => null);
+                if (apiBs?.length) {
+                  currentBusinesses = FnMapToBusinessDocs(apiBs);
+                  smDataContext.setDatasets((prev) => ({ ...prev, businesses: currentBusinesses }));
+                }
               }
             }
 
             const fallbackBids = currentBusinesses.map((b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim()).filter(Boolean);
-            const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids);
+            const parentCol = isProspect ? 'prospects' : 'businesses';
+            const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids, parentCol);
 
             smDataContext.setDatasets((prev) => ({
               ...prev,
@@ -1519,6 +1595,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     treeExplorerContainerProps.uniqueName,
     treeExplorerContainerProps.allowCheckbox,
     smDataContext.isBusinessesLoaded,
+    smDataContext.isProspectsLoaded,
+    smDataContext.prospects,
     mainAppContext.featureRecords,
   ])
 
@@ -1929,13 +2007,13 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
                 allowCheckStrictly={false}
                 allowIcon={false}
                 allowInternalDrag={false}
-                allowAdd={isRmsEqidFeature(treeExplorerContainerProps.featureId) ? false : (treeExplorerContainerProps.allowAdd ?? false)}
+                allowAdd={(isRmsEqidFeature(treeExplorerContainerProps.featureId) || FnIsProspectMenuFeature(treeExplorerContainerProps.featureId)) ? false : (treeExplorerContainerProps.allowAdd ?? false)}
                 addLabel={treeExplorerContainerProps.addLabel}
                 addTooltip={treeExplorerContainerProps.addTooltip}
                 addActionCode={treeExplorerContainerProps.addActionCode}
                 disableAdd={treeExplorerContainerProps.disableAdd}
-                allowAddBusiness={isRmsEqidFeature(treeExplorerContainerProps.featureId) ? false : treeExplorerContainerProps.allowAddBusiness}
-                allowAddContact={isRmsEqidFeature(treeExplorerContainerProps.featureId) ? false : treeExplorerContainerProps.allowAddContact}
+                allowAddBusiness={(isRmsEqidFeature(treeExplorerContainerProps.featureId) || FnIsProspectMenuFeature(treeExplorerContainerProps.featureId)) ? false : treeExplorerContainerProps.allowAddBusiness}
+                allowAddContact={(isRmsEqidFeature(treeExplorerContainerProps.featureId) || FnIsProspectMenuFeature(treeExplorerContainerProps.featureId)) ? false : treeExplorerContainerProps.allowAddContact}
                 allowMultiple={false}
                 className="nz-dce-tree-for-flat-data"
                 allowAPICallOnExpand={true}

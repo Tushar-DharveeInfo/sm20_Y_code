@@ -26,6 +26,11 @@ import {
     generateClonedTicketId,
     isTicketDeleted,
 } from '../allcommon/TicketsDataStore';
+import {
+    loadAllContacts,
+    getFullContactsCached,
+    mergeContactsIntoDataset,
+} from '../../../shared/allcommon/dataset/ContactsDataStore';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import {
     filterTicketsByFeature,
@@ -342,11 +347,67 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         return baseTickets;
     }, [effectiveBid, ticketStoreVersion, mappedApiTickets, deletedTicketIds]);
 
+    // Ensure full contacts data is loaded across all businesses if not found in context
+    const [isContactsLoaded, setIsContactsLoaded] = useState<boolean>(() => {
+        const ctxContacts = smDataContext.datasets?.contacts;
+        if (ctxContacts && ctxContacts.length > 0) return true;
+        const cached = getFullContactsCached();
+        return Boolean(cached && cached.length > 0);
+    });
+
+    useEffect(() => {
+        const ctxContacts = smDataContext.datasets?.contacts;
+        if (ctxContacts && ctxContacts.length > 0) {
+            setIsContactsLoaded(true);
+            return;
+        }
+        const cached = getFullContactsCached();
+        if (cached && cached.length > 0) {
+            smDataContext.setDatasets((prev) => ({
+                ...prev,
+                contacts: mergeContactsIntoDataset(prev.contacts ?? [], cached),
+            }));
+            setIsContactsLoaded(true);
+            return;
+        }
+
+        let isMounted = true;
+        const fallbackBids = smDataContext.datasets?.businesses
+            ?.map((b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim())
+            .filter(Boolean);
+
+        void loadAllContacts(firestore, false, fallbackBids)
+            .then((loaded) => {
+                if (!isMounted) return;
+                if (loaded && loaded.length > 0) {
+                    smDataContext.setDatasets((prev) => ({
+                        ...prev,
+                        contacts: mergeContactsIntoDataset(prev.contacts ?? [], loaded),
+                    }));
+                }
+                setIsContactsLoaded(true);
+            })
+            .catch((err) => {
+                console.warn('[TicketCardsPane] loadAllContacts error:', err);
+                if (isMounted) {
+                    setIsContactsLoaded(true);
+                }
+            });
+
+        return () => {
+            isMounted = false;
+        };
+    }, [firestore, smDataContext.datasets?.contacts, smDataContext.datasets?.businesses, smDataContext.setDatasets]);
+
     // Sourced contacts
     const contacts: IContactDoc[] = useMemo(() => {
         const ctxContacts = smDataContext.datasets?.contacts;
         if (ctxContacts && ctxContacts.length > 0) {
             return ctxContacts;
+        }
+        const cached = getFullContactsCached();
+        if (cached && cached.length > 0) {
+            return cached;
         }
         return [];
     }, [smDataContext.datasets?.contacts]);
@@ -1277,20 +1338,26 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     minSize={25}
                     className="nz-ticket-cards-left-panel"
                 >
-                    <TicketCardList
-                        uniqueName={`${uniqueName}-card-list`}
-                        tickets={sortedScopedTickets}
-                        contacts={contacts}
-                        purchasedSkus={purchasedSkus}
-                        selectedTicketId={selectedTicket?.ticketid ?? null}
-                        onSelectTicket={handleSelectTicket}
-                        onSkuClick={onSkuClick}
-                        onStatusChange={handleStatusChange}
-                        onSplitTicket={handleSplitTicketClick}
-                        onDeleteTicket={handleDeleteTicketClick}
-                        activeOverlayTab={activeOverlayTab}
-                        onSelectOverlayTab={setActiveOverlayTab}
-                    />
+                    {!isContactsLoaded ? (
+                        <div className="nz-wh-100 nz-d-flex-hv-left" style={{ padding: 'var(--spacing-2, 8px)' }}>
+                            Loading...
+                        </div>
+                    ) : (
+                        <TicketCardList
+                            uniqueName={`${uniqueName}-card-list`}
+                            tickets={sortedScopedTickets}
+                            contacts={contacts}
+                            purchasedSkus={purchasedSkus}
+                            selectedTicketId={selectedTicket?.ticketid ?? null}
+                            onSelectTicket={handleSelectTicket}
+                            onSkuClick={onSkuClick}
+                            onStatusChange={handleStatusChange}
+                            onSplitTicket={handleSplitTicketClick}
+                            onDeleteTicket={handleDeleteTicketClick}
+                            activeOverlayTab={activeOverlayTab}
+                            onSelectOverlayTab={setActiveOverlayTab}
+                        />
+                    )}
                 </SplitterPanel>
                 <SplitterPanel
                     tabIndex={-1}

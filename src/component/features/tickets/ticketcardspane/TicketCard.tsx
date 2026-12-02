@@ -252,19 +252,14 @@ const TicketCard: React.FC<ITicketCardProps> = ({
         });
     }
 
-    fields.push({
-        Name: 'bid',
-        Value: ticket.bid || '—',
-        Group: 'bid-cid-row',
-        Row: 'inline',
-    });
-
-    fields.push({
-        Name: 'cid',
-        Value: ticket.cid || '—',
-        Group: 'bid-cid-row',
-        Row: 'inline',
-    });
+    if (contact?.cname) {
+        fields.push({
+            Name: 'Contact Name',
+            Value: contact.cname || '—',
+            Group: 'bid-cid-row',
+            Row: 'inline',
+        });
+    }
 
     if (contact?.email) {
         fields.push({

@@ -97,6 +97,44 @@ interface ISmData {
     setSelectedFeatureForHelp: React.Dispatch<
         React.SetStateAction<IFeatureForHelp | undefined>
     >;
+
+    /** Prospects records loaded from Firestore. */
+    prospects: IProspectDoc[];
+    setProspects: Dispatch<SetStateAction<IProspectDoc[]>>;
+    /** Alias for prospects data. */
+    prospectsData: IProspectDoc[];
+    setProspectsData: Dispatch<SetStateAction<IProspectDoc[]>>;
+    isProspectsLoaded: boolean;
+    isProspectsLoading: boolean;
+    /** Load prospects once per session and keep them in cache. */
+    loadProspectsOnce: () => void;
+    /** Load or reload prospects. */
+    loadProspects: () => Promise<void>;
+
+    /** Order processing contacts */
+    fromsales?: IContactDoc;
+    setFromsales: Dispatch<SetStateAction<IContactDoc | undefined>>;
+    fromsupport?: IContactDoc;
+    setFromsupport: Dispatch<SetStateAction<IContactDoc | undefined>>;
+    contact?: IContactDoc;
+    setContact: Dispatch<SetStateAction<IContactDoc | undefined>>;
+    billto?: IContactDoc;
+    setBillto: Dispatch<SetStateAction<IContactDoc | undefined>>;
+    shipto?: IContactDoc;
+    setShipto: Dispatch<SetStateAction<IContactDoc | undefined>>;
+    PopulateContactsForOrderProcessing: (overrides?: {
+        contactCid?: string;
+        billtoCid?: string;
+        shiptoCid?: string;
+        tenantBid?: string;
+        userBid?: string;
+    }) => {
+        fromsales: IContactDoc;
+        fromsupport: IContactDoc;
+        contact: IContactDoc;
+        billto: IContactDoc;
+        shipto: IContactDoc;
+    };
 }
 
 export type {

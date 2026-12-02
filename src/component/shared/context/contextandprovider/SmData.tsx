@@ -1,13 +1,17 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useActivities, useBusinesses } from "@n20a/libfsdb";
+import { useActivities, useBusinesses, useProspects } from "@n20a/libfsdb";
 import { IAppContextWrapper } from "../allinterface/IAppContextWrapper";
 import { IExplorerSelection, ISmData, ISmDatasetCache, IUserRecord } from "../allinterface/ISmData";
-import type { CollectionName, ICollectionDocMap, IContactDoc } from "@n20a/libfsdb";
+import type { CollectionName, ICollectionDocMap, IContactDoc, IProspectDoc } from "@n20a/libfsdb";
 import type { IFilterControlValues } from "../../allinterface/searchfilter/IFilterFormContainer";
 import type { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { emptyScopedDatasets, FnLoadScopedDatasets } from "../../allcommon/dataset/FnFilterScopedDataset";
 import { FnMapToBusinessDocs } from "../../allcommon/dataset/FnMapToBusinessDoc";
+import { FnMapToContactDoc } from "../../allcommon/dataset/FnMapToContactDoc";
+import { getFullContactsCached } from "../../allcommon/dataset/ContactsDataStore";
 import { filterContactRecords } from "../../allcommon/searchfilter/FnFilterBusinessContactRecords";
+import { ProspectEnums } from "../../../constants/Feature";
+import { FnIsProspectMenuFeature } from "../../allcommon/searchfilter/FnGetClientExplorerAutoFilter";
 
 import { useLoadRemoteJson, type IUseLoadRemoteJsonOptions } from "../../allcommon/LoadRemoteJsonHooks";
 
@@ -108,7 +112,7 @@ function createEmptyCache(): ISmDatasetCache {
 }
 
 function SmDataProvider({ children }: IAppContextWrapper) {
-    const { authSession } = useMainAppContext();
+    const { authSession, featureRecords } = useMainAppContext();
     const [alertRecords, setAlertRecords] = useState<Record<string, any>[]>([]);
     const [selectedFeatureForHelp, setSelectedFeatureForHelpState] = useState<IFeatureForHelp>()
     const [businessSelectedNode, setBusinessSelectedNodeState] = useState<ITreeNode>()
@@ -219,7 +223,6 @@ function SmDataProvider({ children }: IAppContextWrapper) {
                 usersLoadedRef.current = false;
                 console.error("Failed to fetch NZ users in MainAppProvider:", error);
             });
-        debugger
     }, []);
 
     useEffect(() => {
@@ -227,6 +230,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
     }, [loadUsersOnce]);
 
     const [datasets, setDatasets] = useState<ISmDatasetCache>(createEmptyCache);
+    console.log('datasets ISmDatasetCache', datasets)
     const [selection, setSelection] = useState<IExplorerSelection>(emptySelection);
     const [filterJson, setFilterJson] = useState<string>(toFilterJsonString({})); // applied explorer filter json
     // console.log('filterJson SmDataProvider', filterJson)
@@ -239,7 +243,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
 
     ////////////////////////////////////////////load eqid vs stencils
     const [eqidVsStencils, setEqidVsStencils] = useState<IEqidVsStencils>([]);
-    const [eqidVsStencilsError, setEqidVsStencilsError] = useState<string | null>(null);
+    const [, setEqidVsStencilsError] = useState<string | null>(null);
 
     const options: IUseLoadRemoteJsonOptions<IEqidVsStencils> = {
         // specify the options here
@@ -276,6 +280,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
     }, [eqidVsStencils]);
 
     const { getBusinesses, businesses, loading, error } = useBusinesses();
+    console.log('businesses', businesses)
 
     const loadBusinessesOnce = useCallback(() => {
         if (businessesLoadedRef.current) {
@@ -283,6 +288,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         }
         businessesLoadedRef.current = true;
         void getBusinesses();
+        loadProspects();
     }, [getBusinesses]);
 
     useEffect(() => {
@@ -295,6 +301,93 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         }));
         setIsBusinessesLoaded(true);
     }, [businesses, loading, error]);
+
+    // -------------------------------------------------------------
+    // Prospects dataset & hook integration
+    // -------------------------------------------------------------
+    const [prospects, setProspects] = useState<IProspectDoc[]>([]);
+    const [isProspectsLoaded, setIsProspectsLoaded] = useState(false);
+    const prospectsLoadedRef = useRef(false);
+
+    const { getProspects, prospects: hookProspects, loading: isProspectsLoading, error: prospectsError } = useProspects();
+    console.log('hookProspects', hookProspects)
+
+    const loadProspectsOnce = useCallback(() => {
+        if (prospectsLoadedRef.current) {
+            return;
+        }
+        prospectsLoadedRef.current = true;
+        void getProspects();
+    }, [getProspects]);
+
+    const loadProspects = useCallback(async (): Promise<void> => {
+        prospectsLoadedRef.current = true;
+        const res = await getProspects();
+        if (res) {
+            const prospectDocs = res as unknown as IProspectDoc[];
+            setProspects(prospectDocs);
+            setDatasets((prev) => ({
+                ...prev,
+                prospects: prospectDocs,
+            }));
+            setIsProspectsLoaded(true);
+        }
+    }, [getProspects]);
+
+    useEffect(() => {
+        if (isProspectsLoading || !hookProspects) {
+            return;
+        }
+        const prospectDocs = hookProspects as unknown as IProspectDoc[];
+        setProspects(prospectDocs);
+        setDatasets((prev) => ({
+            ...prev,
+            prospects: prospectDocs,
+        }));
+        setIsProspectsLoaded(true);
+    }, [hookProspects, isProspectsLoading, prospectsError]);
+
+    useEffect(() => {
+        if (prospectsError) {
+            prospectsLoadedRef.current = false;
+            console.error("Failed to load prospects:", prospectsError);
+        }
+    }, [prospectsError]);
+
+    const checkIsProspectMenu = useCallback((featureId?: string): boolean => {
+        if (!featureId) return false;
+        if (FnIsProspectMenuFeature(featureId)) return true;
+        if (featureRecords?.length) {
+            const cleanId = String(featureId).trim();
+            const item = featureRecords.find(
+                (f) => String(f._Feature ?? f.Feature ?? f.EntID ?? "").trim() === cleanId
+            );
+            if (item) {
+                const menuId = String(item.MenuID ?? "").trim();
+                const label = String(item.Label ?? "").trim().toLowerCase();
+                if (menuId === ProspectEnums.Prospect || menuId === "250" || label === "prospect") {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }, [featureRecords]);
+
+    // When prospects menu is selected, call hook and load the data into context
+    useEffect(() => {
+        const featureId = selectedFeatureForHelp?.featureID;
+        if (checkIsProspectMenu(featureId)) {
+            loadProspectsOnce();
+            return;
+        }
+        if (typeof window !== "undefined") {
+            const match = window.location.pathname.match(/\/feature\/([^/]+)/);
+            const pathFeatureId = match ? match[1] : undefined;
+            if (checkIsProspectMenu(pathFeatureId)) {
+                loadProspectsOnce();
+            }
+        }
+    }, [selectedFeatureForHelp?.featureID, checkIsProspectMenu, loadProspectsOnce]);
 
     const setExplorerSelection = useCallback((node: ITreeNode | undefined, nextFilterJson: IFilterControlValues) => {
         const { bid, cid } = extractBidCid(node);
@@ -319,6 +412,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
             businesses: prev.businesses,
             ...emptyScopedDatasets(),
             contacts: prev.contacts,
+            prospects: prev.prospects,
         }));
         const scoped = FnLoadScopedDatasets(nextSelection);
         setDatasets((prev) => {
@@ -329,6 +423,7 @@ function SmDataProvider({ children }: IAppContextWrapper) {
                 businesses: prev.businesses,
                 ...scoped,
                 contacts: hasRealContacts ? prev.contacts : scoped.contacts,
+                prospects: prev.prospects,
             };
         });
         setIsScopedDatasetsLoaded(true);
@@ -371,6 +466,119 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         return filterContactRecords(uniqueContacts, filterJson, bid || undefined);
     }, [datasets.contacts]);
 
+    // -------------------------------------------------------------
+    // Order Processing Contacts
+    // -------------------------------------------------------------
+    const [fromsales, setFromsales] = useState<IContactDoc | undefined>();
+    const [fromsupport, setFromsupport] = useState<IContactDoc | undefined>();
+    const [contact, setContact] = useState<IContactDoc | undefined>();
+    const [billto, setBillto] = useState<IContactDoc | undefined>();
+    const [shipto, setShipto] = useState<IContactDoc | undefined>();
+
+    const PopulateContactsForOrderProcessing = useCallback((overrides?: {
+        contactCid?: string;
+        billtoCid?: string;
+        shiptoCid?: string;
+        tenantBid?: string;
+        userBid?: string;
+    }) => {
+        // 1. Tenant Shortname & Bid
+        const tenantShortName = String(
+            authSession?.tenantNickname || ''
+        ).trim();
+
+        const matchingTenantBusiness = (datasets.businesses ?? []).find((b) =>
+            String(b.bid || '').toLowerCase() === tenantShortName.toLowerCase()
+        );
+        const tenantBid = matchingTenantBusiness?.bid || "";
+
+        // 2. All available contacts pool
+        const allContactsPool: IContactDoc[] = [
+            ...(datasets.contacts ?? []),
+            ...getFullContactsCached(),
+        ];
+
+        // 3. fromsales: using { bid: bid of tenant-shortname, cid: sales@netzoom.com }
+        const salesContact = allContactsPool.find((c) =>
+            String(c.bid || '').toLowerCase() === tenantBid.toLowerCase() &&
+            String(c.cid || '').toLowerCase() === 'sales@netzoom.com'
+        );
+
+        const resolvedFromsales: IContactDoc | undefined = salesContact ?? undefined
+
+        // 4. fromsupport: using { bid: bid of tenant-shortname, cid: support@netzoom.com }
+        const supportContact = allContactsPool.find((c) =>
+            String(c.bid || '').toLowerCase() === tenantBid.toLowerCase() &&
+            String(c.cid || '').toLowerCase() === 'support@netzoom.com'
+        );
+
+        const resolvedFromsupport: IContactDoc | undefined = supportContact ?? undefined
+
+        // 5. contact: using { bid: bid of login user, cid: <cid of login user> }
+        const userBid = String(
+            authSession?.bid
+        ).trim();
+
+        const userCid = String(
+            authSession?.cid
+        ).trim();
+
+        const foundUserContact = userBid && userCid
+            ? allContactsPool.find((c) =>
+                String(c.bid || '').toLowerCase() === userBid.toLowerCase() &&
+                String(c.cid || '').toLowerCase() === userCid.toLowerCase()
+            )
+            : undefined;
+
+        const resolvedContact: IContactDoc | undefined = foundUserContact ?? undefined
+
+        // 6. billto: (if billto not found set same as for contact), using { bid: bid of login user, cid: <cid of billto user> }
+        const targetBilltoCid = overrides?.billtoCid ? String(overrides.billtoCid).trim().toLowerCase() : '';
+        const billtoContact = allContactsPool.find((c) => {
+            const matchBid = userBid ? String(c.bid || '').toLowerCase() === userBid.toLowerCase() : true;
+            if (!matchBid) return false;
+            const contactType = String(c.ctype || (c as unknown as Record<string, unknown>).contacttype || '').toLowerCase();
+            if (targetBilltoCid) {
+                return contactType === 'billto' && String(c.cid || '').toLowerCase() === targetBilltoCid;
+            }
+            return contactType === 'billto';
+        });
+
+        const resolvedBillto: IContactDoc | undefined = billtoContact ?? resolvedContact;
+
+        // 7. shipto: (if shipto not found set same as for contact), using { bid: bid of login user, cid: <cid of shipto user> }
+        const targetShiptoCid = overrides?.shiptoCid ? String(overrides.shiptoCid).trim().toLowerCase() : '';
+        const shiptoContact = allContactsPool.find((c) => {
+            const matchBid = userBid ? String(c.bid || '').toLowerCase() === userBid.toLowerCase() : true;
+            if (!matchBid) return false;
+            const contactType = String(c.ctype || (c as unknown as Record<string, unknown>).contacttype || '').toLowerCase();
+            if (targetShiptoCid) {
+                return contactType === 'shipto' && String(c.cid || '').toLowerCase() === targetShiptoCid;
+            }
+            return contactType === 'shipto';
+        });
+
+        const resolvedShipto: IContactDoc | undefined = shiptoContact ?? resolvedContact;
+
+        setFromsales(resolvedFromsales);
+        setFromsupport(resolvedFromsupport);
+        setContact(resolvedContact);
+        setBillto(resolvedBillto);
+        setShipto(resolvedShipto);
+
+        return {
+            fromsales: resolvedFromsales,
+            fromsupport: resolvedFromsupport,
+            contact: resolvedContact,
+            billto: resolvedBillto,
+            shipto: resolvedShipto,
+        };
+    }, [authSession, datasets.businesses, datasets.contacts, selection.bid, selection.selectedtenantshortname]);
+
+    useEffect(() => {
+        PopulateContactsForOrderProcessing();
+    }, [PopulateContactsForOrderProcessing]);
+
     const contextValue = useMemo((): ISmData => ({
         userData,
         setUserData,
@@ -398,6 +606,25 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         getContactsForTree,
         setDatasets,
         getStencilName,
+        prospects,
+        setProspects,
+        prospectsData: prospects,
+        setProspectsData: setProspects,
+        isProspectsLoaded,
+        isProspectsLoading,
+        loadProspectsOnce,
+        loadProspects,
+        fromsales,
+        setFromsales,
+        fromsupport,
+        setFromsupport,
+        contact,
+        setContact,
+        billto,
+        setBillto,
+        shipto,
+        setShipto,
+        PopulateContactsForOrderProcessing,
     }), [
         userData,
         setUserData,
@@ -424,6 +651,23 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         getContactsForTree,
         setDatasets,
         getStencilName,
+        prospects,
+        setProspects,
+        isProspectsLoaded,
+        isProspectsLoading,
+        loadProspectsOnce,
+        loadProspects,
+        fromsales,
+        setFromsales,
+        fromsupport,
+        setFromsupport,
+        contact,
+        setContact,
+        billto,
+        setBillto,
+        shipto,
+        setShipto,
+        PopulateContactsForOrderProcessing,
     ]);
 
     return (

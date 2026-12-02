@@ -389,10 +389,11 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             }
             return { ...prev, TableSections: newSections };
         });
-
-        // statusBarContext.setUserActionData(
-        //     `Contact marked as ${nextVerified ? "Verified" : "Unverified"}. Click Save button to apply changes.`
-        // );
+        void saveEntityProperties(undefined, {
+            verified: nextVerified,
+            monitor: nextVerified,
+            status: nextStatus,
+        });
     };
 
     const handleDeleteContactClick = () => {
@@ -415,6 +416,17 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         if (isPrimaryCompanyContact(contactId, parentBid)) {
             setDeleteContactWarningMsg(
                 "Primary contact created with company cannot be deleted individually. It can be deleted only when the business record is deleted."
+            );
+            setIsDeleteWarningOpen(true);
+            return;
+        }
+
+        const contactsForBusiness = (smDataContext.datasets?.contacts ?? []).filter(
+            (contact) => String(contact.bid ?? "").trim().toLowerCase() === parentBid.trim().toLowerCase()
+        );
+        if (contactsForBusiness.length === 1) {
+            setDeleteContactWarningMsg(
+                "The last contact for this business cannot be deleted individually. Delete the business to remove its contacts."
             );
             setIsDeleteWarningOpen(true);
             return;
@@ -475,20 +487,26 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 }
             }
 
+            let contactDeleted = false;
             if (deleteContact && contactId) {
                 try {
                     await deleteContact(contactId);
+                    contactDeleted = true;
                 } catch (delErr) {
                     console.warn("deleteContact hook failed:", delErr);
                 }
             }
 
             if (smDataContext?.updateDataset && smDataContext.datasets?.contacts) {
-                const nextContacts = smDataContext.datasets.contacts.map((c) =>
-                    c.cid?.toLowerCase() === contactId.toLowerCase()
-                        ? ({ ...c, ...mergedRecord, status: nextStatus, verified: nextVerified, monitor: nextVerified } as unknown as IContactDoc)
-                        : c
-                );
+                const nextContacts = contactDeleted
+                    ? smDataContext.datasets.contacts.filter(
+                        (c) => String(c.cid ?? "").toLowerCase() !== contactId.toLowerCase()
+                    )
+                    : smDataContext.datasets.contacts.map((c) =>
+                        c.cid?.toLowerCase() === contactId.toLowerCase()
+                            ? ({ ...c, ...mergedRecord, status: nextStatus, verified: nextVerified, monitor: nextVerified } as unknown as IContactDoc)
+                            : c
+                    );
                 smDataContext.updateDataset("contacts", nextContacts);
             }
 
@@ -544,9 +562,10 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 commonVariableContext.setReloadTreeFor({
                     featureId: propertyFormContainerProps.featureId,
                     entId: parentBid || contactId,
+                    timestamp: Date.now(),
                 });
             }
-            propertyFormContainerProps.handleRefreshUpdatedRecord?.(contactId, contactName, "save");
+            propertyFormContainerProps.handleRefreshUpdatedRecord?.(parentBid || contactId, contactName, "save");
 
             statusBarContext.setUserActionData(`Contact "${contactName}" deleted / status updated to Inactive.`);
         } catch (err) {
@@ -1007,7 +1026,10 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     };
 
     // Saves property changes for both Business and Contact entities via @n20a/libfsdb hooks and local state updates.
-    const saveEntityProperties = async (formData?: IFormData) => {
+    const saveEntityProperties = async (
+        formData?: IFormData,
+        propertyOverrides?: Record<string, unknown>
+    ) => {
         // Map element keys (e.g. _Contact_contact__5) to actual field names (e.g. contact)
         const keyToFieldMap = new Map<string, string>();
         if (formElements?.TableSections) {
@@ -1036,6 +1058,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         const rawUpdates: Record<string, unknown> = {
             ...(updatedProperties ?? {}),
             ...formSectionValues,
+            ...(propertyOverrides ?? {}),
         };
 
         const updates: Record<string, unknown> = {};

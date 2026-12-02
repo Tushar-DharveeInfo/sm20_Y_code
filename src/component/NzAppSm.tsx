@@ -12,7 +12,7 @@ import { GlobalStyles } from './features/appqa/theme/GlobalStyles';
 import { AppContainer } from './appcontainer/AppContainer';
 import { FnSetSessionStorageItem } from './appcontainer/allcommon/FnSetSessionStorageItem';
 import { AuthSession, getFirebaseServices } from '@n20a/libauth';
-import { FirebaseStorageProvider, FirestoreProvider, IFirebaseStorageDeps } from '@n20a/libfsdb';
+import { FirebaseStorageProvider, FirestoreProvider, IFirebaseStorageDeps, useFirebaseIdToken } from '@n20a/libfsdb';
 import { IAxiosInterceptorDeps } from '@n20a/libaxios';
 import { useSmDataContext } from './shared/context/hooks/SmDataHooks';
 import { fnFilterPermittedFeatures } from './shared/allcommon/menu/FnFeatureNodeType';
@@ -188,30 +188,7 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
 }
 
 function NzAppSm(props: INzAppSm) {
-    const [firebaseToken, setFirebaseToken] = useState<string | null>(null);
-    const { onError } = props;
-
-    useEffect(() => {
-        const { auth } = getFirebaseServices();
-        // onAuthStateChanged fires once auth state is restored from persistence
-        const unsubscribe = auth.onAuthStateChanged(async (user) => {
-            if (!user) {
-                setFirebaseToken(null);
-                return;
-            }
-            try {
-                const token = await user.getIdToken();
-                setFirebaseToken(token);
-            } catch (error) {
-                // Without this catch a rejection here (e.g. auth/tenant-id-mismatch)
-                // would leave firebaseToken stuck at null forever with no feedback.
-                console.error('Failed to obtain Firebase ID token:', error);
-                setFirebaseToken(null);
-                onError?.(error instanceof Error ? error.message : 'Failed to obtain Firebase ID token.');
-            }
-        });
-        return unsubscribe;
-    }, [onError]);
+    const firebaseToken = useFirebaseIdToken();
 
     //for .env and public/config.js configuration values
     const cfg = (window as Window & { APP_CONFIG?: Record<string, string> }).APP_CONFIG ?? {};

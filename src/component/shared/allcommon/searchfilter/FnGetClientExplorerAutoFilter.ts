@@ -22,11 +22,7 @@ const FnGetClientExplorerAutoFilter = (
 
         // [Prospect] Review Deleted & [Setting] Delete: businesses that have at least one contact where status == deleted
         case ProspectEnums.ReviewDeleted:
-        case "258":
         case SettingEnums.Delete:
-        case "920":
-        case "review deleted":
-        case "delete":
             return {};
         case ClientEnums.NetZoom:
             return { btype: "netzoom" };
@@ -37,11 +33,10 @@ const FnGetClientExplorerAutoFilter = (
         case ClientEnums.Reseller:
             return { btype: "reseller" };
         case ClientEnums.Mcs:
-        case "feature-mcsdevelopment":
             return { btype: "mcs" };
 
         default:
-            return { btype: "netzoom" };
+            return {};
     }
 };
 

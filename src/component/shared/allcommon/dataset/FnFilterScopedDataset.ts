@@ -30,6 +30,7 @@ const emptyScopedDatasets = (): Omit<ISmDatasetCache, "businesses"> => ({
     subs: [],
     downloads: [],
     reminder: [],
+    prospects: [],
     prospect: [],
 });
 
