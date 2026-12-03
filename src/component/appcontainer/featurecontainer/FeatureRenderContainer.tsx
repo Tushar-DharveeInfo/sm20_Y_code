@@ -35,6 +35,9 @@ const RmsEqid = lazy(() => import('../../features/rms/RmsEqid.tsx'))
 const Manufacturer = lazy(() => import('../../features/rms/manufacturer/Manufacturer.tsx'))
 const MfgEqType = lazy(() => import('../../features/rms/mfgeqtype/MfgEqType.tsx'))
 const EqidByMfg = lazy(() => import('../../features/rms/eqidbymfg/EqidByMfg.tsx'))
+const ReviewDeviceLibrary = lazy(() => import('../../features/rms/reviewdevicelibrary/ReviewDeviceLibrary.tsx'))
+const ReviewVisioStencils = lazy(() => import('../../features/rms/reviewvisiostencils/ReviewVisioStencils.tsx'))
+const ReviewRmsLibrary = lazy(() => import('../../features/rms/reviewrmslibrary/ReviewRmsLibrary.tsx'))
 
 const DailyScheduler = lazy(() => import('../../features/settings/dailyscheduler/DailyScheduler.tsx'))
 const SaasInstance = lazy(() => import('../../features/settings/saasinstance/SaasInstance.tsx'))
@@ -289,6 +292,42 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
+        case RmsEnums.ReviewDeviceLibrary:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <ReviewDeviceLibrary
+                            uniqueName={'feature-review-device-library'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case RmsEnums.ReviewVisioStencils:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <ReviewVisioStencils
+                            uniqueName={'feature-review-visio-stencils'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case RmsEnums.ReviewRMSLibrary:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <ReviewRmsLibrary
+                            uniqueName={'feature-review-rms-library'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
         case TicketsEnums.RequestsReceived:
             return (
                 <ErrorBoundary>
@@ -377,28 +416,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                         />
                     </Suspense>
                 </ErrorBoundary>
-            );
-
-        case RmsEnums.ReviewRMSLibrary:
-        case "424":
-            return (
-                <div
-                    className="nz-wh-100 nz-d-flex-hv-center"
-                    style={{
-                        width: '100%',
-                        height: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
-                >
-                    <Label
-                        uniqueName="feature-review-rms-library-info"
-                        label="Y will provide details"
-                        fontSize="16px"
-                        fontWeight="bold"
-                    />
-                </div>
             );
 
         // case FAQEnums.Services:
@@ -551,28 +568,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 const label = featureContainerProps.selectedFeatureData?.Label?.toLowerCase();
                 const isClientExceptMcs = (parentName === 'client' || parentName === 'clients') && featureContainerProps.featureId !== ClientEnums.Mcs;
                 const isProspect = parentName === 'prospect' || parentName === 'prospects';
-
-                if (label === 'review rms library' || featureName === 'review rms library') {
-                    return (
-                        <div
-                            className="nz-wh-100 nz-d-flex-hv-center"
-                            style={{
-                                width: '100%',
-                                height: '100%',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                            }}
-                        >
-                            <Label
-                                uniqueName="feature-review-rms-library-info"
-                                label="Y will provide details"
-                                fontSize="16px"
-                                fontWeight="bold"
-                            />
-                        </div>
-                    );
-                }
 
                 if (featureName === 'orders' || featureName === 'order' || label === 'orders' || label === 'order') {
                     return (
