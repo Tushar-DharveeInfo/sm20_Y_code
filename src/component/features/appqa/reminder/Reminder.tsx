@@ -236,10 +236,10 @@ const Reminder = (reminderProps: IReminder) => {
 	const bucketName = authSession?.bucketName ?? 'n20-bucket-01';
 	const baseFolder = authSession?.baseFolder ?? 'sm';
 
-	const createActivityLogRef = useRef(smDataContext.createActivityLog);
+	const createActivityLogRef = useRef(mainAppContext.createActivityLog);
 	useEffect(() => {
-		createActivityLogRef.current = smDataContext.createActivityLog;
-	}, [smDataContext.createActivityLog]);
+		createActivityLogRef.current = mainAppContext.createActivityLog;
+	}, [mainAppContext.createActivityLog]);
 
 	const getStoragePath = useCallback((filename: string): string => {
 		if (!filename) return '';
@@ -921,11 +921,11 @@ const Reminder = (reminderProps: IReminder) => {
 						/>
 					</div>
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
-						{/* {loading && (
+						{loading && (
 							<div className="nz-notes-loading" style={{ textAlign: 'center' }}>
 								<Label uniqueName="reminder-loading" label="Loading Reminders..." />
 							</div>
-						)} */}
+						)}
 						{error && (
 							<div className="nz-notes-error" style={{ color: 'var(--danger, #ff4d4f)' }}>
 								<Label uniqueName="reminder-error" label={typeof error === 'string' ? error : 'Failed to load Reminders	'} />

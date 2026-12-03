@@ -18,7 +18,7 @@ function matchesSelection<T>(row: T, selection: IExplorerSelection): boolean {
     return true;
 }
 
-const emptyScopedDatasets = (): Omit<ISmDatasetCache, "businesses"> => ({
+const emptyScopedDatasets = (): Omit<ISmDatasetCache, "businesses" | "prospects"> => ({
     contacts: [],
     notes: [],
     tickets: [],
@@ -30,8 +30,13 @@ const emptyScopedDatasets = (): Omit<ISmDatasetCache, "businesses"> => ({
     subs: [],
     downloads: [],
     reminder: [],
-    prospects: [],
-    prospect: [],
+    tenantidmap: [],
+    eqid: [],
+    mfg: [],
+    eqidallocated: [],
+    mfgvsprodline: [],
+    mfgvsmfgeqtype: [],
+    mfgvsmfgrelation: [],
 });
 
 function FnFilterSourceBySelection<K extends Exclude<CollectionName, "businesses">>(
@@ -48,7 +53,7 @@ function FnFilterSourceBySelection<K extends Exclude<CollectionName, "businesses
 }
 
 function FnLoadScopedDatasets(selection: IExplorerSelection): {
-    [K in Exclude<CollectionName, "businesses">]: ICollectionDocMap[K][];
+    [K in Exclude<CollectionName, "businesses" | "prospects">]: ICollectionDocMap[K][];
 } {
     void selection;
     return emptyScopedDatasets();

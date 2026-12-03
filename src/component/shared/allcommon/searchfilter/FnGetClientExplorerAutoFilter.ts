@@ -14,16 +14,6 @@ const FnGetClientExplorerAutoFilter = (
     }
 
     switch (featureId) {
-
-        // Requests Received & Approved Tickets: BS Tree is dynamically filtered based on tickets (bid & cid)
-        case TicketsEnums.RequestsReceived:
-        case TicketsEnums.ApprovedTickets:
-            return {};
-
-        // [Prospect] Review Deleted & [Setting] Delete: businesses that have at least one contact where status == deleted
-        case ProspectEnums.ReviewDeleted:
-        case SettingEnums.Delete:
-            return {};
         case ClientEnums.NetZoom:
             return { btype: "netzoom" };
         case ClientEnums.VisioStencils:
@@ -33,7 +23,23 @@ const FnGetClientExplorerAutoFilter = (
         case ClientEnums.Reseller:
             return { btype: "reseller" };
         case ClientEnums.Mcs:
+        case RmsEnums.McsDevelopment:
+        case "feature-mcsdevelopment":
             return { btype: "mcs" };
+
+        // Requests Received & Approved Tickets: BS Tree is dynamically filtered based on tickets (bid & cid)
+        case TicketsEnums.RequestsReceived:
+        case TicketsEnums.ApprovedTickets:
+            return {};
+
+        // [Prospect] Review Deleted & [Setting] Delete: businesses that have at least one contact where status == deleted
+        case ProspectEnums.ReviewDeleted:
+        case "258":
+        case SettingEnums.Delete:
+        case "920":
+        case "review deleted":
+        case "delete":
+            return {};
 
         default:
             return {};
@@ -62,7 +68,6 @@ const FnIsProspectMenuFeature = (featureId?: string): boolean => {
         || featureId === ProspectEnums.Recent
         || featureId === ProspectEnums.Past
         || featureId === ProspectEnums.ReviewDeleted
-        || featureId === "258"
         || String(featureId).toLowerCase() === "review deleted"
     );
 };
@@ -75,7 +80,6 @@ const FnIsClientOrProspectFeature = (
     if (!featureId) return false;
     if (
         featureId === SettingEnums.Delete
-        || featureId === "920"
         || String(featureId).toLowerCase() === "delete"
     ) {
         return true;
@@ -134,4 +138,3 @@ export {
     FnIsProspectFilterFeature,
     FnIsTicketsNoFilterFeature,
 };
-

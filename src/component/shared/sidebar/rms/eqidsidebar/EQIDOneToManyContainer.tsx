@@ -288,7 +288,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
           cid: userCid,
           message,
           createActivity: targetBid ? createActivity : undefined,
-          createActivityLog: smDataContext?.createActivityLog,
+          createActivityLog: mainAppContext?.createActivityLog,
           updateDataset: smDataContext?.updateDataset,
           currentActivities: smDataContext?.datasets?.activities,
         });
@@ -302,7 +302,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
       menuConfig.tableLabel,
       effectiveEqid,
       createActivity,
-      smDataContext?.createActivityLog,
+      mainAppContext?.createActivityLog,
       smDataContext?.updateDataset,
       smDataContext?.datasets?.activities,
     ]

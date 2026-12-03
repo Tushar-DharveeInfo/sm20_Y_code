@@ -12,10 +12,6 @@
     border: none;
 }
 
-.nz-eqid-by-mfg-splitter .p-splitter-panel {
-    overflow: hidden !important;
-}
-
 .nz-eqid-by-mfg-tree-pane {
     display: flex;
     flex-direction: column;
@@ -42,7 +38,8 @@
     flex: 1;
     min-height: 0;
     min-width: 0;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .nz-eqid-by-mfg-tree-body-loading {

@@ -2,9 +2,13 @@
 import { useState, useEffect, useRef } from 'react';
 import { TextControl, FileSelectControl } from '@n20a/libform';
 import { getFirebaseServices } from '@n20a/libauth';
-import { useImportClientCollectionsFromXlsx, type ISmdbXlsxProfile } from '@n20a/libfsdb'; 
+import { useImportClientCollectionsFromXlsx, useImportProspectCollectionsFromXlsx, type ISmdbXlsxProfile } from '@n20a/libfsdb'; 
 
-const NewClients = () => {
+interface NewClientsProps {
+    bstatus: string;
+}
+
+const NewClients = ({ bstatus}: NewClientsProps) => {
     const cfg = (window as Window & { APP_CONFIG?: Record<string, string> }).APP_CONFIG ?? {};
 
     const [smdbXlsxProfile, setSmdbXlsxProfile] = useState<ISmdbXlsxProfile>({
@@ -28,7 +32,10 @@ const NewClients = () => {
 
     const bottomPaneRef = useRef<HTMLDivElement>(null);
 
-    const { state, startImport, validate, reset } = useImportClientCollectionsFromXlsx(auth, smdbXlsxProfile, firebaseToken);
+    const isActive = bstatus === 'Active';
+    const clientImport = useImportClientCollectionsFromXlsx(auth, smdbXlsxProfile, firebaseToken);
+    const prospectImport = useImportProspectCollectionsFromXlsx(auth, smdbXlsxProfile, firebaseToken);
+    const { state, startImport, validate, reset } = isActive ? clientImport : prospectImport;
     const hasValidXlsxFile = smdbXlsxProfile.sourceXlsxFile?.name.endsWith('.xlsx') ?? false;
 
     // autoscroll as log lines arrive
@@ -52,7 +59,9 @@ const NewClients = () => {
     return (
         <div style={{ display: 'flex', flexDirection: 'column', height: '100%', overflow: 'hidden' }}>
             <div style={{ padding: '16px', borderBottom: '1px solid var(--borderandscrollbar, #ccc)', flexShrink: 0 }}>
-                <h2 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 600 }}>Import New Clients and Users from Excel</h2>
+                <h2 style={{ margin: '0 0 16px 0', fontSize: '18px', fontWeight: 600 }}>
+                  {isActive ? 'Import New Clients and Users from Excel' : 'Import New Prospects and Users from Excel'}
+                </h2>
                 <TextControl
                     id="firebaseProject"
                     name="firebaseProject"
@@ -94,7 +103,8 @@ const NewClients = () => {
                             {hasValidXlsxFile && (
                                 <span style={{ color: 'green' }}>
                                     Workbook "{smdbXlsxProfile.sourceXlsxFile.name}" is selected. The workbook must
-                                    contain a single worksheet named "newclients". Tenants and users are created (or
+                                    contain a worksheet named <b>{bstatus === 'Active' ? "newclients" : "newprospects"}</b>.
+                                    Tenants and users are created (or
                                     skipped if they already exist), and a "tenantassigned" workbook with the tenant id
                                     in the bid column is produced for download.
                                 </span>

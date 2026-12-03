@@ -4,8 +4,7 @@ import { OpenSidebar24x24 } from '@n20a/libicon'
 import { Splitter, SplitterPanel, SplitterResizeEndEvent } from 'primereact/splitter'
 import { Key } from 'rc-tree/lib/interface'
 import './ExplorerContainer.css'
-import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums, ProspectEnums } from '../../constants/Feature';
-import { FnIsProspectMenuFeature } from '../../shared/allcommon/searchfilter/FnGetClientExplorerAutoFilter';
+import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums } from '../../constants/Feature';
 // import { FnFindNearestNodeByType } from '../../shared/allcommon/FnFindNearestNodeByType'
 import { useCommonVariableContext } from '../../shared/context/hooks/CommonVariableHooks'
 import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeHooks'
@@ -107,9 +106,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         Boolean(explorerContainerProps.headerText?.toLowerCase().includes("eqid")) ||
         Boolean(explorerContainerProps.selectedFeatureData?.Label?.toLowerCase().includes("eqid"));
 
-    const isProspect =
-        FnIsProspectMenuFeature(explorerContainerProps.featureId) ||
-        explorerContainerProps.selectedFeatureData?.MenuID === ProspectEnums.Prospect
     const saasCompanyItems: IActionLabelItem[] = useMemo(() => {
         const businesses = smDataContext.datasets?.businesses ?? [];
         return businesses
@@ -117,7 +113,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 label: business.bname,
                 actionCode: business.bid,
                 tooltip: business.bname,
-                profileString: JSON.stringify([{ Enabled: business.bverified ?? true, Public: true, AddEdit: false }]),
+                profileString: JSON.stringify([{ Enabled: business.verified ?? true, Public: true, AddEdit: false }]),
                 subGroupName: "SAASInstance",
                 isInUse: true,
             }))
@@ -299,7 +295,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         }
 
         if (explorerToRender === "BUSINESSTREE") {
-            smDataContext?.setBusinessSelectedNode?.(info.node);
+            mainAppContext?.setBusinessSelectedNode?.(info.node);
         }
     }, [
         explorerContainerProps.subTreeFeatureId,
@@ -309,7 +305,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         sessionContext.SessionList,
         explorerToRender,
         mainAppContext,
-        smDataContext.setBusinessSelectedNode,
     ]);
 
 
@@ -425,7 +420,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             const message = nodeType === 'contact'
                 ? `Status changed to [${action}] for contact: ${cid ?? ''} of business: ${bid}`
                 : `Status changed to [${action}] for business: ${bid}`;
-            await smDataContext.createActivityLog?.(message);
+            await mainAppContext.createActivityLog?.(message);
         } catch (err) {
             console.warn('createStatusChangeLog failed:', err);
         }
@@ -624,29 +619,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             if (info.type === 'contact') {
                 const cid = info.cid!;
                 const bid = info.bid;
-
-                let contactsForBusiness = (smDataContext.datasets?.contacts ?? []).filter(
-                    (contact) => String(contact.bid ?? '').trim().toLowerCase() === bid.trim().toLowerCase()
-                );
-                try {
-                    const result = await firestore.queryDocuments({
-                        pathSegments: ['businesses', bid, 'contacts'],
-                    });
-                    if (Array.isArray(result?.data) && result.data.length > 0) {
-                        contactsForBusiness = result.data;
-                    }
-                } catch (e) {
-                    console.warn('Failed to check business contacts before deletion:', e);
-                }
-                if (contactsForBusiness.length === 1) {
-                    const message = 'The last contact for this business cannot be deleted individually. Delete the business to remove its contacts.';
-                    if (explorerContainerProps.handleShowUserMessage) {
-                        explorerContainerProps.handleShowUserMessage(message);
-                    } else {
-                        alert(message);
-                    }
-                    return;
-                }
 
                 // Delete from businesses/{bid}/contacts/{cid}
                 try {
@@ -944,7 +916,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
 
         //     // 8. Log the activity
         //     const activityMessage = `Ticket split: created new ticket [${newTicketId}] from [${origTicketId || 'original'}] for business: ${bid}`;
-        //     await smDataContext.createActivityLog?.(activityMessage);
+        //     await mainAppContext.createActivityLog?.(activityMessage);
 
         //     // 9. Trigger tree reload / update
         //     commonVariableContext.setReloadTreeFor({
@@ -1142,8 +1114,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     // Business node selected -> + btn with label "Add New Contact for <selected business name>"
     // Contact node selected -> hide + button
     // Sidebar QA not found -> hide + button completely
-    // Prospect menus -> hide create business and create contact button
-    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isProspect;
+    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid;
     const addLabel = isRootNode
         ? "Add New Business"
         : selectedBusinessName

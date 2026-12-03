@@ -1,13 +1,14 @@
 import { useBusinessTickets } from '@n20a/libfsdb'
 import {YesNoForm} from '@n20a/libform'
 
-const {loading, error, deleteTicket } = useBusinessTickets('bid_101')
+function DeleteTicket({ ticketId }: { ticketId: string }) {
+  
+const {loading, error, deleteTicket } = useBusinessTickets(ticketId)
 
 const handleDeleteTicket = (ticketId: string) => {
     deleteTicket(ticketId);
 }
 
-function DeleteTicketComponent({ ticketId }: { ticketId: string }) {
     return (
         <div>
           {!loading && !error && (
@@ -29,4 +30,4 @@ function DeleteTicketComponent({ ticketId }: { ticketId: string }) {
     )
 }
 
-export default DeleteTicketComponent
+export default DeleteTicket

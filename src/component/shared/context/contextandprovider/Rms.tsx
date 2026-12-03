@@ -9,6 +9,9 @@ import type {
     IRms,
     IRmsDatasetCache,
 } from "../allinterface/IRms";
+// Temporary sample data until API returns eqid and mfg data
+import eqidSampleData from "../../../features/rms/sampledata/eqid.json";
+import mfgSampleData from "../../../features/rms/sampledata/mfg.json";
 
 const RmsContext = createContext<IRms | undefined>(undefined);
 
@@ -56,6 +59,37 @@ function toMfgRecord(row: Record<string, unknown>): IMfgRecord | null {
     return withMfgDetails(row, { mfgkey, mfgname: String(row[mfgkey] || mfgkey).trim(), relatedmfgs: related });
 }
 
+function getSampleEqidDocs(): IEqidDoc[] {
+    const rawDocs = eqidSampleData as unknown as Record<string, unknown>[];
+    const docs: IEqidDoc[] = [];
+    for (let i = 0; i < rawDocs.length; i++) {
+        const d = rawDocs[i];
+        docs.push({
+            ...(d as unknown as IEqidDoc),
+            eqid: String(d.eqid || d.id || d.key || "").trim(),
+        });
+    }
+    return docs;
+}
+
+function sortMfgRecords(records: IMfgRecord[]): IMfgRecord[] {
+    return records.sort((a, b) =>
+        (a.mfgname || "").localeCompare(b.mfgname || "") || (a.mfgkey || "").localeCompare(b.mfgkey || "")
+    );
+}
+
+function getSampleMfgRecords(): IMfgRecord[] {
+    const rawData = mfgSampleData as unknown as Record<string, unknown>[];
+    const docs: IMfgRecord[] = [];
+    for (let i = 0; i < rawData.length; i++) {
+        const record = toMfgRecord(rawData[i]);
+        if (record && record.mfgkey) {
+            docs.push(record);
+        }
+    }
+    return sortMfgRecords(docs);
+}
+
 function RmsProvider({ children }: IAppContextWrapper) {
     // Hook to interact with Firestore database
     let firestore: ReturnType<typeof useFirestore> | null = null;
@@ -77,6 +111,7 @@ function RmsProvider({ children }: IAppContextWrapper) {
 
     // 3. mfg table cache for the manufacturer tree
     const [mfg, setMfg] = useState<IMfgRecord[]>([]);
+    console.log('mfg------  RMS', mfg)
     const mfgRef = useRef<IMfgRecord[]>(mfg);
     mfgRef.current = mfg;
     const [mfgVsProdline, setMfgVsProdline] = useState<Record<string, string[]>>({});
@@ -110,22 +145,30 @@ function RmsProvider({ children }: IAppContextWrapper) {
 
     const hasLoadedRef = useRef<boolean>(false);
 
-    // Load 'eqid' table from Firestore
+    // Load 'eqid' table from Firestore, with sample data fallback when API returns no data
     const loadEqid = useCallback(async (refresh?: boolean): Promise<IEqidDoc[] | null> => {
         if (!refresh && eqidRef.current.length > 0) {
             return eqidRef.current;
         }
 
+        const applyEqidFallback = (): IEqidDoc[] => {
+            const sampleDocs = getSampleEqidDocs();
+
+            setEqid(sampleDocs);
+            eqidRef.current = sampleDocs;
+            return sampleDocs;
+        };
+
         if (!firestore) {
-            console.warn("RmsProvider: Firestore instance not available to load eqid.");
-            return null;
+            console.warn("RmsProvider: Firestore instance not available to load eqid, using sample fallback.");
+            return applyEqidFallback();
         }
 
         try {
             setLoading(true);
             setError(null);
             const result = await firestore.queryDocuments({ pathSegments: ["eqid"] });
-            if (result && Array.isArray(result.data)) {
+            if (result && Array.isArray(result.data) && result.data.length > 0) {
                 const rawDocs = result.data as unknown as Record<string, unknown>[];
                 const docs: IEqidDoc[] = [];
                 const len = rawDocs.length;
@@ -139,16 +182,16 @@ function RmsProvider({ children }: IAppContextWrapper) {
                 setEqid(docs);
                 eqidRef.current = docs;
                 return docs;
-            } else if (result?.error) {
-                setError(result.error);
-                return null;
             }
-            return null;
+            if (result?.error) {
+                setError(result.error);
+            }
+            return applyEqidFallback();
         } catch (err) {
             const message = err instanceof Error ? err.message : "Failed to load eqid dataset";
-            console.error("Error loading eqid dataset:", err);
+            console.error("Error loading eqid dataset, using sample fallback:", err);
             setError(message);
-            return null;
+            return applyEqidFallback();
         } finally {
             setLoading(false);
         }
@@ -207,21 +250,29 @@ function RmsProvider({ children }: IAppContextWrapper) {
         }
     }, [firestore]);
 
+    // Load 'mfg' table from Firestore, with sample data fallback when API returns no data
     const loadMfg = useCallback(async (refresh?: boolean): Promise<IMfgRecord[] | null> => {
         if (!refresh && mfgRef.current.length > 0) {
             return mfgRef.current;
         }
 
+        const applyMfgFallback = (): IMfgRecord[] => {
+            const sampleDocs = getSampleMfgRecords();
+            setMfg(sortMfgRecords(sampleDocs));
+            mfgRef.current = sampleDocs;
+            return sampleDocs;
+        };
+
         if (!firestore) {
-            console.warn("RmsProvider: Firestore instance not available to load mfg.");
-            return null;
+            console.warn("RmsProvider: Firestore instance not available to load mfg, using sample fallback.");
+            return applyMfgFallback();
         }
 
         try {
             setLoading(true);
             setError(null);
             const result = await firestore.queryDocuments({ pathSegments: ["mfg"] });
-            if (result && Array.isArray(result.data)) {
+            if (result && Array.isArray(result.data) && result.data.length > 0) {
                 const rawData = result.data;
                 const docs: IMfgRecord[] = [];
                 const len = rawData.length;
@@ -231,26 +282,28 @@ function RmsProvider({ children }: IAppContextWrapper) {
                         docs.push(record);
                     }
                 }
-                setMfg(docs);
-                mfgRef.current = docs;
-                const relations: Record<string, string[]> = {};
-                for (let i = 0; i < docs.length; i++) {
-                    const row = docs[i];
-                    relations[row.mfgkey.trim().toUpperCase()] = row.relatedmfgs ?? [];
+                if (docs.length > 0) {
+                    sortMfgRecords(docs);
+                    setMfg(docs);
+                    mfgRef.current = docs;
+                    const relations: Record<string, string[]> = {};
+                    for (let i = 0; i < docs.length; i++) {
+                        const row = docs[i];
+                        relations[row.mfgkey.trim().toUpperCase()] = row.relatedmfgs ?? [];
+                    }
+                    setMfgRelation(relations);
+                    return docs;
                 }
-                setMfgRelation(relations);
-                return docs;
             }
             if (result?.error) {
                 setError(result.error);
-                return null;
             }
-            return [];
+            return applyMfgFallback();
         } catch (err) {
             const message = err instanceof Error ? err.message : "Failed to load mfg dataset";
-            console.error("Error loading mfg dataset:", err);
+            console.error("Error loading mfg dataset, using sample fallback:", err);
             setError(message);
-            return null;
+            return applyMfgFallback();
         } finally {
             setLoading(false);
         }

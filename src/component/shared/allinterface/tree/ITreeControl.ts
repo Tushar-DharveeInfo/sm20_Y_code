@@ -87,7 +87,6 @@ interface ITreeControl {
     disableAddContact?: boolean;// To disable Add Contact button 
     disableEdit?: boolean;// To disable Edit button 
     disableDelete?: boolean;// To disable Delete button 
-    allowVirtual?: boolean;// To enable virtual scrolling for large trees
     disableSelection?: boolean;// Disable selection of node
     handleAIClick?: (event: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>, actionCode?: string, payload?: string | object | unknown) => void; // Callback function for handling add, edit, and delete actions
     handleNodeExpand?: (expandedNodeKeys: Key[], info: IExpandedNodeInfo) => void;//handle node expand event

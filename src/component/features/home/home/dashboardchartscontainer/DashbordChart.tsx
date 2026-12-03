@@ -17,9 +17,6 @@ import { ActionImage } from '../../../../shared/basic/actionimage/ActionImage';
 import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVariable';
 import { FnParseJsonSafely } from '../../../../appcontainer/allcommon/FnParseJsonSafely';
 import { useResourceContext } from '../../../../shared/context/hooks/ResourceHooks';
-import { useSmDataContext } from '../../../../shared/context/hooks/SmDataHooks';
-import { useMainAppContext } from '../../../../shared/context/hooks/MainAppHooks';
-import { apiFn } from '../../../../shared/allcommon/dataset/apiFn';
 
 registerAgCharts();
 
@@ -93,7 +90,7 @@ const toChartApiItems = (data: TChartApiFile): IChartApiItem[] => {
         return data.map((item) => item as IChartApiItem);
     }
 
-    if (data && typeof data === 'object' && 'ChartDataSet' in data && Array.isArray(data.ChartDataSet)) {
+    if (data && typeof data === 'object' && Array.isArray(data.ChartDataSet as any)) {
         return data.ChartDataSet
             .filter((item): item is TChartDataSetItem & { CPName: string } => !!item?.CPName)
             .map((item) => ({
@@ -189,18 +186,6 @@ const buildChartConfig = (chartProfile: TChartProfileRow): TChartRecord => {
             ? chartProfile.ChartData
             : [chartProfile.ChartData]
         : [];
-    const firstRow =
-        chartData[0] && typeof chartData[0] === 'object'
-            ? (chartData[0] as Record<string, unknown>)
-            : undefined;
-    const resolvedValue =
-        firstRow?.value ??
-        firstRow?.Value ??
-        firstRow?.Count ??
-        firstRow?.count ??
-        firstRow?.total ??
-        (chartProfile as Record<string, unknown>)?.value ??
-        0;
     const firstSeriesConfig = (seriesOptions.series || [])[0] as TSeriesRecord | undefined;
     const typography = extractChartTypography(
         seriesOptions as Record<string, unknown>,
@@ -233,8 +218,6 @@ const buildChartConfig = (chartProfile: TChartProfileRow): TChartRecord => {
         Enabled: chartProfile.Enabled ? 1 : 0,
         noLabel: false,
         series,
-        value: resolvedValue,
-        data: chartData,
         title: seriesOptions?.title ?? chartProfile._ChartProfile,
         subtitle: seriesOptions?.subtitle ?? chartProfile.Description,
         legend: seriesOptions?.legend,
@@ -244,18 +227,14 @@ const buildChartConfig = (chartProfile: TChartProfileRow): TChartRecord => {
 };
 
 function DashboardChart(ChartsProps: IDashboardChart) {
-    const { datasets } = useSmDataContext();
-    const { authSession } = useMainAppContext();
 
     const {
         chartApiJson,
-        // chartProfileJson,
+        chartProfileJson,
         getChartApi,
-        // getChartProfile,
+        getChartProfile,
     } = useResourceContext();
-
-    const [chartProfileJson, setChartProfileJson] = useState<unknown>();
-
+    
     const [visibleCharts, setVisibleCharts] = useState<JSX.Element[]>([]);
     const [chartRecords, setChartRecords] = useState<TChartRecord[]>();
     const [numberOfColumnsChart] = useState<number>(ChartsProps.displayPerRow ?? 2);
@@ -381,35 +360,10 @@ function DashboardChart(ChartsProps: IDashboardChart) {
 
             void getChartApi();
         }
-        // if (!chartProfileJson) {
-        //     void getChartProfile();
-        // }
-        // }, [chartApiJson, chartProfileJson, getChartApi, getChartProfile]);
-    }, [chartApiJson, getChartApi]);
-
-    useEffect(() => {
-        let isMounted = true;
-        fetch('/chartprofile.json')
-            .then((response) => {
-                if (!response.ok) {
-                    throw new Error(`Failed to load chartprofile.json (${response.status})`);
-                }
-                return response.json();
-            })
-            .then((data: unknown) => {
-
-                if (isMounted) {
-                    setChartProfileJson(data);
-                }
-            })
-            .catch((error) => {
-                console.error('Error loading static chartprofile.json:', error);
-            });
-
-        return () => {
-            isMounted = false;
-        };
-    }, []);
+        if (!chartProfileJson) {
+            void getChartProfile();
+        }
+    }, [chartApiJson, chartProfileJson, getChartApi, getChartProfile]);
 
     useEffect(() => {
         if (!chartApiJson || !chartProfileJson) {
@@ -422,7 +376,6 @@ function DashboardChart(ChartsProps: IDashboardChart) {
             setChartRecords(undefined);
 
             try {
-
                 const profiles = unwrapChartProfiles(chartProfileJson);
                 const chartApis = toChartApiItems(chartApiJson as TChartApiFile);
                 let chartDataSet = profiles.filter((item) => item.Enabled !== false);
@@ -442,7 +395,7 @@ function DashboardChart(ChartsProps: IDashboardChart) {
                     );
                 } else {
                     chartDataSet = chartDataSet.filter(
-                        (item) => item.Purpose?.toLowerCase() === 'chart'
+                        (item) => item.Purpose?.toLowerCase() === 'dashboard'
                     );
                 }
 
@@ -457,35 +410,12 @@ function DashboardChart(ChartsProps: IDashboardChart) {
                         continue;
                     }
 
-                    const apiName = element.ChartDatasetAPI.trim();
-                    let rowData: unknown;
-
-                    // if (apiName.toLowerCase().startsWith('fn')) {
-                    const fnData = apiFn(apiName, {
-                        ...datasets,
-                        userBid: authSession?.bid ?? undefined,
-                    });
-                    rowData = fnData;
-
-                    // Defensive fallback: if apiFn returned an empty array, check if chartApis has a definition
-                    if ((!Array.isArray(fnData) || fnData.length === 0) && chartApis.length > 0) {
-                        const matchedApi = matchChartApi(
-                            element.ChartDatasetAPI,
-                            chartApis,
-                            element._ChartProfile
-                        );
-                        if (matchedApi?.response || matchedApi?.data) {
-                            rowData = matchedApi.response ?? matchedApi.data;
-                        }
-                    }
-                    // } else {
-                    //     const matchedApi = matchChartApi(
-                    //         element.ChartDatasetAPI,
-                    //         chartApis,
-                    //         element._ChartProfile
-                    //     );
-                    //     rowData = matchedApi?.response ?? matchedApi?.data;
-                    // }
+                    const matchedApi = matchChartApi(
+                        element.ChartDatasetAPI,
+                        chartApis,
+                        element._ChartProfile
+                    );
+                    const rowData = matchedApi?.response ?? matchedApi?.data;
 
                     if (Array.isArray(rowData)) {
                         const withData: TChartProfileRow = {
@@ -520,8 +450,6 @@ function DashboardChart(ChartsProps: IDashboardChart) {
         ChartsProps.selectedNode?.NodeEntityname,
         chartApiJson,
         chartProfileJson,
-        datasets.businesses,
-        authSession?.bid,
     ]);
 
     useEffect(() => {

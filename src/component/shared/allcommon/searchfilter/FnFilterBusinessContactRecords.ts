@@ -497,6 +497,7 @@ export function filterBusinessRecords(
     const isFollowup = featureId === ProspectEnums.Followup || String(featureId).toLowerCase() === "followup";
     const isRecent = featureId === ProspectEnums.Recent || String(featureId).toLowerCase() === "recent";
     const isPast = featureId === ProspectEnums.Past || String(featureId).toLowerCase() === "past";
+debugger;
 
     let latestTime: number | undefined;
     let cutoffTime: number | undefined;
@@ -511,7 +512,7 @@ export function filterBusinessRecords(
     return businesses.filter((business) => {
         // Feature: Followup, where verified === true
         if (isFollowup) {
-            if (!isTruthyFlag(business.bverified ?? (business as any).verified)) {
+            if (!isTruthyFlag(business.bverified)) {
                 return false;
             }
         } else if (isRecent) {
@@ -524,10 +525,12 @@ export function filterBusinessRecords(
                 return false;
             }
         } else if (isPast) {
+            if (cutoffTime === undefined) {
+                return false;
+            }
             const rawDate = (business as any).lastupdated || business.dateupdated || business.datecreated;
             const recordTime = rawDate ? new Date(rawDate).getTime() : NaN;
-            // Past includes records without a usable date; apply the cutoff only when both dates exist.
-            if (!Number.isNaN(recordTime) && cutoffTime !== undefined && recordTime >= cutoffTime) {
+            if (Number.isNaN(recordTime) || recordTime >= cutoffTime) {
                 return false;
             }
         }

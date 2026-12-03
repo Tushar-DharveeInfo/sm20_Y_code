@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { updateLayoutWithSessionVars } from "@n20a/libreport";
 import "./Report.css";
 import "@n20a/libreport/style.css";
 import { Report24x24 } from "@n20a/libicon";
 import { FnGetCssVariable } from "../../../appcontainer/allcommon/FnGetCssVariable";
-import { FnParseJsonSafely } from "../../../appcontainer/allcommon/FnParseJsonSafely";
 import { Label } from "../../../shared/basic/label/Label";
 import { YesNoFormContainer } from "../../../shared/basic/yesnoformcontainer/YesNoFormContainer";
 import { CardLayout } from "../../../shared/cardlayout/CardLayout";
@@ -13,16 +12,6 @@ import { FnFormatDateWithAppFormat } from "../../../appcontainer/allcommon/FnFor
 import { useResourceContext } from "../../../shared/context/hooks/ResourceHooks";
 import { useCommonVariableContext } from "../../../shared/context/hooks/CommonVariableHooks";
 import { useSessionContext } from "../../../shared/context/hooks/SessionHooks";
-import { useStatusBarContext } from "../../../shared/context/hooks/StatusBarHooks";
-import { useSmDataContext } from "../../../shared/context/hooks/SmDataHooks";
-import { useMainAppContext } from "../../../shared/context/hooks/MainAppHooks";
-import { useSelectedNodeContext } from "../../../shared/context/hooks/SelectedNodeHooks";
-import {
-    FnInMemoryUrlForAPI,
-    IJsonApiConfig,
-    IMemoryUrlItem,
-} from "../../../shared/allcommon/charts/FnInMemoryUrlForAPI";
-import { IApiEndpointProfile } from "../../../shared/allcommon/dataset/apiFn";
 import PdfMakerContainer from "./pdfmakercontainer/PdfMakerContainer";
 interface IReportProfileItem {
     _ReportProfile: string;
@@ -227,172 +216,13 @@ const normalizeLayoutNode = (
     return safeNode;
 };
 
-const extractApiValues = (
-    obj: unknown,
-    isReturnJsonApiData: boolean
-): { key: string; value: string }[] => {
-    const result: { key: string; value: string }[] = [];
-
-    const recurse = (value: unknown): void => {
-        if (Array.isArray(value)) {
-            value.forEach(recurse);
-        } else if (typeof value === "object" && value !== null) {
-            const record = value as Record<string, unknown>;
-            const entries = Object.entries(record);
-
-            for (const [key, val] of entries) {
-                if (key.toLowerCase().includes("api")) {
-                    if (typeof val === "string" && val !== "") {
-                        result.push({
-                            key: String(record.id ?? key),
-                            value: val,
-                        });
-                    } else if (
-                        val &&
-                        typeof val === "object" &&
-                        !Array.isArray(val) &&
-                        (val as Record<string, unknown>).source === "JsonApi"
-                    ) {
-                        result.push({
-                            key: String(record.id ?? key),
-                            value: JSON.stringify(val),
-                        });
-                    }
-                }
-
-                recurse(val);
-            }
-        }
-    };
-
-    recurse(obj);
-
-    if (isReturnJsonApiData) {
-        return result.filter((item) => {
-            try {
-                const parsed = FnParseJsonSafely<IJsonApiConfig>(item.value);
-                return parsed?.source === "JsonApi";
-            } catch {
-                return false;
-            }
-        });
-    }
-
-    return result;
-};
-
-const getMemoryUrlById = (
-    id: string,
-    memoryUrlLookup: IMemoryUrlItem[]
-): string | null => {
-    const found = memoryUrlLookup.find(
-        (item) => String(item.key) === String(id)
-    );
-    return found ? found.memoryUrl : null;
-};
-
-const injectMemoryUrlsAndReturn = (
-    node: Record<string, unknown>,
-    memoryUrlLookup: IMemoryUrlItem[]
-): Record<string, unknown> => {
-    if (!node || typeof node !== "object") return node;
-
-    const updatedNode: Record<string, unknown> = { ...node };
-
-    if (Array.isArray(updatedNode.imageArray)) {
-        updatedNode.imageArray = updatedNode.imageArray.map((item) => {
-            const img = item as Record<string, unknown>;
-            const memoryUrl = img?.id
-                ? getMemoryUrlById(String(img.id), memoryUrlLookup)
-                : null;
-
-            return memoryUrl
-                ? { ...img, inmemoryUrl: memoryUrl, format: "png" }
-                : img;
-        });
-    }
-
-    if (Array.isArray(updatedNode.datatableArray)) {
-        updatedNode.datatableArray = updatedNode.datatableArray.map((item) => {
-            const dt = item as Record<string, unknown>;
-            const memoryUrl = dt?.id
-                ? getMemoryUrlById(String(dt.id), memoryUrlLookup)
-                : null;
-
-            return memoryUrl
-                ? { ...dt, inmemoryUrl: memoryUrl, format: "png" }
-                : dt;
-        });
-    }
-
-    if (Array.isArray(updatedNode.markdownArray)) {
-        updatedNode.markdownArray = updatedNode.markdownArray.map((item) => {
-            const md = item as Record<string, unknown>;
-            const memoryUrl = md?.id
-                ? getMemoryUrlById(String(md.id), memoryUrlLookup)
-                : null;
-
-            return memoryUrl
-                ? { ...md, inmemoryUrl: memoryUrl, format: "png" }
-                : md;
-        });
-    }
-
-    if (Array.isArray(updatedNode.locationArray)) {
-        updatedNode.locationArray = updatedNode.locationArray.map((loc) =>
-            injectMemoryUrlsAndReturn(loc as Record<string, unknown>, memoryUrlLookup)
-        );
-    }
-
-    return updatedNode;
-};
-
-const toApiEndpointProfiles = (data: unknown): IApiEndpointProfile[] => {
-    if (Array.isArray(data)) {
-        return data as IApiEndpointProfile[];
-    }
-
-    if (data && typeof data === "object") {
-        const record = data as Record<string, unknown>;
-        if (Array.isArray(record.ChartDataSet)) {
-            return (record.ChartDataSet as Record<string, unknown>[])
-                .filter((item) => typeof item?.CPName === "string" && item.CPName.length > 0)
-                .flatMap((item) => {
-                    const cpName = String(item.CPName);
-                    const chartData = item.ChartData as Record<string, unknown> | undefined;
-                    const rows = Array.isArray(chartData?.Data) ? chartData.Data : [];
-                    const baseItem: IApiEndpointProfile = {
-                        apiname: cpName,
-                        url: "",
-                        payload: {},
-                        response: rows,
-                        data: rows,
-                    };
-                    const snakeKey = `get_${cpName
-                        .toLowerCase()
-                        .replace(/[^a-z0-9]+/g, "_")
-                        .replace(/^_|_$/g, "")}`;
-                    return [baseItem, { ...baseItem, apiname: snakeKey }];
-                });
-        }
-
-        if (typeof record.apiname === "string" && record.apiname.length > 0) {
-            return [record as unknown as IApiEndpointProfile];
-        }
-    }
-
-    return [];
-};
-
 const AppqaReport = (appqaReportProps: IAppqaReport) => {
     const {
-        chartApiJson,
         reportProfileJson,
         reportLayoutJson,
         orderFormJson,
         proformaInvoiceJson,
         quoteFormJson,
-        getChartApi,
         getReportProfile,
         getReportLayout,
         getOrderForm,
@@ -401,11 +231,6 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
     } = useResourceContext();
     const commonVariableContext = useCommonVariableContext();
     const sessionContext = useSessionContext();
-    const statusBarContext = useStatusBarContext();
-    const { datasets } = useSmDataContext();
-    const { authSession } = useMainAppContext();
-    const selectedNodeContext = useSelectedNodeContext();
-    const memoryUrlsRef = useRef<string[]>([]);
     const [reportData, setReportData] = useState<IReportProfileItem[]>([]);
     const [selectedReport, setSelectedReport] = useState<IReportProfileItem | null>(null);
     const [selectedReportId, setSelectedReportId] = useState<string>("");
@@ -425,22 +250,10 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
                 ? Number(commonVariableContext.diagnosticLevel)
                 : 0;
 
-    const revokeMemoryUrls = useCallback(() => {
-        memoryUrlsRef.current.forEach((url) => {
-            try {
-                URL.revokeObjectURL(url);
-            } catch (err) {
-                console.warn("Failed to revoke object URL:", url, err);
-            }
-        });
-        memoryUrlsRef.current = [];
-    }, []);
-
     const handleClosePdfMaker = () => {
         setDialogContent(undefined);
         setSelectedReport(null);
         setSelectedReportId("");
-        revokeMemoryUrls();
     };
 
     const getSessionVars = useCallback((): Record<string, unknown> => {
@@ -490,21 +303,17 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
     useEffect(() => {
         return () => {
             setReportData([]);
-            revokeMemoryUrls();
         };
-    }, [revokeMemoryUrls]);
+    }, []);
 
     useEffect(() => {
-        if (!chartApiJson) {
-            void getChartApi();
-        }
         if (!reportProfileJson) {
             void getReportProfile();
         }
         if (!reportLayoutJson) {
             void getReportLayout();
         }
-    }, [chartApiJson, reportProfileJson, reportLayoutJson, getChartApi, getReportProfile, getReportLayout]);
+    }, [reportProfileJson, reportLayoutJson, getReportProfile, getReportLayout]);
 
     useEffect(() => {
         if (!appqaReportProps.featureId) {
@@ -618,64 +427,6 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
         }
     }
 
-    const MakeApiCallsForMemoryURL = async (
-        Apis: { key: string; value: string }[],
-        apiProfiles: IApiEndpointProfile[] = []
-    ): Promise<IMemoryUrlItem[]> => {
-        try {
-            let urlsObj: IMemoryUrlItem[] = [];
-
-            for (let index = 0; index < Apis.length; index++) {
-                const element = Apis[index];
-
-                if (!element?.value) continue;
-
-                const data = FnParseJsonSafely<IJsonApiConfig>(element.value);
-
-                if (data?.source !== "JsonApi") continue;
-
-                // attach id inside payload (not source)
-                data.payload = {
-                    ...data.payload,
-                    id: element.key,
-                };
-
-                try {
-                    const resolvedItems = (await FnInMemoryUrlForAPI(
-                        data,
-                        statusBarContext,
-                        sessionContext,
-                        {
-                            ...datasets,
-                            userBid: authSession?.bid ?? undefined,
-                        },
-                        apiProfiles,
-                        false,
-                        selectedNodeContext,
-                        urlsObj
-                    )) as IMemoryUrlItem[];
-
-                    if (Array.isArray(resolvedItems)) {
-                        const newlyAdded = resolvedItems.slice(urlsObj.length);
-                        newlyAdded.forEach((item) => {
-                            if (item.memoryUrl) {
-                                memoryUrlsRef.current.push(item.memoryUrl);
-                            }
-                        });
-                        urlsObj = resolvedItems;
-                    }
-                } catch (itemError) {
-                    console.error("JsonApi item error:", element.key, itemError);
-                }
-            }
-
-            return urlsObj;
-        } catch (error) {
-            console.error("MakeApiCallsForMemoryURL error:", error);
-            return [];
-        }
-    };
-
     const handleClickDownloadPdf = async (
         _event:
             | React.MouseEvent<HTMLDivElement>
@@ -690,9 +441,7 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
             return;
         }
 
-        statusBarContext.setIsLoading(true);
         try {
-            revokeMemoryUrls();
             setSelectedReport(reportToOpen);
             setSelectedReportId(String(reportToOpen.EntID ?? ""));
 
@@ -702,34 +451,11 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
                     ? reportToOpen.TemplateFileName
                     : undefined
             );
-            const evaluatedJson = await traverseAndEvaluateLabelsSafe(
+            const updatedJson = await traverseAndEvaluateLabelsSafe(
                 structuredClone(layoutJson),
                 undefined,
                 objectData
             );
-
-            let updatedJson = evaluatedJson;
-            if (typeof evaluatedJson === "object" && evaluatedJson !== null) {
-                const apis = extractApiValues(evaluatedJson, true);
-                if (apis.length) {
-                    let resolvedChartApiJson = chartApiJson;
-                    if (!resolvedChartApiJson) {
-                        try {
-                            resolvedChartApiJson = await getChartApi();
-                        } catch (apiErr) {
-                            console.warn("Failed to load ChartAPI.json via ResourceContext:", apiErr);
-                        }
-                    }
-                    const apiProfiles = toApiEndpointProfiles(resolvedChartApiJson);
-                    const inmemoryUrls = await MakeApiCallsForMemoryURL(apis, apiProfiles);
-                    if (inmemoryUrls.length) {
-                        updatedJson = injectMemoryUrlsAndReturn(
-                            evaluatedJson as Record<string, unknown>,
-                            inmemoryUrls
-                        );
-                    }
-                }
-            }
 
             if (typeof updatedJson === "object" && updatedJson !== null) {
                 const safeNode = normalizeLayoutNode(
@@ -742,8 +468,6 @@ const AppqaReport = (appqaReportProps: IAppqaReport) => {
             appqaReportProps.handleShowUserMessage?.(
                 "Failed to open report layout."
             );
-        } finally {
-            statusBarContext.setIsLoading(false);
         }
     };
 

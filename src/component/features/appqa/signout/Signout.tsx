@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { getRuntimeConfig, signOut } from "@n20a/libauth";
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer.tsx';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
-import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
 import { useSessionContext } from '../../../shared/context/hooks/SessionHooks';
 interface ISignout {
   uniqueName: string;//unique identifier for the control
@@ -14,7 +13,6 @@ function Signout(signoutprops: ISignout) {
   const [openSessions, setOpenSessions] = useState<Record<string, any>[]>();
   const { AUTH_TYPE } = getRuntimeConfig();
   const mainAppContext = useMainAppContext();
-  const smDataContext = useSmDataContext();
   const sessionContext = useSessionContext();
 
   useEffect(() => {
@@ -60,7 +58,7 @@ function Signout(signoutprops: ISignout) {
         return null;
       }
       const message = `${mainAppContext.authSession.cid} of ${mainAppContext.authSession.bid} logged out  successfully.`;
-      await smDataContext.createActivityLog(message);
+      await mainAppContext.createActivityLog(message);
 
       if (openSessions?.length) {
         const promises: Promise<void>[] = [];
@@ -79,9 +77,9 @@ function Signout(signoutprops: ISignout) {
         }
       }
 
-      // Sign out all browser tabs whose label begins with "NZ-"
+      // Sign out all browser tabs whose label begins with "SM-"
       try {
-        console.log('Broadcasting signout command to all NZ- tabs');
+        console.log('Broadcasting signout command to all SM- tabs');
         const channel = new BroadcastChannel('nz-tab-control');
 
         // Send the message multiple times with longer intervals to ensure delivery
@@ -97,13 +95,18 @@ function Signout(signoutprops: ISignout) {
           channel.close();
           console.log('Broadcast channel closed');
         }, 600);
-      } catch (error) {
+      } catch (error) 
+      {
         console.warn('Failed to broadcast signout message:', error);
       }
 
-      // Clear session storage and sign out current tab
+      // Clear session storage and sign out from firebase current tab
       window.sessionStorage.removeItem('session_variables');
-      signOut(AUTH_TYPE);
+      const resolvedAuthType = getRuntimeConfig().AUTH_TYPE;
+      if (resolvedAuthType==='fb') 
+      {
+        signOut(resolvedAuthType);
+      }
 
       // Close or navigate current tab after giving broadcasts time to reach other tabs
       setTimeout(() => {
@@ -135,7 +138,7 @@ function Signout(signoutprops: ISignout) {
     openSessions,
     AUTH_TYPE,
     signoutprops,
-    smDataContext.createActivityLog,
+    mainAppContext.createActivityLog,
   ]);
 
   const handleNoButtonClick = useCallback(() => {

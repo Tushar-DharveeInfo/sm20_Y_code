@@ -114,6 +114,7 @@ const AvailableAppsArray = mainAppContext.authSession.availableApps;
   const [userSortDir, setUserSortDir] = useState<'asc' | 'desc'>('asc');
   const [leftWidthPct, setLeftWidthPct] = useState(40);
   const splitContainerRef = useRef<HTMLDivElement>(null);
+  const selectedTenantCardRef = useRef<HTMLDivElement>(null);
 
   const [showTenantModal, setShowTenantModal] = useState(false);
   const [showUserModal, setShowUserModal] = useState(false);
@@ -214,14 +215,22 @@ const AvailableAppsArray = mainAppContext.authSession.availableApps;
 
 useEffect(() => {
   if (selectedtenantshortname) {
-    // Perform any action needed when selectedtenantshortname changes
+    const needle = selectedtenantshortname.trim().toLowerCase();
     // iterate through the tenants to find the one matching the selectedtenantshortname
-    const matchingTenant = tenants.find(t => t.tenantId === selectedtenantshortname);
+    const matchingTenant = tenants.find(t => t.tenantId.trim().toLowerCase() === needle);
     if (matchingTenant) {
       setSelectedTenant(matchingTenant);
+    } else {
+      console.log('Not found selectedtenantshortname:', selectedtenantshortname, 'available tenantIds:', tenants.map(t => t.tenantId));
     }
   }
 }, [tenants, selectedtenantshortname]);
+
+useEffect(() => {
+  if (selectedTenant) {
+    selectedTenantCardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+}, [selectedTenant]);
 
 
   const loadUsers = useCallback(async () => {
@@ -594,6 +603,7 @@ This change should be done in this file as well as in cloud run under user.contr
                   const countDisplay = uc !== undefined ? uc : (selectedTenant?.tenantId === tenant.tenantId ? users.length : isLoadingUserCounts ? '…' : '?');
                   return (
                     <div key={tenant.tenantId}
+                      ref={selectedTenant?.tenantId === tenant.tenantId ? selectedTenantCardRef : undefined}
                       className={`ci-tenant-card${selectedTenant?.tenantId === tenant.tenantId ? ' ci-tenant-card-selected' : ''}${isCurrentUserAdmin ? ' ci-tenant-card-clickable' : ''}`}
                       onClick={isCurrentUserAdmin ? () => setSelectedTenant(tenant) : undefined}
                     >

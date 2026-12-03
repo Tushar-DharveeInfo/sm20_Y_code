@@ -35,11 +35,9 @@ const FnGetLoggedInStatusMessage = (
         authSession?.ImpersonatedEmail.toLowerCase() !== authSession?.email.toLowerCase()
     );
 
-
-
     let identity = "You are logged in as a guest";
     if (displayName) {
-        identity = `You are logged in as ${authSession?.email} ${isImpersonating ? ` but impersonating as: ${authSession?.ImpersonatedDetails?.ImpersonatedEmail}` : ''}`;
+        identity = `You are logged in as ${authSession?.email} ${isImpersonating ? ` but impersonating as: ${authSession?.ImpersonatedDetails?.email}` : ''}`;
     } else if (displayName && subscriberProduct) {
         identity = `You are logged in as ${authSession?.email}`;
     } else if (!authSession) {

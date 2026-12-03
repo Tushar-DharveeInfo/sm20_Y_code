@@ -1,189 +1,25 @@
-import { RefObject } from 'react';
-import { EventDataNode, Key } from 'rc-tree/lib/interface';
-import { CheckInfo, DraggableConfig, DraggableFn } from 'rc-tree/lib/Tree';
-import { NodeDragEventParams, NodeMouseEventHandler } from 'rc-tree/lib/contextTypes';
-import { IExpandedNodeInfo, ISelectedNodeInfo } from '../../allinterface/tree/ITreeControl';
 
-import { useRef, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import React, { useRef, useCallback, useEffect } from "react";
 import Tree, { TreeNodeProps } from "rc-tree";
 import { CaretRight24x24 } from "@n20a/libicon";
 import { FnGetCssVariable } from "../../../appcontainer/allcommon/FnGetCssVariable";
+import { IBaseTree } from '../../allinterface/tree/IBaseTree';
 import { Image } from "../../basic/image/Image";
 import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 
-
-
-interface IBaseTree {
-    treeId: string;
-    className: string; // CSS class name for the tree
-    allowCheckbox: boolean; // Indicates whether checkboxes are displayed
-    treeData: ITreeNode[]; // Data for the tree nodes
-    selectable: boolean;
-    allowMultiple: boolean; // Allow multiple nodes to be selected
-    allowIcon: boolean; // Display icons in tree nodes
-    allowDefaultExpandAll: boolean; // Expand all nodes by default
-    allowInternalDrag: boolean | DraggableFn | DraggableConfig | undefined; // Enable drag-and-drop within the tree
-    expandedKeys: Key[]; // Keys of expanded nodes
-    allowCheckStrictly: boolean; // Enables checkStrictly mode (parent-child check state is independent)
-    allowVirtual?: boolean; // Enable virtual scrolling for rc-tree
-    strictlyCheckedKeys: {
-        checked: Key[];
-        halfChecked: Key[];
-    } | undefined; // Keys of nodes strictly checked in `checkStrictly` mode
-    checkedKeys: Key[]; // Keys of nodes checked
-    selectedKeys: Key[]; // Keys of selected nodes
-    treeRef: RefObject<Tree<ITreeNode>>; // Ref for the tree component
-    activeKey: Key | null;
-    handleNodeClick: (event: React.MouseEvent, node: ITreeNode) => void; // Event handler for click events
-    handleNodeExpand: (expandedKeys: Key[], info: IExpandedNodeInfo) => void; // Event handler for expanding nodes
-    onDrop: (info: NodeDragEventParams<ITreeNode> & {
-        dragNode: EventDataNode<ITreeNode>;
-        dragNodesKeys: Key[];
-        dropPosition: number;
-        dropToGap: boolean;
-    }) => void; // Event handler for drag-and-drop events
-    handleNodeSelect: (selectedKeys: Key[], info: ISelectedNodeInfo) => void; // Event handler for selecting nodes
-    handleNodeCheck: (checked: {
-        checked: Key[];
-        halfChecked: Key[];
-    } | Key[], info: CheckInfo<ITreeNode>) => void; // Event handler for checking nodes
-    handleRightClick: (info: {
-        event: React.MouseEvent;
-        node: ITreeNode;
-    }) => void; // Event handler for right-click on nodes
-    handleKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => void; // Event handler for key-down events
-    onActiveChange: (key: Key) => void; // Event handler for active node changes
-    handleDragStart: (info: NodeDragEventParams<ITreeNode>) => void;
-    handleNodeDoubleClick: NodeMouseEventHandler<ITreeNode>;
-    handleExternalDrop: (event: React.DragEvent<HTMLSpanElement>, targetNode: ITreeNode) => void;
-    canAcceptExternalDrop: (targetNode: ITreeNode) => boolean;
-    canAcceptInternalDrop?: (targetNode: ITreeNode, sourceNode?: ITreeNode) => boolean;
-    canAllowDragDrop: (sourceNode: ITreeNode) => boolean;
-    handleDragEnd: (info: NodeDragEventParams<ITreeNode>) => void;
-}
-
-
 const BaseTree = (baseTreeProps: IBaseTree) => {
     const isDraggingRef = useRef(false);
-    const dragNodeRef = useRef<ITreeNode | null>(null);
     const isDragDropMatchRef = useRef(false);
     const dragHoverKeyRef = useRef<string | null>(null);
-    const containerRef = useRef<HTMLDivElement>(null);
-    const baseTreePropsRef = useRef(baseTreeProps);
-    baseTreePropsRef.current = baseTreeProps;
-    const nodeMapRef = useRef<Map<string, ITreeNode>>(new Map());
-    const [containerHeight, setContainerHeight] = useState<number>(0);
+    const propsRef = useRef(baseTreeProps);
+    propsRef.current = baseTreeProps;
 
-    const nodeHeight = useMemo(() => {
-        const raw = FnGetCssVariable('--node_height', '24px');
-        const parsed = parseInt(raw, 10);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : 24;
-    }, []);
-
-    useLayoutEffect(() => {
-        if (!baseTreeProps.allowVirtual) return;
-        const el = containerRef.current;
-        if (!el) return;
-
-        const updateHeight = () => {
-            const h = el.clientHeight;
-            if (h > 0) {
-                setContainerHeight(prev => (prev === h ? prev : h));
-            }
-        };
-        updateHeight();
-
-        const resizeObserver = new ResizeObserver((entries) => {
-            for (const entry of entries) {
-                const h = Math.floor(entry.contentRect.height);
-                if (h > 0) {
-                    setContainerHeight(prev => (prev === h ? prev : h));
-                }
-            }
-        });
-        resizeObserver.observe(el);
-
-        return () => {
-            resizeObserver.disconnect();
-        };
-    }, [baseTreeProps.allowVirtual]);
-
-    // Update nodeMap whenever treeData changes
-    useEffect(() => {
-        const map = new Map<string, ITreeNode>();
-        const traverse = (nodes: ITreeNode[]) => {
-            for (const n of nodes) {
-                map.set(String(n.key), n);
-                if (n.children && n.children.length > 0) {
-                    traverse(n.children);
-                }
-            }
-        };
-        if (baseTreeProps.treeData) {
-            traverse(baseTreeProps.treeData);
-        }
-        nodeMapRef.current = map;
-    }, [baseTreeProps.treeData]);
-
-    // Attach native capturing dragover and dragend listeners to ensure dropEffect='none' (🚫) on invalid targets
-    useEffect(() => {
-        const el = containerRef.current;
-        if (!el) return;
-
-        const handleNativeDragOver = (e: DragEvent) => {
-            if (!isDraggingRef.current) return;
-
-            const target = e.target as HTMLElement | null;
-            const treeNodeEl = target?.closest?.('.rc-tree-treenode') as HTMLElement | null;
-
-            if (!treeNodeEl) {
-                if (e.dataTransfer) {
-                    e.dataTransfer.dropEffect = "none";
-                }
-                return;
-            }
-
-            const keyAttr = treeNodeEl.querySelector('[data-node-key]')?.getAttribute('data-node-key');
-            const targetNode = keyAttr != null ? nodeMapRef.current.get(keyAttr) : undefined;
-
-            const canDrop = targetNode && baseTreePropsRef.current.canAcceptInternalDrop
-                ? baseTreePropsRef.current.canAcceptInternalDrop(targetNode, dragNodeRef.current ?? undefined)
-                : !baseTreePropsRef.current.canAcceptInternalDrop;
-
-            if (!canDrop) {
-                if (e.dataTransfer) {
-                    e.dataTransfer.dropEffect = "none";
-                }
-            } else {
-                e.preventDefault();
-                if (e.dataTransfer) {
-                    e.dataTransfer.dropEffect = "move";
-                }
-            }
-        };
-
-        const handleNativeDragEnd = (e: DragEvent) => {
-            isDraggingRef.current = false;
-            dragNodeRef.current = null;
-            isDragDropMatchRef.current = false;
-            dragHoverKeyRef.current = null;
-            baseTreePropsRef.current.handleDragEnd?.(e as any);
-        };
-
-        el.addEventListener('dragover', handleNativeDragOver, { capture: true });
-        window.addEventListener('dragend', handleNativeDragEnd);
-
-        return () => {
-            el.removeEventListener('dragover', handleNativeDragOver, { capture: true });
-            window.removeEventListener('dragend', handleNativeDragEnd);
-        };
-    }, []);
+    const { treeId } = baseTreeProps;
 
     // Cleanup drag state on unmount to prevent race conditions
     useEffect(() => {
         return () => {
             isDraggingRef.current = false;
-            dragNodeRef.current = null;
             isDragDropMatchRef.current = false;
             dragHoverKeyRef.current = null;
         };
@@ -194,11 +30,9 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
             return;
         }
         return (
-            <div key={`${obj.eventKey}-caret-div`}
-                data-node-key={String(obj.eventKey)}
-                className={obj.expanded
-                    ? `rc-cst-tree-node-expanded ${obj.className}`
-                    : "rc-cst-tree-node"}
+            <div key={`${obj.eventKey}-caret-div`} className={obj.expanded
+                ? `rc-cst-tree-node-expanded ${obj.className}`
+                : "rc-cst-tree-node"}
                 onMouseDown={(e) => {
                     e.preventDefault();
                 }} style={{ cursor: 'pointer' }}>
@@ -229,7 +63,7 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
     // Handle external drag over
     const handleExternalDragOver = useCallback((event: React.DragEvent, canDropHere: boolean) => {
         const sourceTree = event.dataTransfer?.getData("sourceTree");
-        const isExternalDrag = sourceTree !== baseTreeProps.treeId;
+        const isExternalDrag = sourceTree !== treeId;
 
         if (!isExternalDrag) return; // Internal drag handled by rc-tree
 
@@ -241,20 +75,16 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
             event.preventDefault();
             event.stopPropagation();
         }
-    }, [baseTreeProps.treeId]);
+    }, [treeId]);
 
     // Handle internal drag over
     const handleInternalDragOver = useCallback(({ event, node }: { event: React.DragEvent, node: any }) => {
         event.preventDefault();
 
-        const canDropHere = baseTreeProps.canAcceptInternalDrop
-            ? baseTreeProps.canAcceptInternalDrop(node as ITreeNode, dragNodeRef.current ?? undefined)
-            : true;
-
         const target = event.target as HTMLElement;
-        const treeNodeEl = target.closest('.rc-tree-treenode') as HTMLElement;
+        const treeNodeEl = target.closest('.rc-tree-treenode.drop-target') as HTMLElement;
 
-        if (!treeNodeEl || !canDropHere) {
+        if (!treeNodeEl) {
             resetDragState();
             if (event.dataTransfer) {
                 event.dataTransfer.dropEffect = "none";
@@ -266,47 +96,33 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
         if (event.dataTransfer) {
             event.dataTransfer.dropEffect = "move";
         }
-    }, [resetDragState, setDragState, baseTreeProps]);
+    }, [resetDragState, setDragState]);
 
-    // Render title with external drag/drop support
+    // Render title with external drag/drop support - reference equality maintained
     const renderTitle = useCallback((node: any) => {
         const treeNode = node as ITreeNode;
-        const canDropHere = baseTreeProps.canAcceptExternalDrop(treeNode);
+        const currentProps = propsRef.current;
+        const canDropHere = currentProps.canAcceptExternalDrop ? currentProps.canAcceptExternalDrop(treeNode) : false;
 
         return (
             <span
-                data-node-key={String(treeNode.key)}
                 style={{
-                    display: "inline-flex",
-                    alignItems: "center",
+                    display: "inline-block",
                     width: "100%",
-                    height: "100%",
-                    padding: baseTreeProps.allowVirtual ? 0 : "2px 0",
-                    boxSizing: "border-box",
+                    padding: "2px 0",
                 }}
-                onDragOver={(event) => {
-                    if (isDraggingRef.current) {
-                        const canInternalDrop = baseTreeProps.canAcceptInternalDrop
-                            ? baseTreeProps.canAcceptInternalDrop(treeNode, dragNodeRef.current ?? undefined)
-                            : true;
-                        if (event.dataTransfer) {
-                            event.dataTransfer.dropEffect = canInternalDrop ? "move" : "none";
-                        }
-                    } else {
-                        handleExternalDragOver(event, canDropHere);
-                    }
-                }}
+                onDragOver={isDraggingRef.current ? undefined : (event) => handleExternalDragOver(event, canDropHere)}
                 onDrop={(event) => {
                     const sourceTree = event.dataTransfer?.getData("sourceTree");
 
                     // ONLY external
-                    if (sourceTree !== baseTreeProps.treeId) {
+                    if (sourceTree !== propsRef.current.treeId) {
                         if (!canDropHere) return;
 
                         event.preventDefault();
                         event.stopPropagation();
 
-                        baseTreeProps.handleExternalDrop?.(event, treeNode);
+                        propsRef.current.handleExternalDrop?.(event, treeNode);
                     }
 
                     // internal handled by rc-tree
@@ -315,23 +131,20 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
                 {treeNode.title}
             </span>
         );
-    }, [baseTreeProps, handleExternalDragOver]);
+    }, [handleExternalDragOver]);
 
     return (
         <div
-            ref={containerRef}
             style={{
                 height: "100%",
-                width: "100%",
-                position: "relative",
-                overflow: baseTreeProps.allowVirtual ? "hidden" : "auto",
+                overflow: "auto",
                 // paddingBottom: "var(--tree-scroll-padding, 40px)"
             }}
         >
             <Tree
                 tabIndex={1}
                 className={
-                    `${baseTreeProps.className ? baseTreeProps.className : "ng-treeview-setting nz-setting-tree"}${baseTreeProps.allowVirtual ? " nz-virtual-tree" : ""}`
+                    baseTreeProps.className ? baseTreeProps.className : "ng-treeview-setting nz-setting-tree"
                 }
                 onClick={baseTreeProps.handleNodeClick}
                 onDoubleClick={baseTreeProps.handleNodeDoubleClick}
@@ -346,13 +159,8 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
                 defaultExpandAll={baseTreeProps.allowDefaultExpandAll}
                 draggable={{
                     icon: false,
-                    nodeDraggable: () => true,
-                }}
-                allowDrop={(options) => {
-                    if (baseTreeProps.canAcceptInternalDrop) {
-                        return baseTreeProps.canAcceptInternalDrop(options.dropNode as ITreeNode, options.dragNode as ITreeNode);
-                    }
-                    return true;
+                    nodeDraggable: (node) =>
+                        baseTreeProps.canAllowDragDrop(node as ITreeNode),
                 }}
                 onDrop={baseTreeProps.onDrop}
                 titleRender={renderTitle}
@@ -377,10 +185,9 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
                         />
                     );
                 }}
-                itemHeight={baseTreeProps.allowVirtual ? nodeHeight : 24}
-                height={baseTreeProps.allowVirtual ? (containerHeight > 0 ? containerHeight : (containerRef.current?.clientHeight || 500)) : undefined}
-                virtual={baseTreeProps.allowVirtual ? true : false}
-                activeKey={isDraggingRef.current ? dragHoverKeyRef.current : (baseTreeProps.allowVirtual ? undefined : baseTreeProps.activeKey)}
+                itemHeight={24}
+                virtual={false}
+                activeKey={isDraggingRef.current ? dragHoverKeyRef.current : baseTreeProps.activeKey}
                 expandedKeys={baseTreeProps.expandedKeys}
                 checkStrictly={baseTreeProps.allowCheckStrictly}
                 onSelect={baseTreeProps.handleNodeSelect}
@@ -393,25 +200,12 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
                     isDraggingRef.current ? undefined : baseTreeProps.onActiveChange
                 }
                 onDragStart={(info) => {
-                    const fullNode = (info.node?.key != null ? nodeMapRef.current.get(String(info.node.key)) : null) || (info.node as ITreeNode);
-                    if (!baseTreeProps.canAllowDragDrop(fullNode)) {
-                        info.event?.preventDefault?.();
-                        info.event?.stopPropagation?.();
-                        isDraggingRef.current = false;
-                        dragNodeRef.current = null;
-                        return;
-                    }
                     isDraggingRef.current = true;
-                    dragNodeRef.current = fullNode;
-                    if (info.event?.dataTransfer) {
-                        info.event.dataTransfer.effectAllowed = "move";
-                    }
                     baseTreeProps.handleDragStart?.(info);
                 }}
                 onDragOver={handleInternalDragOver}
                 onDragEnd={(info) => {
                     isDraggingRef.current = false;
-                    dragNodeRef.current = null;
                     isDragDropMatchRef.current = false;
                     dragHoverKeyRef.current = null;
                     baseTreeProps.handleDragEnd?.(info);
@@ -424,4 +218,6 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
         </div>
     )
 }
-export { BaseTree }
+const MemoizedBaseTree = React.memo(BaseTree);
+export { MemoizedBaseTree as BaseTree }
+

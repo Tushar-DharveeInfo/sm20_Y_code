@@ -30,7 +30,7 @@ const BusinessPathSegment = (requiredBusinessPath: IBusinessPathSegmentProfile) 
         case 'carts':
             return { pathSegments: ['businesses', requiredBusinessPath.bid, 'orders', requiredBusinessPath.orderid, 'carts'] };
         case 'supporthoursused':
-            return { pathSegments: ['businesses', requiredBusinessPath.bid, 'orders', requiredBusinessPath.orderid, 'supporthoursused'] };
+            return { pathSegments: ['businesses', requiredBusinessPath.bid, 'supporthoursused'] };
         case 'subs':
             return { pathSegments: ['businesses', requiredBusinessPath.bid, 'subs', requiredBusinessPath.subsid] };
         case 'downloads':
@@ -79,7 +79,7 @@ const ContactPathSegment = (requiredContactPath: IContactPathSegmentProfile) => 
         case 'carts':
             return { pathSegments: ['businesses', requiredContactPath.bid, 'orders', requiredContactPath.orderid, 'carts'] };
         case 'supporthoursused':
-            return { pathSegments: ['businesses', requiredContactPath.bid, 'orders', requiredContactPath.orderid, 'supporthoursused'] };
+            return { pathSegments: ['businesses', requiredContactPath.bid, 'supporthoursused'] };
         case 'subs':
             return { pathSegments: ['businesses', requiredContactPath.bid, 'subs', requiredContactPath.subsid] };
         case 'downloads':

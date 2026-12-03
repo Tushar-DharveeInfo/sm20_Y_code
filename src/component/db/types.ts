@@ -63,7 +63,7 @@ export {
   // Business-scoped nested collection hooks
   useTicketNotes,
   useOrderCarts,
-  useOrderSupportHoursUsed,
+  useBusinessSupportHoursUsed,
   useSubDownloads,
 } from '@n20a/libfsdb';
 

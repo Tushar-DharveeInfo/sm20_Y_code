@@ -12,9 +12,13 @@ window.appSettings = {
   FIREBASE_PROJECT_ID: 'n20-fb-01',
   FIREBASE_APP_ID: '1:608261150760:web:6d7e0eb75515a000657d1d',
   FIREBASE_BUCKET: 'n20-bucket-01',
+  FIREBASE_SMBASEFOLDER: 'sm',
   FIREBASE_LIBFOLDER: 'libfolder-01',
   FIREBASE_VSSFOLDER: 'vssfolder-01',
   FIREBASE_FSDB: 'default',
+  API_BASE_URL: 'http://localhost:6471',
+  FILESERVER_API_URL: 'http://localhost:6472',
+  API_AUTH_TOKEN: 'yadav-dev',
 };
 
 window.APP_CONFIG = window.appSettings;

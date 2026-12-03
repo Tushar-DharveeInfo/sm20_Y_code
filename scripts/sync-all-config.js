@@ -55,8 +55,8 @@ if (envOverride) {
   envValues = parseEnv(readFileSync(envPath, 'utf8'));
 }
 
-const authType = envValues.VITE_AUTH_TYPE ?? 'basic';
-const tenantNickname = envValues.VITE_TENANT_NICKNAME ?? 'netzoom-uhjpe';
+const authType = envValues.VITE_AUTH_TYPE ?? 'fb';  //force it to 'fb' ; sm20 and service20 must use firebase auth 'fb'
+const tenantNickname = envValues.VITE_TENANT_NICKNAME ?? 'n-netzoomcom-47jrj';
 const tenantDisplayName = envValues.VITE_TENANT_DISPLAY_NAME ?? 'NetZoom';
 const apiAt = envValues.VITE_API_AT ?? 'n20api';
 const nodeEnv = envValues.VITE_NODE_ENV ?? 'development';
@@ -81,10 +81,14 @@ const configJsContent = [
   `  FIREBASE_APP_ID: '${envValues.VITE_FIREBASE_APP_ID ?? ''}',`,
 
   `  FIREBASE_BUCKET: '${envValues.VITE_FIREBASE_BUCKET ?? ''}',`,
+  `  FIREBASE_SMBASEFOLDER: '${envValues.VITE_FIREBASE_SMBASEFOLDER ?? ''}',`,
   `  FIREBASE_LIBFOLDER: '${envValues.VITE_FIREBASE_LIBFOLDER ?? ''}',`,
   `  FIREBASE_VSSFOLDER: '${envValues.VITE_FIREBASE_VSSFOLDER ?? ''}',`,
   `  FIREBASE_FSDB: '${envValues.VITE_FIREBASE_FSDB ?? ''}',`,
 
+  `  API_BASE_URL: '${envValues.VITE_API_BASE_URL ?? 'http://localhost:6471'}',`,
+  `  FILESERVER_API_URL: '${envValues.VITE_FILESERVER_API_URL ?? 'http://localhost:6472'}',`,
+  `  API_AUTH_TOKEN: '${envValues.VITE_API_AUTH_TOKEN ?? 'yadav-dev'}',`,
   '};',
   '',
   'window.APP_CONFIG = window.appSettings;'
@@ -114,9 +118,14 @@ const appSettings = {
   'FIREBASE_APP_ID': envValues.VITE_FIREBASE_APP_ID ?? '',
 
   'FIREBASE_BUCKET': envValues.VITE_FIREBASE_BUCKET ?? '',
+  'FIREBASE_SMBASEFOLDER': envValues.VITE_FIREBASE_SMBASEFOLDER ?? '',
   'FIREBASE_LIBFOLDER': envValues.VITE_FIREBASE_LIBFOLDER ?? '',
   'FIREBASE_VSSFOLDER': envValues.VITE_FIREBASE_VSSFOLDER ?? '',
-  'FIREBASE_FSDB': envValues.VITE_FIREBASE_FSDB ?? ''
+  'FIREBASE_FSDB': envValues.VITE_FIREBASE_FSDB ?? '',
+
+  'API_BASE_URL': envValues.VITE_API_BASE_URL ?? 'http://localhost:6471',
+  'FILESERVER_API_URL': envValues.VITE_FILESERVER_API_URL ?? 'http://localhost:6472',
+  'API_AUTH_TOKEN': envValues.VITE_API_AUTH_TOKEN ?? 'yadav-dev'
 };
 
 // Update web.config appSettings section without touching rewrite rules

@@ -28,10 +28,12 @@ html {
     cursor: pointer;
     flex: 1 1 auto;
     overflow: hidden;
+    min-width: 0;
 }
 
 .rc-tree-iconEle {
     margin: 0px 3px 0px 0px !important;
+    /* vertical-align: 0em !important; */
 }
 
 .rc-tree-iconEle .nz-image-container .nz-feature-icon svg *,
@@ -86,6 +88,7 @@ html {
 .rc-tree .rc-tree-treenode .rc-tree-node-content-wrapper {
     display: flex !important;
     align-items: center !important;
+    min-width: 0;
 }
 
 .rc-tree-contextmenu {
@@ -122,7 +125,10 @@ html {
 }
 
 .rc-tree .rc-tree-treenode .rc-tree-node-content-wrapper {
-    width: 100%;
+    width: 0;
+    min-width: 0;
+    flex: 1 1 auto;
+    max-width: 100%;
     margin-left: 2px;
 }
 
@@ -189,6 +195,7 @@ html {
 }
 
 .ng-red-check .rc-tree-checkbox.rc-tree-checkbox-checked::after {
+    /* border: solid red !important; */
     left: 2px;
     height: 5px;
     width: 2px;
@@ -220,19 +227,24 @@ html {
 }
 
 .rc-tree-list-holder-inner .rc-tree-title {
-    line-height: 25px;
+    /* padding-right: 8px; */
+    /* line-height: 25px; */
 }
 
 .rc-tree-title {
-    width: calc(100% - 1px);
+    width: 100%;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .rc-tree-title .nz-tree-node-title {
     width: 100%;
     overflow: hidden;
+    min-width: 0;
+    display: block;
 }
 
 .rc-tree-title .nz-tree-node-title .nz-tree-node-content {
@@ -240,18 +252,48 @@ html {
     overflow: hidden;
     display: flex;
     flex-direction: row;
+    align-items: center;
+    min-width: 0;
+    box-sizing: border-box;
+    padding-right: 4px;
 }
 
 .rc-tree-title .nz-tree-node-title .nz-tree-node-content>span:first-child {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: inline-block;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    display: block !important;
+    min-width: 0 !important;
+}
+
+.rc-tree-title .nz-tree-node-title .nz-tree-node-content>span:first-child span,
+.rc-tree-title .nz-tree-node-title .nz-tree-node-content>span:first-child>span {
+    display: block !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+
+.nz-tree-node-blocked,
+.nz-node-blocked,
+.rc-tree-title .nz-tree-node-blocked,
+.rc-tree-title .nz-node-blocked {
+    color: red !important;
+}
+
+.nz-tree-node-deleted,
+.nz-node-deleted,
+.rc-tree-title .nz-tree-node-deleted,
+.rc-tree-title .nz-node-deleted {
+    text-decoration: line-through !important;
 }
 
 .rc-tree-title .nz-tree-node-title .nz-tree-node-content .nz-tree-node-icons-wrapper {
-    min-width: 50px;
+    min-width: 20px;
     width: auto;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
 }
 
 .rc-tree-title span {
@@ -261,6 +303,23 @@ html {
     -webkit-box-align: center;
     -ms-flex-align: center;
     align-items: center;
+}
+
+.rc-tree-node-content-wrapper .nz-node-kebab-copy-icon {
+    position: absolute;
+    right: 4px;
+    top: 0;
+    bottom: 0;
+    margin: auto 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 2;
+}
+
+.rc-tree-node-content-wrapper.rc-tree-node-selected .nz-node-kebab-copy-icon,
+.rc-tree-treenode-selected .rc-tree-node-content-wrapper .nz-node-kebab-copy-icon {
+    display: flex;
 }
 
 .rc-tree-list .nz-img-three-dots-rtm {
@@ -282,6 +341,7 @@ html {
 
 .rc-tree-treenode:hover {
     background-color: var(--hover);
+    /* color: var(--textsecondary); */
 }
 
 /* NK changes made for kebab menu explorer tree */
@@ -340,6 +400,11 @@ html {
 
 .rc-tree .rc-tree-treenode.drop-target {
     background-color: var(--bgfeaturepane1) !important;
+    /* border: none !important;
+    border-color: none !important;
+    border-style: none !important;
+    outline: none !important;
+    border-width: 0 !important; */
 }
 
 .rc-tree .rc-tree-treenode.drag-over,
@@ -356,6 +421,7 @@ html {
 
 .rc-tree-treenode-draggable .rc-tree-node-content-wrapper div {
     border-color: transparent !important;
+    /* background-color: transparent !important; */
 }
 
 .rc-tree.ng-treeview-assest-mgt {
@@ -382,24 +448,20 @@ html {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    height: 25px;
     margin-left: 5px;
     gap: 5px;
     width: auto;
     max-width: 56px;
 }
 
+.nz-node-download-cart-icon {
+    cursor: pointer;
+}
+
 .nz-tree-node-status-icon {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    background-color: #ffff99;
-    border-radius: 2px;
-    padding: 1px;
-}
-
-.nz-tree-node-profile-icon {
-    background-color: var(--replacement-profile-bg, #cce5ff) !important;
 }
 
 .nz-treenode-secure-icon .nz-image-container {
@@ -440,86 +502,4 @@ html {
 .nz-dual-tree-focus-host[data-active-tree="left"] .nz-feature-explorer-pane .nz-tree-control-container,
 .nz-dual-tree-focus-host[data-active-tree="right"] .nz-feature-explorer-right-pane .nz-tree-control-container {
     opacity: 1;
-}
-
-/* Keep tree icons visible while allowing only the node text to truncate. */
-.rc-tree .rc-tree-treenode .rc-tree-node-content-wrapper {
-    flex: 1 1 0;
-    min-width: 0;
-    width: auto;
-}
-
-.rc-tree .rc-tree-title {
-    flex: 1 1 0;
-    min-width: 0;
-}
-
-.rc-tree-title .nz-tree-node-title,
-.rc-tree-title .nz-tree-node-title .nz-tree-node-content {
-    display: flex;
-    width: 100%;
-    min-width: 0;
-}
-
-.rc-tree-title .nz-tree-node-title .nz-tree-node-content>span:first-child {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: block;
-}
-
-.rc-tree-title .nz-tree-node-title .nz-tree-node-content .nz-tree-node-icons-wrapper {
-    display: flex;
-    flex: 0 0 auto;
-    width: auto;
-    min-width: 0;
-}
-
-.rc-tree-title .nz-tree-node-nz-icon-div {
-    flex: 0 0 auto;
-    max-width: none;
-}
-
-.rc-tree-title .nz-tree-node-nz-icon-div>span {
-    flex: 0 0 auto;
-}
-
-/* The menu is absolutely positioned, so reserve its width in the row. */
-.rc-tree-title .nz-node-kebab-copy-icon {
-    flex: 0 0 24px;
-    min-width: 24px !important;
-    margin-left: auto;
-}
-
-/* rc-tree-list / rc-virtual-list scrollbar theme matching */
-.rc-tree-list-scrollbar,
-.rc-virtual-list-scrollbar {
-    width: 8px !important;
-    background-color: transparent !important;
-    box-shadow: inset 0 0 2px rgba(0, 0, 0, 0.1) !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    transition: none !important;
-}
-
-.rc-tree-list-scrollbar.rc-tree-list-scrollbar-horizontal,
-.rc-virtual-list-scrollbar.rc-virtual-list-scrollbar-horizontal {
-    height: 8px !important;
-    width: auto !important;
-}
-
-.rc-tree-list-scrollbar-thumb,
-.rc-virtual-list-scrollbar-thumb {
-    background-color: var(--borderandscrollbar) !important;
-    border-radius: 0px !important;
-    width: 100% !important;
-}
-
-.rc-tree-list-scrollbar-thumb:hover,
-.rc-tree-list-scrollbar-thumb-moving,
-.rc-virtual-list-scrollbar-thumb:hover,
-.rc-virtual-list-scrollbar-thumb-moving {
-    background-color: var(--scrollbar-thumb-hover) !important;
 }

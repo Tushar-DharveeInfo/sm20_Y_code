@@ -60,7 +60,7 @@ export function useManufacturer(): IUseManufacturerResult {
     const rmsContext = useRmsContext();
     const statusBarContext = useStatusBarContext();
 
-    const [loading, setLoading] = useState<boolean>(false);
+    const [loading, setLoading] = useState<boolean>(() => rmsContext.mfg.length === 0);
     const [statusMessage, setStatusMessage] = useState<string>('');
 
     const prodlineCacheRef = useRef(rmsContext.mfgVsProdline);
@@ -99,12 +99,9 @@ export function useManufacturer(): IUseManufacturerResult {
         };
     }, [statusBarContext]);
 
-    const initialMfgLoaderRef = useRef<typeof rmsLoadMfg | null>(null);
-
-    // Attempt the initial load once per loader, including null or empty results.
+    // Load initial manufacturers list if empty
     useEffect(() => {
-        if (mfg.length === 0 && initialMfgLoaderRef.current !== rmsLoadMfg) {
-            initialMfgLoaderRef.current = rmsLoadMfg;
+        if (mfg.length === 0) {
             startLoading();
             void rmsLoadMfg().finally(() => {
                 stopLoading();

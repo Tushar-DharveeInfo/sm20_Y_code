@@ -7,7 +7,7 @@ import { DELIMITER } from "../../alldefaultprops/basic/DefaultPropsChekedListBox
 import { FnConvertDateToUtcOrUtcToLocalDate } from "../FnConvertDateToUtcOrUtcToLocalDate";
 import { hideGridData } from "../../alldefaultprops/tablegrid/DefaultPropsBasicGrid";
 import { IControl, IControlProperties } from "../../allinterface/settingsform/ISettingsLibForm";
-import { FnGetPrefixedPropertyValue } from "./FnGetPrefixedPropertyValue";
+import { FnGetPrefixedPropertyValue } from "../settingsform/FnGetPrefixedPropertyValue";
 import { FnFormatDateWithAppFormat } from "../../../appcontainer/allcommon/FnFormatDateWithAppFormat";
 
 interface IRefItem {

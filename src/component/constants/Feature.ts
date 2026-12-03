@@ -94,6 +94,7 @@ enum SettingEnums {
     ImportCollectionsFromXlsx = "916",
     ExportCollections = "918",
     NewClients = "920",
+    NewProspects = "922",
     Delete = "924",
     Test = "929",
 }

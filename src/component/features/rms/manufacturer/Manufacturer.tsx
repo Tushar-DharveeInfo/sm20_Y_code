@@ -331,17 +331,11 @@ const Manufacturer = (props: IManufacturerProps) => {
         []
     );
 
-    const sortedMfg = useMemo(() => {
-        return [...manufacturers].sort((a, b) =>
-            (a.mfgname || '').localeCompare(b.mfgname || '') || (a.mfgkey || '').localeCompare(b.mfgkey || '')
-        );
-    }, [manufacturers]);
-
-    // Filter manufacturers by search text
+    // Filter manufacturers by search text (manufacturers are pre-sorted in RmsProvider on load)
     const filteredMfg = useMemo(() => {
         const query = searchText.trim().toLowerCase();
-        if (!query) return sortedMfg;
-        return sortedMfg.filter((row) => {
+        if (!query) return manufacturers;
+        return manufacturers.filter((row) => {
             const mfgName = String(row.mfgname || '').toLowerCase();
             const mfgKey = String(row.mfgkey || '').toLowerCase();
             if (mfgName.includes(query) || mfgKey.includes(query)) {
@@ -354,7 +348,8 @@ const Manufacturer = (props: IManufacturerProps) => {
             }
             return false;
         });
-    }, [rmsContext.mfgVsProdline, searchText, sortedMfg]);
+    }, [manufacturers, rmsContext.mfgVsProdline, searchText]);
+    console.log('manufacturers ----------- RMS', manufacturers)
 
     // Build hierarchical tree base data (Root + Manufacturer nodes), preserving loaded subtrees
     const buildBaseTree = useCallback((prevTree?: ITreeNode[]): ITreeNode[] => {
@@ -1650,7 +1645,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             const normVal = val.toLowerCase();
             const isMatchInCombo = prodlineOptions.some(
                 (opt) => opt.value.trim().toLowerCase() === normVal ||
-                         opt.label.trim().toLowerCase() === normVal
+                    opt.label.trim().toLowerCase() === normVal
             );
 
             if (isMatchInCombo) {
@@ -1735,7 +1730,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             const normVal = val.toLowerCase();
             const isMatchInCombo = eqtypeOptions.some(
                 (opt) => opt.value.trim().toLowerCase() === normVal ||
-                         opt.label.trim().toLowerCase() === normVal
+                    opt.label.trim().toLowerCase() === normVal
             );
 
             if (isMatchInCombo) {
@@ -1959,6 +1954,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         info: ISelectedNodeInfo,
         expandedNodeKeys?: Key[]
     ) => {
+        console.log('info selection ------ RMS', info)
         if (info.event === 'auto-select-expand' && expandedNodeKeys) {
             setExpandedKeys(expandedNodeKeys);
         }
@@ -2091,6 +2087,7 @@ const Manufacturer = (props: IManufacturerProps) => {
 
     // Handle node expansion in the tree with single-child level descent down to end level
     const handleNodeExpand = useCallback(async (expandedNodeKeys: Key[], info: IExpandedNodeInfo) => {
+        console.log('info ------ RMS', info)
         if (!info || !info.node) {
             setExpandedKeys(expandedNodeKeys);
             return;
@@ -2461,6 +2458,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                                 apiData={treeData}
                                 allowGenerateTreeData={false}
                                 allowAPICallOnExpand={true}
+                                allowVirtual={true}
                                 featureTreeProps={featureTreeProps}
                                 defaultExpandedKeys={expandedKeys}
                                 defaultSelectedKeys={defaultSelectedKeys}

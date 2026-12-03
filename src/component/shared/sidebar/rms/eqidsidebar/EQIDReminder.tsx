@@ -207,10 +207,10 @@ const EQIDReminder = (props: IEQIDReminder) => {
 	const bucketName = authSession?.bucketName ?? 'n20-bucket-01';
 	const baseFolder = authSession?.baseFolder ?? 'sm';
 
-	const createActivityLogRef = useRef(smDataContext.createActivityLog);
+	const createActivityLogRef = useRef(mainAppContext.createActivityLog);
 	useEffect(() => {
-		createActivityLogRef.current = smDataContext.createActivityLog;
-	}, [smDataContext.createActivityLog]);
+		createActivityLogRef.current = mainAppContext.createActivityLog;
+	}, [mainAppContext.createActivityLog]);
 
 	const getStoragePath = useCallback((filename: string): string => {
 		if (!filename) return '';

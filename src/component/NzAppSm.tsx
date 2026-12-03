@@ -12,7 +12,7 @@ import { GlobalStyles } from './features/appqa/theme/GlobalStyles';
 import { AppContainer } from './appcontainer/AppContainer';
 import { FnSetSessionStorageItem } from './appcontainer/allcommon/FnSetSessionStorageItem';
 import { AuthSession, getFirebaseServices } from '@n20a/libauth';
-import { FirebaseStorageProvider, FirestoreProvider, IFirebaseStorageDeps, useFirebaseIdToken } from '@n20a/libfsdb';
+import { FirebaseStorageProvider, FirestoreProvider, IFirebaseStorageDeps } from '@n20a/libfsdb';
 import { IAxiosInterceptorDeps } from '@n20a/libaxios';
 import { useSmDataContext } from './shared/context/hooks/SmDataHooks';
 import { fnFilterPermittedFeatures } from './shared/allcommon/menu/FnFeatureNodeType';
@@ -93,7 +93,8 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
     useEffect(() => {
         if (!isDeploymentVarsLoaded) return;
 
-        const initializeData = async () => {
+        const initializeData = async () => 
+        {
             if (!mainAppContext.deploymentVars.length) {
                 reportFatalError("Deployment variables are not loaded.");
                 return;
@@ -102,7 +103,8 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
                 return;
             }
 
-            try {
+            try 
+            {
                 const featureRecords = await loadFeatureRecords();
                 if (!featureRecords.length) {
                     reportFatalError("Features table is empty");
@@ -127,7 +129,6 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
                 }
 
 
-                console.log('user authSession', user)
                 const authSession = createAuthSession({
                     user,
                     deploymentVars: mainAppContext.deploymentVars,
@@ -136,7 +137,6 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
                 });
 
                 mainAppContext.setAuthSession(authSession);
-
                 console.log("YADAV [NzAppSm] - Auth session initialized:", authSession);
 
                 const initialFilteredFeatures = fnFilterPermittedFeatures(featureRecords, authSession, {
@@ -152,7 +152,8 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
                     console.error("Error in onSuccess callback:", error);
                 }
             }
-            catch (err) {
+            catch (err)
+            {
                 console.error("Error initializing app bootstrap data:", err);
                 reportFatalError("Failed to load features from smFeatures.json.");
                 return;
@@ -188,7 +189,30 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
 }
 
 function NzAppSm(props: INzAppSm) {
-    const firebaseToken = useFirebaseIdToken();
+    const [firebaseToken, setFirebaseToken] = useState<string | null>(null);
+    const { onError } = props;
+
+    useEffect(() => {
+        const { auth } = getFirebaseServices();
+        // onAuthStateChanged fires once auth state is restored from persistence
+        const unsubscribe = auth.onAuthStateChanged(async (user) => {
+            if (!user) {
+                setFirebaseToken(null);
+                return;
+            }
+            try {
+                const token = await user.getIdToken();
+                setFirebaseToken(token);
+            } catch (error) {
+                // Without this catch a rejection here (e.g. auth/tenant-id-mismatch)
+                // would leave firebaseToken stuck at null forever with no feedback.
+                console.error('Failed to obtain Firebase ID token:', error);
+                setFirebaseToken(null);
+                onError?.(error instanceof Error ? error.message : 'Failed to obtain Firebase ID token.');
+            }
+        });
+        return unsubscribe;
+    }, [onError]);
 
     //for .env and public/config.js configuration values
     const cfg = (window as Window & { APP_CONFIG?: Record<string, string> }).APP_CONFIG ?? {};

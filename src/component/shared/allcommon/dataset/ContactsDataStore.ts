@@ -93,10 +93,10 @@ export function parseContactDoc(d: Record<string, unknown>, fallbackBid?: string
     let bid = String(d.bid || (d as any).businessid || (d as any).businessId || (d as any).bId || fallbackBid || '').trim();
     let cid = String(d.cid || (d as any).contactid || (d as any).contactId || (d as any).cId || d.id || (d as any).EntID || '').trim();
 
-    // Extract bid from path if present (e.g. "businesses/bid_104/contacts/cid_104_1" or "prospects/...")
+    // Extract bid from path if present (e.g. "businesses/bid_104/contacts/cid_104_1")
     const pathStr = String(d.path || (d as any)._path || (d as any).docPath || (d as any).__path || (d as any).ref?.path || '');
     if (!bid && pathStr) {
-        const m = pathStr.match(/(?:businesses|prospects)\/([^/]+)/i);
+        const m = pathStr.match(/businesses\/([^/]+)/i);
         if (m) bid = m[1].trim();
     }
 
@@ -160,8 +160,7 @@ export function mergeContactsIntoDataset(
 export async function loadAllContacts(
     firestore?: IFirestoreContextValue | null,
     forceRefresh: boolean = false,
-    fallbackBids?: string[],
-    parentCol: string = 'businesses'
+    fallbackBids?: string[]
 ): Promise<IContactDoc[]> {
     if (!forceRefresh && isContactsFirestoreLoaded && cachedAllContacts && cachedAllContacts.length > 0) {
         return cachedAllContacts;
@@ -201,7 +200,7 @@ export async function loadAllContacts(
                 let bids = fallbackBids && fallbackBids.length > 0 ? fallbackBids : [];
                 if (bids.length === 0) {
                     try {
-                        const bRes = await firestore.queryDocuments({ pathSegments: [parentCol] });
+                        const bRes = await firestore.queryDocuments({ pathSegments: ['businesses'] });
                         const businessList = Array.isArray(bRes?.data)
                             ? (bRes.data as any[])
                             : Array.isArray((bRes?.data as any)?.data)
@@ -218,7 +217,7 @@ export async function loadAllContacts(
                     const results = await Promise.allSettled(
                         uniqueBids.map((bid) =>
                             firestore.queryDocuments({
-                                pathSegments: [parentCol, bid, 'contacts'],
+                                pathSegments: ['businesses', bid, 'contacts'],
                             })
                         )
                     );

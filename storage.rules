@@ -1,0 +1,35 @@
+rules_version = '2';
+
+// Security rules for the private GCS buckets accessed via the Firebase Storage SDK
+// (see @n20a/libfsdb's FirebaseStorageProvider / useFirebaseStorage()).
+// No object in these buckets is publicly readable/writable — every request must
+// carry a valid Firebase Auth ID token, except the public envsm/*.json runtime
+// config read before login (see EnvProvider in service20-remoteenv).
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Mirrors the previous Cloud Run per-file cap; tighten per-folder if needed.
+    function isWithinSizeLimit() {
+      return request.resource.size < 500 * 1024 * 1024;
+    }
+
+    // 1. Public runtime env config — read before the user is authenticated (login screen).
+    match /envsm/{fileName} {
+      allow read: if fileName.matches('^env.*\\.json$');
+
+      // Absolute write blocks — nothing cascades to override this now
+      allow write, delete: if false;
+    }
+
+    // 2. Protect all other paths, bypassing 'envsm' (handled above).
+    match /{folder}/{allPaths=**} {
+      allow read: if isAuthenticated() && folder != 'envsm';
+      allow write: if isAuthenticated() && isWithinSizeLimit() && folder != 'envsm';
+      allow delete: if isAuthenticated() && folder != 'envsm';
+    }
+  }
+}

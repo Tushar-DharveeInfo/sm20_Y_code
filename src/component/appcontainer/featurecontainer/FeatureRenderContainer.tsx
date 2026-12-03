@@ -53,6 +53,7 @@ const DownloadKbdocs = lazy(() => import('../../features/faq/kbdocs/DownloadKbdo
 const AboutNetZoom = lazy(() => import('../../features/about/About.tsx'))
 
 import { OrderList } from '../../shared/sidebar/orderlist/OrderList.tsx'
+import { SlowProgressBarPage } from '../../shared/slowprogressbar/SlowProgressBarPage.tsx'
 
 interface IFeatureRenderTarget {
     uniqueName: string;
@@ -89,6 +90,7 @@ const FeaturesWithOwnLayout: string[] = [
     SettingEnums.ImportCollectionsFromXlsx,
     SettingEnums.ExportCollections,
     SettingEnums.NewClients,
+    SettingEnums.NewProspects,
     SettingEnums.Test,
     // SettingEnums.ImpersonateService,
     FAQEnums.CatalogAndDiscounts,
@@ -215,6 +217,8 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
 
 
         case SettingEnums.ClientIdentity:
+// console.log('Y-[FeatureRenderContainer] Selected Node:', selectedNode, mainContext.authSession?.tenantNickname!);
+
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
@@ -234,13 +238,13 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
         case ClientEnums.VisioStencils:
         case ClientEnums.SSIAndOtherServices:
         case ClientEnums.Reseller:
+          
         case ProspectEnums.Prospect:
         case ProspectEnums.Followup:
         case ProspectEnums.Recent:
         case ProspectEnums.Past:
         case ProspectEnums.ReviewDeleted:
         case SettingEnums.Delete:
-        case SettingEnums.Test:
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
@@ -418,6 +422,28 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
+        case RmsEnums.ReviewRMSLibrary:
+        case "424":
+            return (
+                <div
+                    className="nz-wh-100 nz-d-flex-hv-center"
+                    style={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <Label
+                        uniqueName="feature-review-rms-library-info"
+                        label="Y will provide details"
+                        fontSize="16px"
+                        fontWeight="bold"
+                    />
+                </div>
+            );
+
         // case FAQEnums.Services:
         //     return (
         //         <ErrorBoundary>
@@ -462,6 +488,15 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                             uniqueName={'feature-settings-daily-scheduler'}
                             featureId={featureContainerProps.featureId}
                             headerText={featureContainerProps.headerText} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case SettingEnums.Test:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                    <SlowProgressBarPage />
                     </Suspense>
                 </ErrorBoundary>
             );
@@ -524,7 +559,16 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
-                        <NewClients />
+                        <NewClients bstatus={'Active'} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case SettingEnums.NewProspects:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <NewClients bstatus={'Prospect'} />
                     </Suspense>
                 </ErrorBoundary>
             );
@@ -568,6 +612,28 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 const label = featureContainerProps.selectedFeatureData?.Label?.toLowerCase();
                 const isClientExceptMcs = (parentName === 'client' || parentName === 'clients') && featureContainerProps.featureId !== ClientEnums.Mcs;
                 const isProspect = parentName === 'prospect' || parentName === 'prospects';
+
+                if (label === 'review rms library' || featureName === 'review rms library') {
+                    return (
+                        <div
+                            className="nz-wh-100 nz-d-flex-hv-center"
+                            style={{
+                                width: '100%',
+                                height: '100%',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}
+                        >
+                            <Label
+                                uniqueName="feature-review-rms-library-info"
+                                label="Y will provide details"
+                                fontSize="16px"
+                                fontWeight="bold"
+                            />
+                        </div>
+                    );
+                }
 
                 if (featureName === 'orders' || featureName === 'order' || label === 'orders' || label === 'order') {
                     return (

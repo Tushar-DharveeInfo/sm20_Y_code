@@ -288,10 +288,10 @@ const AddReminder = (props: IAddReminder) => {
 	const [dueDate, setDueDate] = useState<string>(getTomorrowDateString());
 	const [dateError, setDateError] = useState<string>('');
 
-	const createActivityLogRef = useRef(smDataContext.createActivityLog);
+	const createActivityLogRef = useRef(mainAppContext.createActivityLog);
 	useEffect(() => {
-		createActivityLogRef.current = smDataContext.createActivityLog;
-	}, [smDataContext.createActivityLog]);
+		createActivityLogRef.current = mainAppContext.createActivityLog;
+	}, [mainAppContext.createActivityLog]);
 
 	const getStoragePath = useCallback((filename: string): string => {
 		if (!filename) return '';

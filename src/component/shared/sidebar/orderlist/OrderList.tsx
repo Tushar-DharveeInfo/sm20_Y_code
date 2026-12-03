@@ -10,8 +10,6 @@ import { useSmDataContext } from "../../context/hooks/SmDataHooks";
 import { useOrders } from "@n20a/libfsdb";
 import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import "./OrderList.css";
-import { FnFormatDateWithAppFormat } from "../../../appcontainer/allcommon/FnFormatDateWithAppFormat";
-import { FnConvertDateToUtcOrUtcToLocalDate } from "../../allcommon/FnConvertDateToUtcOrUtcToLocalDate";
 
 interface IOrderList {
     uniqueName: string;
@@ -81,10 +79,12 @@ const buildOrderCardFields = (order: IOrderDoc): ICardLayoutField[] => {
     }
 
     if (order.datecreated) {
-
+        const formattedDate = order.datecreated.length >= 10
+            ? order.datecreated.slice(0, 10)
+            : order.datecreated;
         fields.push({
             Name: "Date Created",
-            Value: FnConvertDateToUtcOrUtcToLocalDate(order.datecreated, false, true),
+            Value: formattedDate,
         });
     }
 

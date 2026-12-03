@@ -49,7 +49,7 @@ const COLLECTION_DESCRIPTORS: readonly CollectionDescriptor[] = [
     { name: 'ticketnotes', isRoot: false, parentScope: 'ticket' },
     { name: 'downloads', isRoot: false, parentScope: 'sub' },
     { name: 'carts', isRoot: false, parentScope: 'order' },
-    { name: 'supporthoursused', isRoot: false, parentScope: 'order' },
+    { name: 'supporthoursused', isRoot: false, parentScope: 'business' },
 ] as const;
 
 class ExportLimitError extends Error {
@@ -365,7 +365,7 @@ const ExportCollections = () => {
 
         const getBusinessScopedCollection = async (
             bid: string,
-            collectionName: Extract<CollectionName, 'contacts' | 'notes' | 'tickets' | 'activities' | 'orders' | 'subs'>,
+            collectionName: Extract<CollectionName, 'contacts' | 'notes' | 'tickets' | 'activities' | 'orders' | 'subs' | 'supporthoursused'>,
             maxDocuments?: number,
         ): Promise<FirestoreRecord[]> => {
             const cacheKey = `${collectionName}:${bid}`;
@@ -380,7 +380,7 @@ const ExportCollections = () => {
 
         const getNestedCollection = async (
             cacheKey: string,
-            collectionName: Extract<CollectionName, 'ticketnotes' | 'carts' | 'supporthoursused' | 'downloads'>,
+            collectionName: Extract<CollectionName, 'ticketnotes' | 'carts' | 'downloads'>,
             pathSegments: string[],
             maxDocuments?: number,
         ): Promise<FirestoreRecord[]> => {
@@ -485,7 +485,7 @@ const ExportCollections = () => {
 
                     await traverseItems(bids, 'business', (bid) => bid, (bid) => getBusinessScopedCollection(
                         bid,
-                        descriptor.name as Extract<CollectionName, 'contacts' | 'notes' | 'tickets' | 'activities' | 'orders' | 'subs'>,
+                        descriptor.name as Extract<CollectionName, 'contacts' | 'notes' | 'tickets' | 'activities' | 'orders' | 'subs' | 'supporthoursused'>,
                         remainingAllowed(),
                     ));
                     return collectedDocs;
@@ -515,7 +515,7 @@ const ExportCollections = () => {
                         ({ bid, childId }) => `${bid}/${childId}`,
                         ({ bid, childId }) => getNestedCollection(
                             `${descriptor.name}:${bid}:${childId}`,
-                            descriptor.name as Extract<CollectionName, 'carts' | 'supporthoursused'>,
+                            'carts',
                             ['businesses', bid, 'orders', childId, descriptor.name],
                             remainingAllowed(),
                         ),

@@ -232,7 +232,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                 cid: userCid,
                 message,
                 createActivity: targetBid ? createActivity : undefined,
-                createActivityLog: smDataContext?.createActivityLog,
+                createActivityLog: mainAppContext?.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,
                 currentActivities: smDataContext?.datasets?.activities,
             });
