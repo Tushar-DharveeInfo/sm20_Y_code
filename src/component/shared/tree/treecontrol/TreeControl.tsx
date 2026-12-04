@@ -558,6 +558,7 @@ const TreeControl = (treeControlProps: ITreeControl) => {
           allowInternalDrag={treeControlProps.allowInternalDrag || false}
           expandedKeys={expandedKeys}
           allowCheckStrictly={treeControlProps.allowCheckStrictly || false}
+          allowVirtual={treeControlProps.allowVirtual || false}
           strictlyCheckedKeys={strictlyCheckedKeys}
           checkedKeys={checkedKeys}
           selectedKeys={treeControlProps.disableSelection ? [] : selectedKeys}

@@ -101,8 +101,8 @@ const TicketDetailPane = (ticketDetailPaneProps: ITicketDetailPane) => {
             (row) => row.bid === ticket.bid && row.cid === ticket.cid
         )
         return {
-            businessName: business?.bname ?? ticket.bid,
-            contactName: contact?.cname ?? ticket.cid,
+            businessName: business?.bname ?? '',
+            contactName: contact?.cname ?? "",
             email: contact?.email ?? '',
         }
     }, [ticket, smDataContext.datasets.businesses, smDataContext.datasets.contacts])

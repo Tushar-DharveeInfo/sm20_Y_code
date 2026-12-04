@@ -226,25 +226,6 @@ export function FnFilterTicketTree(
         }
     }
 
-    // Ensure all matching BIDs have a business entry even if missing from sourceBusinesses
-    const fallbackAllBs: IBusinessDoc[] = [];
-    for (const bid of matchingBids) {
-        const norm = normalizeBidKey(bid);
-        if (!seenBids.has(bid) && !seenBids.has(norm)) {
-            seenBids.add(bid);
-            seenBids.add(norm);
-            const foundInAll = fallbackAllBs.find((ab) => {
-                const abBid = cleanId(ab.bid || (ab as any).EntID || (ab as any).id);
-                return abBid === bid || normalizeBidKey(abBid) === norm;
-            });
-            filteredBusinesses.push({
-                ...(foundInAll ?? {}),
-                bid: foundInAll?.bid || (bid.startsWith("bid_") ? bid : `bid_${bid}`),
-                bname: foundInAll?.bname,
-            } as IBusinessDoc);
-        }
-    }
-
     const allFallbackContacts = (contacts && contacts.length > 0)
         ? [...contacts]
         : [];

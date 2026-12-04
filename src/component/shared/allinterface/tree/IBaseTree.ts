@@ -17,6 +17,7 @@ interface IBaseTree {
     allowInternalDrag: boolean | DraggableFn | DraggableConfig | undefined; // Enable drag-and-drop within the tree
     expandedKeys: Key[]; // Keys of expanded nodes
     allowCheckStrictly: boolean; // Enables checkStrictly mode (parent-child check state is independent)
+    allowVirtual?: boolean; // Enable virtual scrolling for rc-tree
     strictlyCheckedKeys: {
         checked: Key[];
         halfChecked: Key[];

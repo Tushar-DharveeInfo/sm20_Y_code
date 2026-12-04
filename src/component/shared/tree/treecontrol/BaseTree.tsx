@@ -1,5 +1,5 @@
 
-import React, { useRef, useCallback, useEffect } from "react";
+import React, { useRef, useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import Tree, { TreeNodeProps } from "rc-tree";
 import { CaretRight24x24 } from "@n20a/libicon";
 import { FnGetCssVariable } from "../../../appcontainer/allcommon/FnGetCssVariable";
@@ -11,8 +11,44 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
     const isDraggingRef = useRef(false);
     const isDragDropMatchRef = useRef(false);
     const dragHoverKeyRef = useRef<string | null>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
     const propsRef = useRef(baseTreeProps);
     propsRef.current = baseTreeProps;
+    const [containerHeight, setContainerHeight] = useState<number>(0);
+
+    const nodeHeight = useMemo(() => {
+        const raw = FnGetCssVariable('--node_height', '24px');
+        const parsed = parseInt(raw, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 24;
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!baseTreeProps.allowVirtual) return;
+        const el = containerRef.current;
+        if (!el) return;
+
+        const updateHeight = () => {
+            const h = el.clientHeight;
+            if (h > 0) {
+                setContainerHeight((prev) => (prev === h ? prev : h));
+            }
+        };
+        updateHeight();
+
+        const resizeObserver = new ResizeObserver((entries) => {
+            for (const entry of entries) {
+                const h = Math.floor(entry.contentRect.height);
+                if (h > 0) {
+                    setContainerHeight((prev) => (prev === h ? prev : h));
+                }
+            }
+        });
+        resizeObserver.observe(el);
+
+        return () => {
+            resizeObserver.disconnect();
+        };
+    }, [baseTreeProps.allowVirtual]);
 
     const { treeId } = baseTreeProps;
 
@@ -133,19 +169,22 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
         );
     }, [handleExternalDragOver]);
 
-    return (
-        <div
-            style={{
-                height: "100%",
-                overflow: "auto",
-                // paddingBottom: "var(--tree-scroll-padding, 40px)"
-            }}
-        >
-            <Tree
-                tabIndex={1}
-                className={
-                    baseTreeProps.className ? baseTreeProps.className : "ng-treeview-setting nz-setting-tree"
-                }
+        return (
+            <div
+                ref={containerRef}
+                style={{
+                    height: "100%",
+                    width: "100%",
+                    position: "relative",
+                    overflow: baseTreeProps.allowVirtual ? "hidden" : "auto",
+                    // paddingBottom: "var(--tree-scroll-padding, 40px)"
+                }}
+            >
+                <Tree
+                    tabIndex={1}
+                    className={
+                        `${baseTreeProps.className ? baseTreeProps.className : "ng-treeview-setting nz-setting-tree"}${baseTreeProps.allowVirtual ? " nz-virtual-tree" : ""}`
+                    }
                 onClick={baseTreeProps.handleNodeClick}
                 onDoubleClick={baseTreeProps.handleNodeDoubleClick}
                 onExpand={baseTreeProps.handleNodeExpand}
@@ -185,9 +224,10 @@ const BaseTree = (baseTreeProps: IBaseTree) => {
                         />
                     );
                 }}
-                itemHeight={24}
-                virtual={false}
-                activeKey={isDraggingRef.current ? dragHoverKeyRef.current : baseTreeProps.activeKey}
+                itemHeight={baseTreeProps.allowVirtual ? nodeHeight : 24}
+                height={baseTreeProps.allowVirtual ? (containerHeight > 0 ? containerHeight : (containerRef.current?.clientHeight || 500)) : undefined}
+                virtual={Boolean(baseTreeProps.allowVirtual)}
+                activeKey={isDraggingRef.current ? dragHoverKeyRef.current : (baseTreeProps.allowVirtual ? undefined : baseTreeProps.activeKey)}
                 expandedKeys={baseTreeProps.expandedKeys}
                 checkStrictly={baseTreeProps.allowCheckStrictly}
                 onSelect={baseTreeProps.handleNodeSelect}

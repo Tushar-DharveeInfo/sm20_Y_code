@@ -400,6 +400,7 @@ const TreeForHierarchicalDataContainer = (treeContainerHierarchicalDataProps: IT
                     disableEdit={currentProps.disableEdit}
                     disableDelete={currentProps.disableDelete}
                     allowCheckStrictly={currentProps.featureTreeProps.allowCheckStrictly}
+                    allowVirtual={currentProps.allowVirtual}
                     allowCheckbox={currentProps.featureTreeProps.allowCheckbox}
                     allowDefaultExpandAll={currentProps.featureTreeProps.openAllNodes}
                     allowIcon={currentProps.featureTreeProps.allowIcon}

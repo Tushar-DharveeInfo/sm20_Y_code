@@ -96,6 +96,93 @@
     height: 100%;
 }
 
+/* Virtual tree overrides for smooth, even virtual scrolling */
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree.rc-tree-focused {
+    overflow: hidden !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .rc-tree-list {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    overflow: hidden !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .rc-tree-list .rc-tree-list-holder {
+    width: 100%;
+    height: 100%;
+    overflow: hidden !important;
+    overflow-y: hidden !important;
+    overflow-x: hidden !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .rc-tree-list .rc-tree-list-holder>div .rc-tree-list-holder-inner {
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    overflow-y: visible !important;
+    visibility: visible !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .rc-tree-treenode {
+    display: flex !important;
+    align-items: center !important;
+    height: var(--node_height, 24px) !important;
+    min-height: var(--node_height, 24px) !important;
+    max-height: var(--node_height, 24px) !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .rc-tree-node-content-wrapper {
+    display: flex !important;
+    align-items: center !important;
+    height: var(--node_height, 24px) !important;
+    min-height: var(--node_height, 24px) !important;
+    max-height: var(--node_height, 24px) !important;
+}
+
+.nz-tree-action-control-container .nz-tree-control-container .rc-tree.nz-virtual-tree .nz-tree-node-nz-icon-div {
+    height: var(--node_height, 24px) !important;
+    max-height: var(--node_height, 24px) !important;
+}
+
+/* rc-tree-list / rc-virtual-list scrollbar theme matching */
+.rc-tree-list-scrollbar,
+.rc-virtual-list-scrollbar {
+    width: 8px !important;
+    background-color: transparent !important;
+    box-shadow: inset 0 0 2px rgba(0, 0, 0, 0.1) !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    transition: none !important;
+}
+
+.rc-tree-list-scrollbar.rc-tree-list-scrollbar-horizontal,
+.rc-virtual-list-scrollbar.rc-virtual-list-scrollbar-horizontal {
+    height: 8px !important;
+    width: auto !important;
+}
+
+.rc-tree-list-scrollbar-thumb,
+.rc-virtual-list-scrollbar-thumb {
+    background-color: var(--borderandscrollbar) !important;
+    border-radius: 0px !important;
+    width: 100% !important;
+}
+
+.rc-tree-list-scrollbar-thumb:hover,
+.rc-tree-list-scrollbar-thumb-moving,
+.rc-virtual-list-scrollbar-thumb:hover,
+.rc-virtual-list-scrollbar-thumb-moving {
+    background-color: var(--scrollbar-thumb-hover) !important;
+}
+
 /* When node is focused with keyboard */
 .rc-tree .rc-tree-treenode-active {
     background: transparent;
