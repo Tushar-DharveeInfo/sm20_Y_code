@@ -1,31 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'rc-tree/lib/interface';
 import { Splitter, SplitterPanel } from 'primereact/splitter';
+import { useBusinesses, useFirestore } from '@n20a/libfsdb';
 import { FeatureQARange, RmsEnums } from '../../../constants/Feature';
 import { Label } from '../../../shared/basic/label/Label';
-import type { ISelectedNodeInfo, ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
+import type { IExpandedNodeInfo, ISelectedNodeInfo, ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHierarchicalDataContainer';
 import { TreeForHierarchicalDataContainer } from '../../../shared/tree/treeforhierarchicaldatacontainer/TreeForHierarchicalDataContainer';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
-import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
+import { FnMapToBusinessDocs } from '../../../shared/allcommon/dataset/FnMapToBusinessDoc';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { useSelectedNodeContext } from '../../../shared/context/hooks/SelectedNodeHooks';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { useCommonVariableContext } from '../../../shared/context/hooks/CommonVariableHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { ActionImage } from '../../../shared/basic/actionimage/ActionImage';
 import { OpenSidebar24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { SidebarContainer } from '../../../appcontainer/sidebarcontainer/SidebarContainer';
 import type { IFeatureItem } from '../../../shared/context/allinterface/IMainApp';
-import { buildEqidByMfgTree } from './EqidByMfgTree';
-import {
-    buildMfgReadOnlyControls,
-    buildProdlineReadOnlyControls,
-    buildEqtypeReadOnlyControls,
-    buildEqidReadOnlyControls,
-    buildShapeStyleReadOnlyControls,
-} from './EqidByMfgControls';
+import { loadFullTickets } from '../../tickets/allcommon/TicketsDataStore';
+import { TicketCardsPane } from '../../tickets/ticketcardspane/TicketCardsPane';
+import { buildMfgBusinessTicketTree } from './EqidByMfgTree';
 import './EqidByMfg.css';
 
 interface IEqidByMfgProps {
@@ -35,23 +33,87 @@ interface IEqidByMfgProps {
 }
 
 const featureTreeProps: IFeatureTree = {
-    hideKebabMenu: false,
+    hideKebabMenu: true,
     hideCopyIcon: true,
     allowIcon: true,
     instanceName: 'nz-eqid-by-mfg-tree',
 };
 
+function findNodeWithAncestors(
+    nodes: ITreeNode[],
+    predicate: (node: ITreeNode) => boolean,
+    ancestors: Key[] = []
+): { node: ITreeNode; ancestors: Key[] } | null {
+    for (const node of nodes) {
+        if (predicate(node)) {
+            return { node, ancestors };
+        }
+        if (node.children && node.children.length > 0) {
+            const match = findNodeWithAncestors(node.children, predicate, [...ancestors, node.key]);
+            if (match) return match;
+        }
+    }
+    return null;
+}
+
+function resolveMatchedNodeOnRefresh(treeData: ITreeNode[], prevNode: ITreeNode): { node: ITreeNode; ancestors: Key[] } | null {
+    const prevRaw = String(
+        prevNode.nodeType ?? prevNode.NodeType ?? prevNode.treetype ?? prevNode.NodeEntityname ?? ''
+    ).toLowerCase();
+
+    if (prevRaw === 'ticket') {
+        const prevTid = String((prevNode as any).ticketid || prevNode.NodeEntID || '').trim().toLowerCase();
+        const prevMfg = String((prevNode as any).mfgName || (prevNode as any).mfg || '').trim().toLowerCase();
+        const prevBid = String((prevNode as any).bid || '').trim().toLowerCase();
+
+        if (prevTid) {
+            const exactBranchMatch = findNodeWithAncestors(treeData, (n) => {
+                const raw = String(n.NodeType || n.treetype || '').toLowerCase();
+                if (raw !== 'ticket') return false;
+                const tid = String((n as any).ticketid || n.NodeEntID || '').trim().toLowerCase();
+                const mfg = String((n as any).mfgName || (n as any).mfg || '').trim().toLowerCase();
+                const bid = String((n as any).bid || '').trim().toLowerCase();
+                return tid === prevTid && (!prevMfg || mfg === prevMfg) && (!prevBid || bid === prevBid);
+            });
+            if (exactBranchMatch) return exactBranchMatch;
+
+            const anyTicketMatch = findNodeWithAncestors(treeData, (n) => {
+                const raw = String(n.NodeType || n.treetype || '').toLowerCase();
+                if (raw !== 'ticket') return false;
+                const tid = String((n as any).ticketid || n.NodeEntID || '').trim().toLowerCase();
+                return tid === prevTid;
+            });
+            if (anyTicketMatch) return anyTicketMatch;
+        }
+    }
+
+    return findNodeWithAncestors(treeData, (n) => n.key === prevNode.key);
+}
+
 export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
     const {
         uniqueName = 'feature-rms-eqid-by-mfg',
-        featureId = RmsEnums.EQIDByMfg || '404',
+        featureId = RmsEnums.EQIDByMfg,
         headerText = '[RMS] EQID by Mfg',
     } = props;
 
+    const firestore = useFirestore();
+    const { getBusinesses } = useBusinesses();
+    const smDataContext = useSmDataContext();
+    const commonVariableContext = useCommonVariableContext();
     const rmsContext = useRmsContext();
     const selectedNodeContext = useSelectedNodeContext();
     const mainAppContext = useMainAppContext();
     const statusBarContext = useStatusBarContext();
+
+    const firestoreRef = useRef(firestore);
+    firestoreRef.current = firestore;
+    const getBusinessesRef = useRef(getBusinesses);
+    getBusinessesRef.current = getBusinesses;
+    const smDataContextRef = useRef(smDataContext);
+    smDataContextRef.current = smDataContext;
+    const statusBarContextRef = useRef(statusBarContext);
+    statusBarContextRef.current = statusBarContext;
 
     const [searchText, setSearchText] = useState<string>('');
     const [searchHistory, setSearchHistory] = useState<string[]>([]);
@@ -59,7 +121,6 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
     const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
     const [selectedNode, setSelectedNode] = useState<ITreeNode | null>(null);
     const [selectedNodeInfo, setSelectedNodeInfo] = useState<ISelectedNodeInfo | null>(null);
-    const [activeTicketCard, setActiveTicketCard] = useState<ITreeNode | null>(null);
 
     // Sidebar state for FQA
     const [isSidebar, setIsSidebar] = useState<string>('sidebarClose');
@@ -74,38 +135,87 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
         };
     }, []);
 
-    // Initial data load for EQID and Mfg datasets
-    useEffect(() => {
-        let isMounted = true;
-        const loadInitialData = async () => {
-            if (rmsContext?.eqid?.length === 0 && rmsContext?.loadEqid) {
-                try {
-                    await rmsContext.loadEqid();
-                } catch (err) {
-                    console.warn('EqidByMfg: Failed to load eqid dataset:', err);
-                }
-            }
-            if (rmsContext?.mfg?.length === 0 && rmsContext?.loadMfg) {
-                try {
-                    await rmsContext.loadMfg();
-                } catch (err) {
-                    console.warn('EqidByMfg: Failed to load mfg dataset:', err);
-                }
-            }
-        };
+    const [treeData, setTreeData] = useState<ITreeNode[]>([]);
+    const [isTreeLoading, setIsTreeLoading] = useState<boolean>(true);
+    const activeApiCountRef = useRef<number>(0);
+    const loadRequestIdRef = useRef<number>(0);
 
-        void loadInitialData();
-
-        return () => {
-            isMounted = false;
-            statusBarContext?.setIsLoading?.(false);
-        };
+    const beginStatusBarLoading = useCallback(() => {
+        activeApiCountRef.current += 1;
+        statusBarContextRef.current?.setIsLoading?.(true);
     }, []);
 
-    // Build the hierarchical tree from the EQID dataset
-    const treeData = useMemo(() => {
-        return buildEqidByMfgTree(rmsContext?.eqid ?? [], rmsContext?.mfg ?? []);
-    }, [rmsContext?.eqid, rmsContext?.mfg]);
+    const endStatusBarLoading = useCallback(() => {
+        activeApiCountRef.current = Math.max(0, activeApiCountRef.current - 1);
+        if (activeApiCountRef.current === 0) {
+            statusBarContextRef.current?.setIsLoading?.(false);
+        }
+    }, []);
+
+    const syncSelectionToContexts = useCallback((node: ITreeNode | null) => {
+        if (node) {
+            selectedNodeContext?.setSelectedNode?.(node);
+            selectedNodeContext?.setSelectedNodeExplorer?.(node);
+            smDataContextRef.current?.setExplorerSelection?.(node, {});
+        }
+    }, [selectedNodeContext]);
+
+    // Load all tickets and businesses, filter InProgress/Pending with Mfg, and build Manufacturers -> Mfg -> Business -> Ticket tree
+    const loadInitialManufacturers = useCallback(async (forceTicketRefresh = true) => {
+        const reqId = ++loadRequestIdRef.current;
+        setIsTreeLoading(true);
+        beginStatusBarLoading();
+        try {
+            let resolvedBusinesses = smDataContextRef.current?.datasets?.businesses ?? [];
+            if (!resolvedBusinesses.length) {
+                try {
+                    const apiBs = await getBusinessesRef.current().catch(() => null);
+                    if (apiBs?.length) {
+                        resolvedBusinesses = FnMapToBusinessDocs(apiBs);
+                        smDataContextRef.current?.setDatasets?.((prev) => ({
+                            ...prev,
+                            businesses: resolvedBusinesses,
+                        }));
+                    }
+                } catch {
+                    // Fallback to BID strings if businesses lookup fails
+                }
+            }
+
+            const tickets = await loadFullTickets(firestoreRef.current, forceTicketRefresh, resolvedBusinesses);
+            if (reqId !== loadRequestIdRef.current) return;
+
+            const builtTree = buildMfgBusinessTicketTree(tickets, resolvedBusinesses);
+            setTreeData(builtTree);
+        } catch (err) {
+            if (reqId !== loadRequestIdRef.current) return;
+            console.error('EqidByMfg: failed to build Manufacturer tree from tickets:', err);
+            setTreeData([]);
+        } finally {
+            if (reqId === loadRequestIdRef.current) {
+                setIsTreeLoading(false);
+                endStatusBarLoading();
+            }
+        }
+    }, [beginStatusBarLoading, endStatusBarLoading]);
+
+    useEffect(() => {
+        void loadInitialManufacturers(true);
+        return () => {
+            statusBarContextRef.current?.setIsLoading?.(false);
+        };
+    }, [loadInitialManufacturers]);
+
+    // Refresh tree when tickets are edited/split/deleted/status-changed inside TicketCardsPane
+    useEffect(() => {
+        const reloadInfo = commonVariableContext.reloadTreeFor;
+        if (!reloadInfo) return;
+        const targetFid = String(reloadInfo.featureId || '').trim();
+        if (targetFid && targetFid !== String(featureId) && targetFid !== RmsEnums.EQIDByMfg && targetFid !== '404') {
+            return;
+        }
+        void loadInitialManufacturers(false);
+    }, [commonVariableContext.reloadTreeFor, featureId, loadInitialManufacturers]);
 
     // Filter FQA items for MenuID 404 (with 402 fallback)
     const featureQAData = useMemo(() => {
@@ -132,7 +242,6 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
             });
         }
 
-        // Deduplicate by Label so duplicate QA icons never appear
         const seenLabels = new Set<string>();
         const uniqueList: IFeatureItem[] = [];
         for (const item of records) {
@@ -145,11 +254,12 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
         return uniqueList.sort((a, b) => Number(a.SortOrder || 0) - Number(b.SortOrder || 0));
     }, [mainAppContext?.featureRecords]);
 
-    // Set initial expanded and selected keys when treeData is ready
-    // Select root node ONLY; do not expand inside root node first node
+    // Select Root node initially, and preserve/re-resolve selected node after tree refresh
     const hasInitializedRef = useRef<boolean>(false);
     useEffect(() => {
-        if (treeData.length > 0 && !hasInitializedRef.current) {
+        if (treeData.length === 0) return;
+
+        if (!hasInitializedRef.current) {
             hasInitializedRef.current = true;
             const rootNode = treeData[0];
             setExpandedKeys([rootNode.key]);
@@ -161,198 +271,28 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 node: rootNode,
                 selectedNodes: [rootNode],
             });
+            syncSelectionToContexts(rootNode);
+            return;
+        }
+
+        if (!selectedNode) return;
+        const matched = resolveMatchedNodeOnRefresh(treeData, selectedNode);
+        const nextNode = matched?.node ?? treeData[0];
+        if (nextNode !== selectedNode) {
+            setSelectedNode(nextNode);
+            setSelectedKeys([nextNode.key]);
+            if (matched?.ancestors?.length) {
+                setExpandedKeys((prev) => Array.from(new Set([...prev, ...matched.ancestors])));
+            }
+            setSelectedNodeInfo({
+                event: 'select',
+                selected: true,
+                node: nextNode,
+                selectedNodes: [nextNode],
+            });
+            syncSelectionToContexts(nextNode);
         }
     }, [treeData]);
-
-    // Keep selected node and its properties in sync when treeData is refreshed (e.g. after updating properties in sidebar)
-    useEffect(() => {
-        if (!hasInitializedRef.current || treeData.length === 0 || !selectedNode) return;
-
-        const currentEqid = String(
-            (selectedNode as any)?.eqid ||
-            (selectedNode as any)?.EQID ||
-            (selectedNode as any)?.eqidRecord?.EQID ||
-            (selectedNode as any)?.eqidRecord?.eqid ||
-            ''
-        ).trim().toLowerCase();
-
-        const findNodeAndAncestors = (
-            nodes: ITreeNode[],
-            targetKey: Key,
-            targetEqid?: string,
-            ancestors: Key[] = []
-        ): { node: ITreeNode; ancestors: Key[] } | null => {
-            for (const n of nodes) {
-                const raw = String(
-                    n.nodeType ?? n.NodeType ?? n.treetype ?? n.NodeEntityname ?? ''
-                ).toLowerCase();
-                const nodeEqid = String((n as any).eqid || (n as any).EQID || n.Name || '').trim().toLowerCase();
-                const isMatch = n.key === targetKey || (Boolean(targetEqid) && raw === 'eqid' && nodeEqid === targetEqid);
-
-                if (isMatch) {
-                    return { node: n, ancestors };
-                }
-                if (n.children && n.children.length > 0) {
-                    const found = findNodeAndAncestors(n.children, targetKey, targetEqid, [...ancestors, n.key]);
-                    if (found) return found;
-                }
-            }
-            return null;
-        };
-
-        const result = findNodeAndAncestors(treeData, selectedNode.key, currentEqid);
-        if (result && result.node) {
-            const updatedNode = result.node;
-            if (updatedNode !== selectedNode) {
-                setSelectedNode(updatedNode);
-                setSelectedKeys([updatedNode.key]);
-                if (result.ancestors.length > 0) {
-                    setExpandedKeys((prev) => Array.from(new Set([...prev, ...result.ancestors])));
-                }
-                setSelectedNodeInfo({
-                    event: 'select',
-                    selected: true,
-                    node: updatedNode,
-                    selectedNodes: [updatedNode],
-                });
-
-                const raw = String(
-                    updatedNode.nodeType ?? updatedNode.NodeType ?? updatedNode.treetype ?? updatedNode.NodeEntityname ?? ''
-                ).toLowerCase();
-                if (raw === 'eqid') {
-                    const eqidRecord = ((updatedNode as any)?.eqidRecord ?? updatedNode) as Record<string, any>;
-                    const resolvedEqid = String(eqidRecord?.EQID || eqidRecord?.eqid || (updatedNode as any)?.eqid || updatedNode?.Name || '');
-                    const ticketNode = {
-                        key: `ticket-${resolvedEqid}`,
-                        NodeEntID: resolvedEqid,
-                        Name: `${eqidRecord?.Manufacturer || eqidRecord?.mfg || 'Device'} ${eqidRecord?.ProdNo || eqidRecord?.prodno || resolvedEqid}`,
-                        Label: `${eqidRecord?.Manufacturer || eqidRecord?.mfg || 'Device'} ${eqidRecord?.ProdNo || eqidRecord?.prodno || resolvedEqid}`,
-                        NodeType: 'Ticket',
-                        treetype: 'Ticket',
-                        ticketid: resolvedEqid,
-                        eqid: resolvedEqid,
-                        EQID: resolvedEqid,
-                        prodno: eqidRecord?.ProdNo || eqidRecord?.prodno || '',
-                        mfg: eqidRecord?.Manufacturer || eqidRecord?.mfg || '',
-                        Manufacturer: eqidRecord?.Manufacturer || eqidRecord?.mfg || '',
-                        prodline: eqidRecord?.ProdLine || eqidRecord?.prodline || '',
-                        ProdLine: eqidRecord?.ProdLine || eqidRecord?.prodline || '',
-                        eqtype: eqidRecord?.EqType || eqidRecord?.eqtype || '',
-                        EqType: eqidRecord?.EqType || eqidRecord?.eqtype || '',
-                        ...eqidRecord,
-                    } as unknown as ITreeNode;
-                    setActiveTicketCard(ticketNode);
-                    selectedNodeContext?.setSelectedTicketCard?.(ticketNode);
-                    rmsContext?.setSelectedTicketCard?.(ticketNode);
-                }
-            }
-        }
-    }, [treeData]);
-
-    // Handle kebab menu selection on ShapeStyle or EqType nodes
-    const handleKebabMenuSelect = useCallback(
-        (selectedItem: any, node?: ITreeNode) => {
-            const targetNode = node ?? selectedNode;
-            const itemLabel = String(selectedItem?.Label || selectedItem?.name || selectedItem?.actionCode || '').trim().toLowerCase();
-            const isAddEqid = itemLabel === 'add eqid' || itemLabel.includes('add eqid') || String(selectedItem?.Alias || '').toLowerCase() === 'addeqid';
-
-            if (isAddEqid) {
-                // User clicked "Add EQID" on an EqType node
-                // EQID record is shown in sidebar with no fields filled, user is expected to fill all fields starting from Acronym
-                const blankTicketNode = {
-                    key: `new-eqid-${Date.now()}`,
-                    NodeEntID: '',
-                    Name: 'New EQID',
-                    Label: 'New EQID',
-                    NodeType: 'EQID',
-                    treetype: 'EQID',
-                    nodeType: 'EQID',
-                    isNewRecord: true,
-                    ticketid: '',
-                    eqid: '',
-                    EQID: '',
-                    Acronym: '',
-                    Manufacturer: '',
-                    mfg: '',
-                    mfgkey: '',
-                    ProdLine: '',
-                    prodline: '',
-                    EqType: '',
-                    eqtype: '',
-                    ProdNo: '',
-                    prodno: '',
-                    SubTitle: '',
-                    Description: '',
-                } as unknown as ITreeNode;
-
-                setActiveTicketCard(blankTicketNode);
-                selectedNodeContext?.setSelectedTicketCard?.(blankTicketNode);
-                rmsContext?.setSelectedTicketCard?.(blankTicketNode);
-                const eqidFqaItem = featureQAData.find(
-                    (f) => f.Label === 'EQID' || String(f.Feature) === '4040' || String(f._Feature) === '4040'
-                ) ?? null;
-                setSelectedKebabMenu(eqidFqaItem);
-                setIsShowSidebar(true);
-                setIsSidebar('sidebarOpen');
-                return;
-            }
-
-            const parentEqid = String((targetNode as any)?.eqid || targetNode?.Name || '').trim();
-            if (parentEqid) {
-                const matchingEqid = (rmsContext?.eqid ?? []).find(
-                    (e: any) => String(e.EQID || e.eqid || '').trim().toLowerCase() === parentEqid.toLowerCase()
-                );
-                const resolved = (matchingEqid ?? targetNode) as Record<string, any>;
-                const targetRawType = String(
-                    (targetNode as any)?.nodeType ??
-                    (targetNode as any)?.NodeType ??
-                    (targetNode as any)?.treetype ??
-                    ''
-                ).toLowerCase();
-                const isShapeStyle = targetRawType === 'shapestyle' || targetRawType === 'shapestyles';
-                const shapeId = String(
-                    (targetNode as any)?.shapeId ||
-                    (targetNode as any)?.ShapeID ||
-                    (targetNode as any)?.shapeStyleData?.styleId ||
-                    (targetNode as any)?.styleId ||
-                    ''
-                ).trim();
-                const ticketNode = {
-                    key: shapeId ? `ticket-${parentEqid}-${shapeId}` : `ticket-${parentEqid}`,
-                    NodeEntID: parentEqid,
-                    Name: `${resolved.Manufacturer || resolved.mfg || 'Device'} ${resolved.ProdNo || resolved.prodno || parentEqid}`,
-                    Label: `${resolved.Manufacturer || resolved.mfg || 'Device'} ${resolved.ProdNo || resolved.prodno || parentEqid}`,
-                    NodeType: 'Ticket',
-                    treetype: 'Ticket',
-                    ticketid: parentEqid,
-                    eqid: parentEqid,
-                    EQID: parentEqid,
-                    prodno: resolved.ProdNo || resolved.prodno || '',
-                    mfg: resolved.Manufacturer || resolved.mfg || '',
-                    Manufacturer: resolved.Manufacturer || resolved.mfg || '',
-                    prodline: resolved.ProdLine || resolved.prodline || '',
-                    ProdLine: resolved.ProdLine || resolved.prodline || '',
-                    eqtype: resolved.EqType || resolved.eqtype || '',
-                    EqType: resolved.EqType || resolved.eqtype || '',
-                    ...resolved,
-                    ...(shapeId ? {
-                        shapeId,
-                        ShapeID: shapeId,
-                        shapeStyleData: (targetNode as any)?.shapeStyleData,
-                        selectedShapeStyleNode: targetNode,
-                    } : {}),
-                } as unknown as ITreeNode;
-                setActiveTicketCard(ticketNode);
-                selectedNodeContext?.setSelectedTicketCard?.(ticketNode);
-                rmsContext?.setSelectedTicketCard?.(ticketNode);
-                selectedNodeContext?.setSelectedNode?.(targetNode);
-            }
-            setSelectedKebabMenu(selectedItem);
-            setIsShowSidebar(true);
-            setIsSidebar('sidebarOpen');
-        },
-        [selectedNode, rmsContext?.eqid, selectedNodeContext, rmsContext]
-    );
 
     // Handle node selection in the tree
     const handleNodeSelect = useCallback(
@@ -362,101 +302,61 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
             const node = info?.node ?? null;
             setSelectedNode(node);
             setSelectedNodeInfo(info);
-            selectedNodeContext?.setSelectedNode?.(node ?? undefined);
+            syncSelectionToContexts(node);
             if (newExpandedKeys) {
                 setExpandedKeys(newExpandedKeys);
             }
-
-            const raw = String(
-                node?.nodeType ?? node?.NodeType ?? node?.treetype ?? node?.NodeEntityname ?? ''
-            ).toLowerCase();
-
-            if (raw === 'eqid') {
-                const eqidRecord = ((node as any)?.eqidRecord ?? node) as Record<string, any>;
-                const resolvedEqid = String(eqidRecord?.EQID || eqidRecord?.eqid || (node as any)?.eqid || node?.Name || '');
-                const ticketNode = {
-                    key: `ticket-${resolvedEqid}`,
-                    NodeEntID: resolvedEqid,
-                    Name: `${eqidRecord?.Manufacturer || eqidRecord?.mfg || 'Device'} ${eqidRecord?.ProdNo || eqidRecord?.prodno || resolvedEqid}`,
-                    Label: `${eqidRecord?.Manufacturer || eqidRecord?.mfg || 'Device'} ${eqidRecord?.ProdNo || eqidRecord?.prodno || resolvedEqid}`,
-                    NodeType: 'Ticket',
-                    treetype: 'Ticket',
-                    ticketid: resolvedEqid,
-                    eqid: resolvedEqid,
-                    EQID: resolvedEqid,
-                    prodno: eqidRecord?.ProdNo || eqidRecord?.prodno || '',
-                    mfg: eqidRecord?.Manufacturer || eqidRecord?.mfg || '',
-                    Manufacturer: eqidRecord?.Manufacturer || eqidRecord?.mfg || '',
-                    prodline: eqidRecord?.ProdLine || eqidRecord?.prodline || '',
-                    ProdLine: eqidRecord?.ProdLine || eqidRecord?.prodline || '',
-                    eqtype: eqidRecord?.EqType || eqidRecord?.eqtype || '',
-                    EqType: eqidRecord?.EqType || eqidRecord?.eqtype || '',
-                    ...eqidRecord,
-                } as unknown as ITreeNode;
-                setActiveTicketCard(ticketNode);
-                selectedNodeContext?.setSelectedTicketCard?.(ticketNode);
-                rmsContext?.setSelectedTicketCard?.(ticketNode);
-                const eqidFqaItem = featureQAData.find(
-                    (f) => f.Label === 'EQID' || String(f.Feature) === '4040' || String(f._Feature) === '4040'
-                ) ?? null;
-                setSelectedKebabMenu(eqidFqaItem);
-            } else if (raw === 'shapestyle' || raw === 'shapestyles') {
-                const parentEqid = String((node as any)?.eqid || '').trim();
-                if (parentEqid) {
-                    const matchingEqid = (rmsContext?.eqid ?? []).find(
-                        (e: any) => String(e.EQID || e.eqid || '').trim().toLowerCase() === parentEqid.toLowerCase()
-                    );
-                    const resolved = (matchingEqid ?? node) as Record<string, any>;
-                    const shapeId = String(
-                        (node as any)?.shapeId ||
-                        (node as any)?.ShapeID ||
-                        (node as any)?.shapeStyleData?.styleId ||
-                        (node as any)?.styleId ||
-                        ''
-                    ).trim();
-                    const ticketNode = {
-                        key: shapeId ? `ticket-${parentEqid}-${shapeId}` : `ticket-${parentEqid}`,
-                        NodeEntID: parentEqid,
-                        Name: `${resolved.Manufacturer || resolved.mfg || 'Device'} ${resolved.ProdNo || resolved.prodno || parentEqid}`,
-                        Label: `${resolved.Manufacturer || resolved.mfg || 'Device'} ${resolved.ProdNo || resolved.prodno || parentEqid}`,
-                        NodeType: 'Ticket',
-                        treetype: 'Ticket',
-                        ticketid: parentEqid,
-                        eqid: parentEqid,
-                        EQID: parentEqid,
-                        prodno: resolved.ProdNo || resolved.prodno || '',
-                        mfg: resolved.Manufacturer || resolved.mfg || '',
-                        Manufacturer: resolved.Manufacturer || resolved.mfg || '',
-                        prodline: resolved.ProdLine || resolved.prodline || '',
-                        ProdLine: resolved.ProdLine || resolved.prodline || '',
-                        eqtype: resolved.EqType || resolved.eqtype || '',
-                        EqType: resolved.EqType || resolved.eqtype || '',
-                        ...resolved,
-                        shapeId: shapeId,
-                        ShapeID: shapeId,
-                        shapeStyleData: (node as any)?.shapeStyleData,
-                        selectedShapeStyleNode: node,
-                    } as unknown as ITreeNode;
-                    setActiveTicketCard(ticketNode);
-                    selectedNodeContext?.setSelectedTicketCard?.(ticketNode);
-                    rmsContext?.setSelectedTicketCard?.(ticketNode);
-                }
-            } else {
-                setActiveTicketCard(null);
-                selectedNodeContext?.setSelectedTicketCard?.(null);
-                rmsContext?.setSelectedTicketCard?.(null);
-                setSelectedKebabMenu(null);
-                setIsSidebar('sidebarClose');
-                setIsShowSidebar(false);
-            }
         },
-        [rmsContext?.eqid, selectedNodeContext, rmsContext, featureQAData]
+        [syncSelectionToContexts]
     );
 
-    // Handle node expansion / collapse
-    const handleNodeExpand = useCallback((newExpandedKeys: Key[]) => {
-        setExpandedKeys(newExpandedKeys);
-    }, []);
+    // Expand pre-built Manufacturers -> Mfg -> Business -> Ticket branches; auto-expand single-child chains
+    const handleNodeExpand = useCallback(
+        (newExpandedKeys: Key[], info?: IExpandedNodeInfo) => {
+            setExpandedKeys(newExpandedKeys);
+            if (!info?.expanded || !info?.node) return;
+
+            const autoExpandedKeys: Key[] = [info.node.key];
+            let currentNode: ITreeNode = info.node;
+            let nodeToSelect: ITreeNode = info.node;
+
+            while (true) {
+                const children = currentNode.children && currentNode.children.length > 0
+                    ? currentNode.children
+                    : [];
+
+                if (children.length === 1) {
+                    const onlyChild = children[0];
+                    if (!onlyChild.isLeaf && onlyChild.children && onlyChild.children.length > 0) {
+                        autoExpandedKeys.push(onlyChild.key);
+                        currentNode = onlyChild;
+                        continue;
+                    }
+                    nodeToSelect = onlyChild;
+                    break;
+                }
+
+                if (children.length > 1) {
+                    nodeToSelect = children[0];
+                } else {
+                    nodeToSelect = currentNode;
+                }
+                break;
+            }
+
+            const mergedExpandedKeys = Array.from(new Set([...newExpandedKeys, ...autoExpandedKeys]));
+            setExpandedKeys(mergedExpandedKeys);
+
+            const selectInfo: ISelectedNodeInfo = {
+                event: 'select',
+                selected: true,
+                node: nodeToSelect,
+                selectedNodes: [nodeToSelect],
+            };
+            handleNodeSelect([nodeToSelect.key], selectInfo, mergedExpandedKeys);
+        },
+        [handleNodeSelect]
+    );
 
     // Handle tree keyword search
     const handleKeywordSearch = useCallback(
@@ -464,197 +364,71 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
             const query = (keyword || '').trim();
             if (!query) return;
 
+            const selectFound = (found: ITreeNode, parents: Key[]) => {
+                const nextExpanded = Array.from(new Set([...expandedKeys, ...parents]));
+                setExpandedKeys(nextExpanded);
+                handleNodeSelect(
+                    [found.key],
+                    { event: 'select', selected: true, node: found, selectedNodes: [found] },
+                    nextExpanded
+                );
+            };
+
             const { foundNode, parentNodes } = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
             if (foundNode) {
                 setSearchHistory((prev) => [...prev, String(foundNode.key || foundNode.NodeEntID)]);
-                const keysToExpand = parentNodes.map((n) => n.key);
-                setExpandedKeys((prev) => Array.from(new Set([...prev, ...keysToExpand])));
-                setSelectedKeys([foundNode.key]);
-                setSelectedNode(foundNode);
-                setSelectedNodeInfo({
-                    event: 'select',
-                    selected: true,
-                    node: foundNode,
-                    selectedNodes: [foundNode],
-                });
+                selectFound(foundNode, parentNodes.map((n) => n.key));
             } else if (searchHistory.length > 0) {
-                // Wrap around search
                 setSearchHistory([]);
                 const secondTry = FnSearchKeywordInLocalTree(query, treeData, []);
                 if (secondTry.foundNode) {
                     setSearchHistory([String(secondTry.foundNode.key || secondTry.foundNode.NodeEntID)]);
-                    const keysToExpand = secondTry.parentNodes.map((n) => n.key);
-                    setExpandedKeys((prev) => Array.from(new Set([...prev, ...keysToExpand])));
-                    setSelectedKeys([secondTry.foundNode.key]);
-                    setSelectedNode(secondTry.foundNode);
-                    setSelectedNodeInfo({
-                        event: 'select',
-                        selected: true,
-                        node: secondTry.foundNode,
-                        selectedNodes: [secondTry.foundNode],
-                    });
+                    selectFound(secondTry.foundNode, secondTry.parentNodes.map((n) => n.key));
                 }
             }
         },
-        [treeData, searchHistory]
+        [treeData, searchHistory, expandedKeys, handleNodeSelect]
     );
 
-    // Determine the active node type
     const activeNodeType = useMemo(() => {
-        if (!selectedNode) return null;
+        if (!selectedNode) return 'Root';
         const raw = String(
             selectedNode.nodeType ?? selectedNode.NodeType ?? selectedNode.treetype ?? selectedNode.NodeEntityname ?? ''
         ).toLowerCase();
 
         if (raw === 'root') return 'Root';
         if (raw === 'mfg' || raw === 'manufacturer') return 'Mfg';
-        if (raw === 'prodline' || raw === 'productline') return 'ProdLine';
-        if (raw === 'eqtype' || raw === 'equipmenttype' || raw === 'mfgeqtype') return 'EqType';
-        if (raw === 'eqid') return 'EQID';
-        if (raw === 'shapestyle' || raw === 'shapestyles') return 'ShapeStyle';
-        return 'Mfg';
+        if (raw === 'business') return 'Business';
+        if (raw === 'ticket' || raw === 'eqid') return 'Ticket';
+        return 'Root';
     }, [selectedNode]);
-
-    // Build the read-only controls for the right-side pane
-    const activeControls = useMemo(() => {
-        if (!selectedNode) return [];
-
-        switch (activeNodeType) {
-            case 'Root':
-                return [];
-            case 'Mfg': {
-                const mfgName = String(selectedNode.mfgName || selectedNode.Name || selectedNode.title || '');
-                const acronym = String(selectedNode.acronym || selectedNode.Description || mfgName.substring(0, 4).toUpperCase());
-                return buildMfgReadOnlyControls(mfgName, acronym, selectedNode.mfgRecord);
-            }
-            case 'ProdLine': {
-                const mfgName = String(selectedNode.mfgName || '');
-                const prodline = String(selectedNode.prodline || selectedNode.Name || '');
-                const totalEqtypes = Number(selectedNode.totalEqtypes ?? selectedNode.children?.length ?? 0);
-                const totalEqids = Number(selectedNode.totalEqids ?? 0);
-                return buildProdlineReadOnlyControls(mfgName, prodline, totalEqtypes, totalEqids);
-            }
-            case 'EqType': {
-                const mfgName = String(selectedNode.mfgName || '');
-                const prodline = String(selectedNode.prodline || '');
-                const eqtype = String(selectedNode.eqtype || selectedNode.Name || '');
-                const totalEqids = Number(selectedNode.totalEqids ?? selectedNode.children?.length ?? 0);
-                return buildEqtypeReadOnlyControls(mfgName, prodline, eqtype, totalEqids);
-            }
-            case 'EQID': {
-                const record = selectedNode.eqidRecord ?? selectedNode;
-                return buildEqidReadOnlyControls(record);
-            }
-            case 'ShapeStyle': {
-                const data = selectedNode.shapeStyleData ?? {
-                    eqid: selectedNode.eqid,
-                    styleName: selectedNode.Name,
-                    styleId: selectedNode.key,
-                    description: selectedNode.description,
-                };
-                return buildShapeStyleReadOnlyControls(data);
-            }
-            default:
-                return [];
-        }
-    }, [selectedNode, activeNodeType]);
-
-    // Build profileString for prefilling SettingsLibForm
-    const activeProfileString = useMemo(() => {
-        if (!selectedNode) return '';
-
-        switch (activeNodeType) {
-            case 'Root':
-                return '';
-            case 'Mfg': {
-                const mfgName = String(selectedNode.mfgName || selectedNode.Name || '');
-                const acronym = String(selectedNode.acronym || mfgName.substring(0, 4).toUpperCase());
-                const mfgRec = selectedNode.mfgRecord;
-                return JSON.stringify([
-                    {
-                        Acronym: acronym,
-                        MfgName: mfgName,
-                        Website: mfgRec?.website || '',
-                        Address: mfgRec?.address || '',
-                    },
-                ]);
-            }
-            case 'ProdLine': {
-                return JSON.stringify([
-                    {
-                        Manufacturer: selectedNode.mfgName || '',
-                        ProdLine: selectedNode.prodline || selectedNode.Name || '',
-                        TotalEqTypes: String(selectedNode.totalEqtypes ?? selectedNode.children?.length ?? 0),
-                        TotalEQIDs: String(selectedNode.totalEqids ?? 0),
-                    },
-                ]);
-            }
-            case 'EqType': {
-                return JSON.stringify([
-                    {
-                        Manufacturer: selectedNode.mfgName || '',
-                        ProdLine: selectedNode.prodline || '',
-                        EqType: selectedNode.eqtype || selectedNode.Name || '',
-                        TotalEQIDs: String(selectedNode.totalEqids ?? selectedNode.children?.length ?? 0),
-                    },
-                ]);
-            }
-            case 'EQID': {
-                const r = selectedNode.eqidRecord ?? selectedNode;
-                return JSON.stringify([
-                    {
-                        EQID: r.EQID || r.eqid || '',
-                        ProdNo: r.ProdNo || r.prodno || '',
-                        Manufacturer: r.Manufacturer || r.mfg || '',
-                        Acronym: r.Acronym || '',
-                        ProdLine: r.ProdLine || r.prodline || '',
-                        EqType: r.EqType || r.eqtype || '',
-                        SubTitle: r.SubTitle || r.subtitle || '',
-                        Description: r.Description || r.description || '',
-                        Height: r.Height ?? r.height ?? '',
-                        Width: r.Width ?? r.width ?? '',
-                        Depth: r.Depth ?? r.depth ?? '',
-                        Weight: r.Weight ?? r.weight ?? '',
-                        Watts: r.Watts ?? r.watts ?? '',
-                        CopperPorts: r.CopperPorts ?? r.copperports ?? '',
-                        FiberPorts: r.FiberPorts ?? r.fiberports ?? '',
-                        Slots: r.Slots ?? r.slots ?? '',
-                    },
-                ]);
-            }
-            case 'ShapeStyle': {
-                const d = selectedNode.shapeStyleData ?? selectedNode;
-                return JSON.stringify([
-                    {
-                        EQID: d.eqid || selectedNode.eqid || '',
-                        ShapeName: d.styleName || selectedNode.Name || '',
-                        ShapeID: d.styleId || selectedNode.key || '',
-                        Description: d.description || '',
-                    },
-                ]);
-            }
-            default:
-                return '';
-        }
-    }, [selectedNode, activeNodeType]);
-
 
     // Right-pane selection header
     const rightPaneHeader = useMemo(() => {
-        if (!selectedNode) return 'Properties';
-        if (activeNodeType === 'Root') return 'Manufacturers';
-        return `${activeNodeType ? `${activeNodeType}: ` : ''}${selectedNode.Name}`;
-    }, [selectedNode, activeNodeType]);
+        if (!selectedNode || activeNodeType === 'Root') return 'Manufacturers';
+        if (activeNodeType === 'Ticket') {
+            const card = selectedNodeContext?.selectedTicketCard as any;
+            const label = card?.prodno || card?.ticketid || (selectedNode as any)?.ticketid || selectedNode.Name || '';
+            return `Ticket: ${label}`;
+        }
+        if (activeNodeType === 'Mfg') {
+            return `Manufacturer: ${selectedNode.Name}`;
+        }
+        if (activeNodeType === 'Business') {
+            return `Business: ${selectedNode.Name}`;
+        }
+        return String(selectedNode.Name || 'Manufacturers');
+    }, [selectedNode, activeNodeType, selectedNodeContext?.selectedTicketCard]);
 
-    const isLoading = rmsContext?.loading && treeData.length === 0;
+    const isLoading = isTreeLoading && treeData.length === 0;
 
     return (
         <div className="nz-eqid-by-mfg-feature" key={uniqueName}>
             <Splitter className="nz-w-100 nz-h-100 nz-eqid-by-mfg-splitter" tabIndex={-1}>
-                {/* Pane 1: Tree Pane */}
+                {/* Pane 1: Manufacturers -> Business -> Ticket Tree */}
                 <SplitterPanel
                     tabIndex={-1}
-                    size={28}
+                    size={25}
                     minSize={15}
                     className="nz-d-flex-column nz-eqid-by-mfg-tree-pane"
                 >
@@ -683,13 +457,12 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                         />
                     </div>
                     <div
-                        className={`nz-eqid-by-mfg-tree-body${isLoading ? ' nz-eqid-by-mfg-tree-body-loading' : ''
-                            }`}
+                        className={`nz-eqid-by-mfg-tree-body${isLoading ? ' nz-eqid-by-mfg-tree-body-loading' : ''}`}
                     >
                         {isLoading && <Label uniqueName={`${uniqueName}-loading`} label="loading..." />}
                         {!isLoading && treeData.length === 0 && (
                             <div style={{ padding: 12 }}>
-                                <Label uniqueName={`${uniqueName}-empty`} label="No EQID records found" />
+                                <Label uniqueName={`${uniqueName}-empty`} label="No matching tickets found" />
                             </div>
                         )}
                         {treeData.length > 0 && (
@@ -706,22 +479,21 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                                 autoFocus={false}
                                 handleNodeSelect={handleNodeSelect}
                                 handleNodeExpand={handleNodeExpand}
-                                handleKebabMenuSelect={handleKebabMenuSelect}
                             />
                         )}
                     </div>
                 </SplitterPanel>
 
-                {/* Pane 2: Right-Side Details Pane (Read-Only Mode) */}
+                {/* Right Pane: TicketCardsPane (Cards + Ticket Details for Root/Mfg/Business; 3-Pane Ticket + Device Details for Ticket with EQID) */}
                 <SplitterPanel
                     tabIndex={-1}
-                    size={72}
+                    size={75}
                     minSize={25}
                     className="nz-d-flex-column nz-eqid-by-mfg-detail-pane"
                 >
                     <div className="nz-sub-header nz-d-flex-row nz-align-center nz-justify-between">
                         <Label uniqueName={`${uniqueName}-selection`} label={rightPaneHeader} fontWeight="bold" />
-                        {(activeNodeType === 'EQID' || activeNodeType === 'ShapeStyle' || Boolean(selectedNodeContext?.selectedTicketCard)) && (
+                        {Boolean(featureQAData.length && selectedNodeContext?.selectedTicketCard) && (
                             <div className="nz-d-flex-row nz-align-center">
                                 <ActionImage
                                     uniqueName={`${uniqueName}-info-ai`}
@@ -750,73 +522,38 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                         )}
                     </div>
                     <div className="nz-eqid-by-mfg-detail-body">
-                        {selectedNode && activeNodeType !== 'Root' && activeControls.length > 0 ? (
-                            <div className="nz-eqid-by-mfg-detail-form-container">
-                                <SettingsLibForm
-                                    key={`form-${selectedNode.key}-${activeNodeType}-${activeProfileString}`}
-                                    uniqueName={`${uniqueName}-active-form`}
-                                    featureId={featureId}
-                                    id={String(selectedNode.key)}
-                                    headerText=""
-                                    controls={activeControls}
-                                    profileString={activeProfileString}
-                                    allowShowHeader={false}
-                                    allowShowSectionHeader={true}
-                                    isDisableForm={true}
-                                    isAutoSave={false}
-                                    handleSaveForm={() => undefined}
-                                    handleValueChange={() => undefined}
-                                    handleValueChangeExternal={() => undefined}
-                                />
-                            </div>
-                        ) : (
-                            <div className="nz-wh-100 nz-d-flex-hv-left nz-eqid-by-mfg-detail-empty">
-                                <Label
-                                    uniqueName={`${uniqueName}-detail-empty`}
-                                    label="Select a node to view its properties."
-                                />
-                            </div>
-                        )}
+                        <TicketCardsPane
+                            uniqueName={`${uniqueName}-ticket-cards`}
+                            featureId={featureId}
+                            libraryMode="InProgress"
+                            selectedNode={selectedNode ?? treeData[0]}
+                            treeData={treeData}
+                        />
                     </div>
                 </SplitterPanel>
             </Splitter>
 
-            {/* Sidebar with FQA for selected EQID */}
-            {Boolean(activeTicketCard || selectedNodeContext?.selectedTicketCard || activeNodeType === 'EQID') &&
+            {/* Sidebar with FQA for selected Ticket/EQID */}
+            {Boolean(selectedNodeContext?.selectedTicketCard) &&
                 isSidebar === 'sidebarOpen' &&
                 isShowSidebar &&
                 featureQAData.length > 0 && (
                     <SidebarContainer
-                        key={`sidebar-${activeTicketCard?.key || activeTicketCard?.EQID || activeTicketCard?.eqid || (selectedNode as any)?.eqid || selectedNode?.Name || ''}-${activeTicketCard?.ShapeID || (selectedNode as any)?.ShapeID || ''}`}
+                        key={`sidebar-${selectedNodeContext.selectedTicketCard?.key || selectedNodeContext.selectedTicketCard?.ticketid || ''}`}
                         uniqueName={`${uniqueName}-sidebar`}
                         isShowSidebar={isShowSidebar}
                         featureQaList={featureQAData}
-                        selectedNode={
-                            (selectedNode && String((selectedNode as any)?.nodeType || (selectedNode as any)?.NodeType).toLowerCase() === 'shapestyle')
-                                ? {
-                                    ...selectedNode,
-                                    eqid: (selectedNode as any)?.eqid || (activeTicketCard as any)?.eqid || (activeTicketCard as any)?.EQID,
-                                    EQID: (selectedNode as any)?.EQID || (activeTicketCard as any)?.EQID || (activeTicketCard as any)?.eqid,
-                                    ShapeID: (selectedNode as any)?.ShapeID || (selectedNode as any)?.shapeId || (selectedNode as any)?.shapeStyleData?.styleId || (activeTicketCard as any)?.ShapeID,
-                                    shapeId: (selectedNode as any)?.shapeId || (selectedNode as any)?.ShapeID || (selectedNode as any)?.shapeStyleData?.styleId || (activeTicketCard as any)?.shapeId,
-                                }
-                                : (activeTicketCard ?? (selectedNodeContext?.selectedTicketCard as ITreeNode) ?? selectedNode ?? undefined)
-                        }
+                        selectedNode={(selectedNodeContext.selectedTicketCard as ITreeNode) ?? selectedNode ?? undefined}
                         featureId={featureId}
                         headerText={
-                            (activeTicketCard as any)?.prodno ||
-                            (selectedNodeContext?.selectedTicketCard as any)?.prodno ||
-                            (selectedNodeContext?.selectedTicketCard as any)?.ticketid ||
+                            (selectedNodeContext.selectedTicketCard as any)?.prodno ||
+                            (selectedNodeContext.selectedTicketCard as any)?.ticketid ||
                             selectedNode?.Name ||
                             ''
                         }
                         selectedFeatureQa={selectedKebabMenu ?? null}
                         showPopupSidebar={false}
-                        handleReloadTree={async () => {
-                            if (rmsContext?.loadEqid) {
-                                await rmsContext.loadEqid();
-                            }
-                        }}
+                        handleReloadTree={() => void loadInitialManufacturers(false)}
                         handleCloseSidebar={() => {
                             setIsSidebar('sidebarClose');
                             setIsShowSidebar(false);

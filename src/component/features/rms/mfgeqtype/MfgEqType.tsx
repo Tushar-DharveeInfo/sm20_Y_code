@@ -1,19 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Key } from 'rc-tree/lib/interface';
-import { getEqtypes } from '@n20a/libform';
-import { useActivities, useFirestore } from '@n20a/libfsdb';
+import {
+    deleteMfgEQType as deleteMfgEQTypeSp,
+    extractEqType,
+    getMfgEQTypes,
+    setMfgEQType as setMfgEQTypeSp,
+} from '../reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
 import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { RmsEnums } from '../../../constants/Feature';
 import type { ISelectedNodeInfo, ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHierarchicalDataContainer';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
 import { FnHideShowSaveIconForForm } from '../../../shared/allcommon/basic/FnHideShowSaveIconForForm';
-import { FnLogActivity } from '../../../shared/allcommon/basic/FnLogActivity';
 import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
-import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
-import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
@@ -41,6 +42,22 @@ const featureTreeProps: IFeatureTree = {
 
 const STORAGE_KEY = 'sm20_mfgeqtypes_list';
 
+const ZTYPE_OPTIONS: Array<{ value: string; label: string }> = [
+    '',
+    'Accessory',
+    'Device',
+    'Chassis',
+    'zAccessory',
+    'zModule',
+    'zLogical',
+    'PDU',
+].map((z) => ({ value: z, label: z }));
+
+interface IMfgEqTypeMeta {
+    description: string;
+    zType: string;
+}
+
 type FormMode = 'add' | 'edit';
 
 const MfgEqType = (props: IMfgEqTypeProps) => {
@@ -50,49 +67,22 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         headerText = 'MfgEqType',
     } = props;
 
-    const firestore = useFirestore();
     const rmsContext = useRmsContext();
-    const mainAppContext = useMainAppContext();
-    const smDataContext = useSmDataContext();
     const statusBarContext = useStatusBarContext();
 
-    const targetBid = useMemo(() => {
-        return String(
-            mainAppContext?.authSession?.bid ||
-            smDataContext?.selection?.bid ||
-            ''
-        ).trim();
-    }, [mainAppContext?.authSession?.bid, smDataContext?.selection?.bid]);
-
-    const { createActivity } = useActivities(targetBid || 'none');
-
-    // List of eqtypes (stored in state and synced with localStorage / Firestore)
-    const [eqtypesList, setEqtypesList] = useState<string[]>(() => {
-        try {
-            const cached = localStorage.getItem(STORAGE_KEY);
-            if (cached) {
-                const parsed = JSON.parse(cached);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    return parsed;
-                }
-            }
-        } catch {
-            // fallback
-        }
-        const names = new Map<string, string>();
-        for (const name of getEqtypes()) {
-            const value = name.trim();
-            if (value && !names.has(normalizeMfgKey(value))) {
-                names.set(normalizeMfgKey(value), value);
-            }
-        }
-        return [...names.values()].sort((a, b) => a.localeCompare(b));
-    });
+    // List of eqtypes loaded from RMS_spGetMfgEQTypes
+    const [eqtypesList, setEqtypesList] = useState<string[]>([]);
+    const [eqtypeMetaMap, setEqtypeMetaMap] = useState<Record<string, IMfgEqTypeMeta>>({});
+    const [isLoading, setIsLoading] = useState<boolean>(true);
 
     const [formMode, setFormMode] = useState<FormMode>('add');
     const [selectedMfgEqtype, setSelectedMfgEqtype] = useState<string>('');
     const [enteredValue, setEnteredValue] = useState<string>('');
     const enteredValueRef = useRef<string>('');
+    const [enteredDescription, setEnteredDescription] = useState<string>('');
+    const enteredDescriptionRef = useRef<string>('');
+    const [enteredZType, setEnteredZType] = useState<string>('');
+    const enteredZTypeRef = useRef<string>('');
     const [formSessionId, setFormSessionId] = useState<string>('init');
 
     const [searchText, setSearchText] = useState('');
@@ -149,97 +139,49 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         }
     }, [rmsContext]);
 
-    // Optional firestore sync
-    const persistToFirestore = useCallback(async (action: 'add' | 'update' | 'delete', name: string, oldName?: string) => {
-        if (!firestore) return;
-        try {
-            if (action === 'add') {
-                await firestore.upsertDocument({
-                    pathSegments: ['mfgeqtype', encodeURIComponent(name)],
-                    data: { eqtype: name, lastupdated: new Date().toISOString() },
-                });
-            } else if (action === 'update' && oldName) {
-                await firestore.deleteDocument({
-                    pathSegments: ['mfgeqtype', encodeURIComponent(oldName)],
-                });
-                await firestore.upsertDocument({
-                    pathSegments: ['mfgeqtype', encodeURIComponent(name)],
-                    data: { eqtype: name, lastupdated: new Date().toISOString() },
-                });
-            } else if (action === 'delete') {
-                await firestore.deleteDocument({
-                    pathSegments: ['mfgeqtype', encodeURIComponent(name)],
-                });
-            }
-        } catch (err) {
-            console.warn(`Firestore mfgeqtype ${action} failed:`, err);
-        }
-    }, [firestore]);
-
-    // Query firestore on mount if available to merge cloud items
+    // Load MfgEqTypes via RMS_spGetMfgEQTypes on mount
     useEffect(() => {
-        if (!firestore) return;
-        firestore.queryDocuments({ pathSegments: ['mfgeqtype'] })
-            .then((res: any) => {
-                if (res && Array.isArray(res.data) && res.data.length > 0) {
-                    const fromFs: string[] = [];
-                    for (const doc of res.data) {
-                        const name = String(doc.eqtype || doc.name || doc.id || '').trim();
-                        if (name) fromFs.push(name);
+        let isActive = true;
+        setIsLoading(true);
+        statusBarContext?.setIsLoading?.(true);
+        statusBarContext?.setLoadingLabel?.('Loading...');
+        void getMfgEQTypes('', '')
+            .then((rows) => {
+                if (!isActive) return;
+                const names = new Map<string, string>();
+                const meta: Record<string, IMfgEqTypeMeta> = {};
+                for (const row of rows) {
+                    const value = extractEqType(row).trim();
+                    if (!value) continue;
+                    const norm = normalizeMfgKey(value);
+                    if (!names.has(norm)) {
+                        names.set(norm, value);
                     }
-                    if (fromFs.length > 0) {
-                        setEqtypesList((prev) => {
-                            const merged = new Set([...prev, ...fromFs]);
-                            const sorted = [...merged].sort((a, b) => a.localeCompare(b));
-                            try {
-                                localStorage.setItem(STORAGE_KEY, JSON.stringify(sorted));
-                            } catch {}
-                            return sorted;
-                        });
-                    }
+                    const desc = String(row.Description ?? row.description ?? '').trim();
+                    const zVal = String(row.zType ?? row.ZType ?? row.ztype ?? '').trim();
+                    meta[norm] = { description: desc || value, zType: zVal.toUpperCase() === 'NULL' ? '' : zVal };
+                }
+                const sorted = [...names.values()].sort((a, b) => a.localeCompare(b));
+                setEqtypesList(sorted);
+                setEqtypeMetaMap(meta);
+                if (rmsContext?.setMfgEqType) {
+                    rmsContext.setMfgEqType(sorted.map((name) => ({ eqtype: name })));
                 }
             })
-            .catch(() => {
-                // Ignore offline / mock errors
+            .catch((err) => {
+                console.error('MfgEqType: RMS_spGetMfgEQTypes failed:', err);
+            })
+            .finally(() => {
+                if (isActive) {
+                    setIsLoading(false);
+                }
+                statusBarContext?.setIsLoading?.(false);
+                statusBarContext?.setLoadingLabel?.(undefined);
             });
-    }, [firestore]);
-
-    // Activity log helper for operations
-    const logMfgEqTypeOperation = useCallback(async (
-        action: 'created' | 'updated' | 'deleted',
-        eqtype: string,
-        oldEqtype?: string
-    ) => {
-        const userCid = String(
-            mainAppContext?.authSession?.cid ||
-            mainAppContext?.authSession?.username ||
-            'User'
-        ).trim();
-        const bidPart = targetBid ? ` of ${targetBid}` : '';
-
-        let message = '';
-        if (action === 'created') {
-            message = `${userCid}${bidPart} created MfgEqType "${eqtype}" successfully.`;
-        } else if (action === 'updated') {
-            message = `${userCid}${bidPart} updated MfgEqType from "${oldEqtype}" to "${eqtype}" successfully.`;
-        } else if (action === 'deleted') {
-            message = `${userCid}${bidPart} deleted MfgEqType "${eqtype}" successfully.`;
-        }
-
-        try {
-            await FnLogActivity({
-                bid: targetBid,
-                cid: userCid,
-                message,
-                createActivity: targetBid ? createActivity : undefined,
-                createActivityLog: mainAppContext?.createActivityLog,
-                updateDataset: smDataContext?.updateDataset,
-                currentActivities: smDataContext?.datasets?.activities,
-            });
-        } catch (err) {
-            console.warn(`Failed to log MfgEqType ${action} activity:`, err);
-        }
-    }, [createActivity, mainAppContext, smDataContext, targetBid]);
+        return () => {
+            isActive = false;
+        };
+    }, []);
 
     const eqtypeIcon = useMemo(() => TreeNodeIcon({ NodeType: 'MfgEqtype' } as ITreeNode, featureTreeProps.instanceName ?? ''), []);
 
@@ -269,18 +211,19 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                 MfgEqType: name,
             }));
 
+        const rootLabel = headerText.replace(/^\[[^\]]+\]\s*/, '').trim() || 'MfgEqtype';
         return [{
             key: ROOT_KEY,
             NodeEntityname: 'Root',
             NodeEntID: ROOT_KEY,
             stepNo: 0,
             parentEntID: null,
-            Description: headerText,
-            title: headerText,
+            Description: rootLabel,
+            title: rootLabel,
             children,
             treetype: 'Root',
-            Name: `${headerText} (${children.length})`,
-            TableLabel: `${headerText} (${children.length})`,
+            Name: `${rootLabel} (${children.length})`,
+            TableLabel: `${rootLabel} (${children.length})`,
             Type: 'Root',
             NodeType: 'Root',
             icon: null,
@@ -310,9 +253,18 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         selectedNodes: [selectedNode],
     }), [selectedNode]);
 
-    // Form controls: single EditTextControl for MfgEqType
+    // Form controls: MfgEqType, Description, and zType dropdown
+    const selectedMeta = useMemo<IMfgEqTypeMeta>(() => {
+        if (formMode === 'add' || !selectedMfgEqtype) {
+            return { description: '', zType: '' };
+        }
+        return eqtypeMetaMap[normalizeMfgKey(selectedMfgEqtype)] ?? { description: selectedMfgEqtype, zType: '' };
+    }, [eqtypeMetaMap, formMode, selectedMfgEqtype]);
+
     const activeControls = useMemo(() => {
         const val = formMode === 'add' ? '' : selectedMfgEqtype;
+        const descVal = formMode === 'add' ? '' : selectedMeta.description;
+        const zVal = formMode === 'add' ? '' : selectedMeta.zType;
         return [
             createMfgControl('MfgEqType', 'MfgEqType', DisplayControlEnums.EditTextControl, 1, {
                 IsRequired: 1,
@@ -323,41 +275,69 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                 DisplayGroupControl: 'MfgEqType',
                 EntityName: 'MfgEqType',
             }),
+            createMfgControl('Description', 'Description', DisplayControlEnums.EditTextControl, 2, {
+                IsRequired: 0,
+                Value: descVal,
+                DefaultAPValue: descVal,
+                GroupName: 'MfgEqType',
+                GroupNameDesc: 'MfgEqType',
+                DisplayGroupControl: 'MfgEqType',
+                EntityName: 'MfgEqType',
+            }),
+            createMfgControl('zType', 'zType', DisplayControlEnums.EditComboControl, 3, {
+                IsRequired: 0,
+                allowCustom: false,
+                Options: ZTYPE_OPTIONS,
+                Value: zVal,
+                DefaultAPValue: zVal,
+                GroupName: 'MfgEqType',
+                GroupNameDesc: 'MfgEqType',
+                DisplayGroupControl: 'MfgEqType',
+                EntityName: 'MfgEqType',
+            }),
         ];
-    }, [formMode, selectedMfgEqtype]);
+    }, [formMode, selectedMeta, selectedMfgEqtype]);
 
     const activeProfileString = useMemo(() => JSON.stringify([{
         MfgEqType: formMode === 'add' ? '' : selectedMfgEqtype,
-    }]), [formMode, selectedMfgEqtype]);
+        Description: formMode === 'add' ? '' : selectedMeta.description,
+        zType: formMode === 'add' ? '' : selectedMeta.zType,
+    }]), [formMode, selectedMeta, selectedMfgEqtype]);
 
-    // Determine save button visibility:
-    // In add mode: when entered value is non-empty
-    // In edit mode: when entered value is non-empty and changed from current selectedMfgEqtype
+    // Determine save button visibility
     const isSaveButtonVisible = useMemo(() => {
         const trimmed = enteredValue.trim();
         if (!trimmed) return false;
         if (formMode === 'add') {
             return true;
         }
-        return trimmed.toLowerCase() !== selectedMfgEqtype.trim().toLowerCase();
-    }, [enteredValue, formMode, selectedMfgEqtype]);
+        return (
+            trimmed.toLowerCase() !== selectedMfgEqtype.trim().toLowerCase() ||
+            enteredDescription.trim() !== selectedMeta.description.trim() ||
+            enteredZType.trim() !== selectedMeta.zType.trim()
+        );
+    }, [enteredDescription, enteredValue, enteredZType, formMode, selectedMeta.description, selectedMeta.zType, selectedMfgEqtype]);
 
     // Synchronize save icon in header
     useEffect(() => {
         FnHideShowSaveIconForForm(isSaveButtonVisible ? 'show' : 'hide');
     }, [isSaveButtonVisible, formSessionId]);
 
-    // Add button handler (Requirement 1 & Requirement 3)
+    // Add button handler
     const handleAddClick = useCallback(() => {
         setSelectedMfgEqtype('');
         setFormMode('add');
         setEnteredValue('');
         enteredValueRef.current = '';
+        setEnteredDescription('');
+        enteredDescriptionRef.current = '';
+        setEnteredZType('');
+        enteredZTypeRef.current = '';
         setFormSessionId(`add-${Date.now()}`);
         FnHideShowSaveIconForForm('hide');
     }, []);
 
-    // Delete button handler (Requirement 4)
+    // Delete button handler using RMS_spDeleteMfgEQType
     const handleDeleteClick = useCallback(() => {
         if (!selectedMfgEqtype || formMode === 'add') {
             return;
@@ -366,26 +346,46 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
             `Are you sure you want to delete MfgEqType '${selectedMfgEqtype}'?`,
             () => {
                 const target = selectedMfgEqtype;
-                const updatedList = eqtypesList.filter(
-                    (item) => item.trim().toLowerCase() !== target.toLowerCase()
-                );
-                saveEqtypesList(updatedList);
-                void persistToFirestore('delete', target);
+                statusBarContext?.setIsLoading?.(true);
+                statusBarContext?.setLoadingLabel?.('Deleting...');
+                void deleteMfgEQTypeSp(target)
+                    .then((res) => {
+                        if (!res.success) {
+                            showMessageDialog(res.errorMsg || `Failed to delete MfgEqType "${target}".`);
+                            return;
+                        }
+                        const updatedList = eqtypesList.filter(
+                            (item) => item.trim().toLowerCase() !== target.toLowerCase()
+                        );
+                        saveEqtypesList(updatedList);
+                        setEqtypeMetaMap((prev) => {
+                            const next = { ...prev };
+                            delete next[normalizeMfgKey(target)];
+                            return next;
+                        });
 
-                // Requirement 5: Log operation
-                void logMfgEqTypeOperation('deleted', target);
-
-                // Requirement 6: Refresh tree & switch to Add form
-                setSelectedMfgEqtype('');
-                setFormMode('add');
-                setEnteredValue('');
-                enteredValueRef.current = '';
-                setFormSessionId(`root-${Date.now()}`);
-                FnHideShowSaveIconForForm('hide');
-                showMessageDialog(`MfgEqType "${target}" deleted successfully.`);
+                        setSelectedMfgEqtype('');
+                        setFormMode('add');
+                        setEnteredValue('');
+                        enteredValueRef.current = '';
+                        setEnteredDescription('');
+                        enteredDescriptionRef.current = '';
+                        setEnteredZType('NULL');
+                        enteredZTypeRef.current = 'NULL';
+                        setFormSessionId(`root-${Date.now()}`);
+                        FnHideShowSaveIconForForm('hide');
+                        showMessageDialog(`MfgEqType "${target}" deleted successfully.`);
+                    })
+                    .catch((err) => {
+                        showMessageDialog(err instanceof Error ? err.message : 'Delete operation failed.');
+                    })
+                    .finally(() => {
+                        statusBarContext?.setIsLoading?.(false);
+                        statusBarContext?.setLoadingLabel?.(undefined);
+                    });
             }
         );
-    }, [eqtypesList, formMode, logMfgEqTypeOperation, persistToFirestore, saveEqtypesList, selectedMfgEqtype, showConfirmDeleteDialog, showMessageDialog]);
+    }, [eqtypesList, formMode, saveEqtypesList, selectedMfgEqtype, showConfirmDeleteDialog, showMessageDialog, statusBarContext]);
 
     // Tree action panel handler: Add and Delete buttons below tree
     const handleTreeAIClick = useCallback((_e: any, actionCode?: string) => {
@@ -410,13 +410,18 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         }
 
         const val = String(node.eqtype ?? node.NodeEntID ?? node.Name ?? '').trim();
+        const meta = eqtypeMetaMap[normalizeMfgKey(val)] ?? { description: val, zType: '' };
         setSelectedMfgEqtype(val);
         setFormMode('edit');
         setEnteredValue(val);
         enteredValueRef.current = val;
+        setEnteredDescription(meta.description);
+        enteredDescriptionRef.current = meta.description;
+        setEnteredZType(meta.zType);
+        enteredZTypeRef.current = meta.zType;
         setFormSessionId(`node-${val}-${Date.now()}`);
         FnHideShowSaveIconForForm('hide');
-    }, [handleAddClick]);
+    }, [eqtypeMetaMap, handleAddClick]);
 
     // Search handler
     const handleKeywordSearch = useCallback(() => {
@@ -430,18 +435,44 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
     }, [handleNodeSelect, searchHistory, searchText, treeData]);
 
     // Form value changes
+    const extractComboOrStr = (raw: unknown): string => {
+        if (typeof raw === 'string') return raw;
+        if (raw && typeof raw === 'object' && 'value' in (raw as Record<string, unknown>)) {
+            return String((raw as Record<string, unknown>).value ?? '');
+        }
+        return String(raw ?? '');
+    };
+
     const handleFormValueChangeExternal = useCallback((values: Record<string, unknown>) => {
-        const raw = values['MfgEqType'] ?? values['mfgeqtype'];
-        const val = typeof raw === 'string' ? raw : (raw && typeof raw === 'object' && 'value' in (raw as any)) ? String((raw as any).value) : '';
-        setEnteredValue(val);
-        enteredValueRef.current = val;
+        if ('MfgEqType' in values || 'mfgeqtype' in values) {
+            const val = extractComboOrStr(values['MfgEqType'] ?? values['mfgeqtype']);
+            setEnteredValue(val);
+            enteredValueRef.current = val;
+        }
+        if ('Description' in values || 'description' in values) {
+            const desc = extractComboOrStr(values['Description'] ?? values['description']);
+            setEnteredDescription(desc);
+            enteredDescriptionRef.current = desc;
+        }
+        if ('zType' in values || 'ztype' in values) {
+            const z = extractComboOrStr(values['zType'] ?? values['ztype']);
+            setEnteredZType(z);
+            enteredZTypeRef.current = z;
+        }
     }, []);
 
     const handleFormValueChange = useCallback((value: any, name?: string) => {
-        if (!name || name.toLowerCase() === 'mfgeqtype') {
-            const val = typeof value === 'string' ? value : String(value ?? '');
+        const lower = (name ?? '').toLowerCase();
+        const val = extractComboOrStr(value);
+        if (!lower || lower === 'mfgeqtype') {
             setEnteredValue(val);
             enteredValueRef.current = val;
+        } else if (lower === 'description') {
+            setEnteredDescription(val);
+            enteredDescriptionRef.current = val;
+        } else if (lower === 'ztype') {
+            setEnteredZType(val);
+            enteredZTypeRef.current = val;
         }
     }, []);
 
@@ -449,22 +480,33 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         const target = e.target as HTMLInputElement;
         if (!target) return;
         const name = (target.name || target.id || '').toLowerCase();
-        if (name.includes('mfgeqtype') || target.tagName === 'INPUT') {
-            const val = target.value;
+        const val = target.value;
+        if (name.includes('description')) {
+            setEnteredDescription(val);
+            enteredDescriptionRef.current = val;
+        } else if (name.includes('ztype')) {
+            setEnteredZType(val);
+            enteredZTypeRef.current = val;
+        } else if (name.includes('mfgeqtype') || target.tagName === 'INPUT') {
             setEnteredValue(val);
             enteredValueRef.current = val;
         }
     }, []);
 
-    // Save form handler: Add new or Edit existing
+    // Save form handler: Add new or Edit existing via RMS_spSetMfgEQType
     const handleSaveForm = useCallback(async (profileDataJson?: string) => {
         try {
             let val = enteredValueRef.current.trim();
-            if (!val && profileDataJson) {
+            let desc = enteredDescriptionRef.current.trim();
+            let zType = enteredZTypeRef.current.trim();
+
+            if (profileDataJson) {
                 try {
                     const parsed = JSON.parse(profileDataJson);
                     const row = Array.isArray(parsed) ? parsed[0] : parsed;
-                    val = String(row?.MfgEqType || row?.mfgeqtype || '').trim();
+                    if (!val) val = String(row?.MfgEqType || row?.mfgeqtype || '').trim();
+                    if (!desc) desc = String(row?.Description || row?.description || '').trim();
+                    if (!zType) zType = String(row?.zType || row?.ztype || '').trim();
                 } catch {
                     // Ignore
                 }
@@ -475,6 +517,9 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                 return;
             }
 
+            const effectiveDesc = desc || val;
+            const effectiveZType = !zType || zType.toUpperCase() === 'NULL' ? null : zType;
+
             if (formMode === 'add') {
                 const exists = eqtypesList.some(
                     (item) => item.trim().toLowerCase() === val.toLowerCase()
@@ -484,27 +529,42 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                     return;
                 }
 
+                statusBarContext?.setIsLoading?.(true);
+                statusBarContext?.setLoadingLabel?.('Saving...');
+                try {
+                    const res = await setMfgEQTypeSp({
+                        Name: val,
+                        Description: effectiveDesc,
+                        zType: effectiveZType,
+                    });
+                    if (!res.success) {
+                        showMessageDialog(res.errorMsg || `Failed to save MfgEqType "${val}".`);
+                        return;
+                    }
+                } finally {
+                    statusBarContext?.setIsLoading?.(false);
+                    statusBarContext?.setLoadingLabel?.(undefined);
+                }
+
                 const updatedList = [...eqtypesList, val].sort((a, b) => a.localeCompare(b));
                 saveEqtypesList(updatedList);
-                void persistToFirestore('add', val);
+                setEqtypeMetaMap((prev) => ({
+                    ...prev,
+                    [normalizeMfgKey(val)]: { description: effectiveDesc, zType: effectiveZType ?? '' },
+                }));
 
-                // Requirement 5: Log operation
-                void logMfgEqTypeOperation('created', val);
-
-                // Requirement 6: Refresh tree & select newly created node
                 setSelectedMfgEqtype(val);
                 setFormMode('edit');
                 setEnteredValue(val);
                 enteredValueRef.current = val;
+                setEnteredDescription(effectiveDesc);
+                enteredDescriptionRef.current = effectiveDesc;
+                setEnteredZType(effectiveZType ?? '');
+                enteredZTypeRef.current = effectiveZType ?? '';
                 setFormSessionId(`node-${val}-${Date.now()}`);
                 FnHideShowSaveIconForForm('hide');
                 showMessageDialog(`MfgEqType "${val}" created successfully.`);
             } else if (formMode === 'edit') {
-                if (val.toLowerCase() === selectedMfgEqtype.toLowerCase()) {
-                    FnHideShowSaveIconForForm('hide');
-                    return;
-                }
-
                 const exists = eqtypesList.some(
                     (item) =>
                         item.trim().toLowerCase() !== selectedMfgEqtype.toLowerCase() &&
@@ -515,20 +575,44 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                     return;
                 }
 
+                statusBarContext?.setIsLoading?.(true);
+                statusBarContext?.setLoadingLabel?.('Saving...');
+                try {
+                    const res = await setMfgEQTypeSp({
+                        Name: val,
+                        Description: effectiveDesc,
+                        zType: effectiveZType,
+                    });
+                    if (!res.success) {
+                        showMessageDialog(res.errorMsg || `Failed to update MfgEqType "${val}".`);
+                        return;
+                    }
+                } finally {
+                    statusBarContext?.setIsLoading?.(false);
+                    statusBarContext?.setLoadingLabel?.(undefined);
+                }
+
                 const oldVal = selectedMfgEqtype;
                 const updatedList = eqtypesList.map((item) =>
                     item.trim().toLowerCase() === oldVal.toLowerCase() ? val : item
                 ).sort((a, b) => a.localeCompare(b));
                 saveEqtypesList(updatedList);
-                void persistToFirestore('update', val, oldVal);
+                setEqtypeMetaMap((prev) => {
+                    const next = { ...prev };
+                    if (normalizeMfgKey(oldVal) !== normalizeMfgKey(val)) {
+                        delete next[normalizeMfgKey(oldVal)];
+                    }
+                    next[normalizeMfgKey(val)] = { description: effectiveDesc, zType: effectiveZType ?? '' };
+                    return next;
+                });
 
-                // Requirement 5: Log operation
-                void logMfgEqTypeOperation('updated', val, oldVal);
-
-                // Requirement 6: Refresh tree & keep node selected
                 setSelectedMfgEqtype(val);
                 setEnteredValue(val);
                 enteredValueRef.current = val;
+                setEnteredDescription(effectiveDesc);
+                enteredDescriptionRef.current = effectiveDesc;
+                setEnteredZType(effectiveZType ?? '');
+                enteredZTypeRef.current = effectiveZType ?? '';
                 setFormSessionId(`node-${val}-${Date.now()}`);
                 FnHideShowSaveIconForForm('hide');
                 showMessageDialog(`MfgEqType "${val}" updated successfully.`);
@@ -537,7 +621,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
             console.error('Error saving MfgEqType:', err);
             showMessageDialog(err instanceof Error ? err.message : 'Save operation failed.');
         }
-    }, [eqtypesList, formMode, logMfgEqTypeOperation, persistToFirestore, saveEqtypesList, selectedMfgEqtype, showMessageDialog]);
+    }, [eqtypesList, formMode, saveEqtypesList, selectedMfgEqtype, showMessageDialog, statusBarContext]);
 
     const activeFormHeader = useMemo(() => {
         if (formMode === 'add') {
@@ -574,29 +658,37 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                             handleFilterMouse={() => undefined}
                         />
                     </div>
-                    <div className="nz-mfg-tree-body" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                        {treeData[0].children.length === 0 && (
+                    <div
+                        className={`nz-mfg-tree-body${isLoading && eqtypesList.length === 0 ? ' nz-mfg-tree-body-loading' : ''}`}
+                        style={isLoading && eqtypesList.length === 0 ? undefined : { display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
+                    >
+                        {isLoading && eqtypesList.length === 0 && (
+                            <Label uniqueName={`${uniqueName}-loading`} label="loading..." />
+                        )}
+                        {!isLoading && treeData[0].children.length === 0 && (
                             <div className="nz-no-data-found nz-wh-100 nz-d-flex-hv-left">
                                 <Label uniqueName={`${uniqueName}-empty`} label="No MfgEqTypes found" />
                             </div>
                         )}
-                        <TreeForHierarchicalDataContainer
-                            uniqueName={`${uniqueName}-tree`}
-                            featureId={featureId}
-                            apiData={treeData}
-                            allowGenerateTreeData={false}
-                            featureTreeProps={featureTreeProps}
-                            defaultExpandedKeys={expandedKeys}
-                            defaultSelectedKeys={defaultSelectedKeys}
-                            defaultSelectedNodeInfo={defaultSelectedNodeInfo}
-                            autoFocus={false}
-                            allowAdd={true}
-                            allowDelete={true}
-                            disableAdd={false}
-                            disableDelete={!selectedMfgEqtype || formMode === 'add'}
-                            handleAIClick={handleTreeAIClick}
-                            handleNodeSelect={handleNodeSelect}
-                        />
+                        {!(isLoading && eqtypesList.length === 0) && (
+                            <TreeForHierarchicalDataContainer
+                                uniqueName={`${uniqueName}-tree`}
+                                featureId={featureId}
+                                apiData={treeData}
+                                allowGenerateTreeData={false}
+                                featureTreeProps={featureTreeProps}
+                                defaultExpandedKeys={expandedKeys}
+                                defaultSelectedKeys={defaultSelectedKeys}
+                                defaultSelectedNodeInfo={defaultSelectedNodeInfo}
+                                autoFocus={false}
+                                allowAdd={true}
+                                allowDelete={true}
+                                disableAdd={false}
+                                disableDelete={!selectedMfgEqtype || formMode === 'add'}
+                                handleAIClick={handleTreeAIClick}
+                                handleNodeSelect={handleNodeSelect}
+                            />
+                        )}
                     </div>
                 </SplitterPanel>
                 <SplitterPanel tabIndex={-1} size={72} minSize={25} className="nz-d-flex-column nz-mfg-detail-pane">

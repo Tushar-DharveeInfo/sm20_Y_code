@@ -147,6 +147,21 @@ export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, se
       return selectedNode ?? null;
     }
 
+    const selectedNodeType = String(
+      (selectedNode as any)?.NodeType ??
+      (selectedNode as any)?.nodeType ??
+      (selectedNode as any)?.treetype ??
+      ''
+    ).toLowerCase();
+
+    // For [RMS] EQID By Ticket: when a Ticket or EQID node is selected in the tree, display its properties
+    if (
+      selectedNode &&
+      (selectedNodeType === 'eqid' || selectedNodeType === 'ticket')
+    ) {
+      return selectedNode;
+    }
+
     const cardFromCtx =
       (selectedNodeContext as any)?.selectedTicketCard ??
       (selectedNodeContext as any)?.SelectedTicketCard ??

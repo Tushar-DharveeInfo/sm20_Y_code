@@ -115,9 +115,22 @@ const ViewContainer = (props: IViewContainer) => {
 		}
 	}, [])
 
-	const shouldRenderSvgViews = Boolean(
-		SvgImageObj?.length && (selectedTabName || SvgImageObj.length === 1)
-	);
+	const activeTabName = useMemo(() => {
+		if (!SvgImageObj?.length) return '';
+		if (SvgImageObj.some((item) => item.tabName === selectedTabName)) {
+			return selectedTabName;
+		}
+		return SvgImageObj[0].tabName;
+	}, [SvgImageObj, selectedTabName]);
+
+	const activeSvgViews = useMemo(() => {
+		if (!SvgImageObj?.length) return [];
+		if (SvgImageObj.length === 1) return SvgImageObj;
+		const matched = SvgImageObj.filter((item) => item.tabName === activeTabName);
+		return matched.length ? matched : [SvgImageObj[0]];
+	}, [SvgImageObj, activeTabName]);
+
+	const shouldRenderSvgViews = Boolean(activeSvgViews.length);
 
 	return (
 		<div className='nz-two-d-view-container'>
@@ -147,9 +160,9 @@ const ViewContainer = (props: IViewContainer) => {
 			</div>}
 
 			<div className={`nz-svg-container ${SvgImageObj && SvgImageObj.length === 1 ? "nz-single-svg" : ""}`}>
-				{shouldRenderSvgViews && SvgImageObj?.map((item) => (
+				{shouldRenderSvgViews && activeSvgViews.map((item) => (
 					<div
-						className={`nz-svg-device-preview ${item.tabName === selectedTabName || SvgImageObj.length === 1 ? "" : "nz-hidden"}`}
+						className="nz-svg-device-preview"
 						key={item.uniqueName || item.tabName}
 					>
 						<DevicePreview

@@ -1,7 +1,7 @@
 import { RmsEnums } from '../../../constants/Feature'
-import { DeviceModel } from '../../tickets/devicelibrary/devicemodel/DeviceModel'
+import { DeviceModel } from './rmsdevicelibrary/DeviceModel'
 import { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl'
-import '../../tickets/devicelibrary/DeviceLibrary.css'
+import './ReviewRmsLibrary.css'
 import { Label } from '../../../shared/basic/label/Label'
 
 interface IReviewRmsLibrary {

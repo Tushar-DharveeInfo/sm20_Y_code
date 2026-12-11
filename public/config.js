@@ -16,8 +16,8 @@ window.appSettings = {
   FIREBASE_LIBFOLDER: 'libfolder-01',
   FIREBASE_VSSFOLDER: 'vssfolder-01',
   FIREBASE_FSDB: 'default',
-  API_BASE_URL: 'http://localhost:6471',
-  FILESERVER_API_URL: 'http://localhost:6472',
+  API_BASE_URL: 'https://sm20.netzoom.com',
+  FILESERVER_API_URL: 'https://sm20.netzoom.com/fileserver',
   API_AUTH_TOKEN: 'yadav-dev',
 };
 

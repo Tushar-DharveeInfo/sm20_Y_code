@@ -34,6 +34,7 @@ enum HomeEnums {
     HomeDashboard = "102",
     MyProfile = "104",
     MyActivities = "106",
+    Export = '108'
 }
 
 // Client menu feature ids — match public/smFeatures.json MenuID 200

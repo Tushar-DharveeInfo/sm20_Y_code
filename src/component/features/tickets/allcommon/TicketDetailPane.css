@@ -1,0 +1,12 @@
+.nz-ticket-eqid-basic-only fieldset:not(:first-of-type) {
+    display: none;
+}
+
+.nz-ticket-eqid-basic-only.nz-ticket-eqid-readonly fieldset {
+    pointer-events: none;
+    opacity: 0.75;
+}
+
+.nz-ticket-eqid-basic-only.nz-ticket-eqid-readonly button {
+    display: none;
+}

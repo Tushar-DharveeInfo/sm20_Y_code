@@ -46,7 +46,7 @@ function extractAcronymFromEqid(eqid: string, mfgKeys: string[] = []): string {
   return pureEqid;
 }
 
-export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket, featureId }) => {
+export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket }) => {
   const rmsContext = useRmsContext();
   const selectedNodeContext = useSelectedNodeContext();
   const mainAppContext = useMainAppContext();
@@ -314,7 +314,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
     if (isNewRecord) {
       return `new-${String((activeTicket as any)?.key || 'record')}`;
     }
-    const resolvedEqid = String(initialEQIDRecord?.EQID || '');
+    const resolvedEqid = String((initialEQIDRecord as any)?.EQID || initialEQIDRecord?.eqid || '');
     const mfgVal = String(initialEQIDRecord?.Manufacturer || '');
     const acronymVal = String(initialEQIDRecord?.Acronym || '');
     const prodNoVal = String((initialEQIDRecord as any)?.MfgProdNo || (initialEQIDRecord as any)?.prodno || '');
@@ -368,8 +368,8 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
       new Set(mfgCollections.getEQIDAllocated(raw).map((item) => getLastValue(item)).filter(Boolean))
     );
     const rawCurrentEqid = String(
-      currentRecord?.EQID ||
-      (currentRecord as any)?.eqid ||
+      (currentRecord as any)?.EQID ||
+      currentRecord?.eqid ||
       targetEqid ||
       ''
     ).trim();
@@ -378,7 +378,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
       return [currentEqid, ...allocated];
     }
     return allocated;
-  }, [currentRecord?.Manufacturer, currentRecord?.Acronym, currentRecord?.EQID, (currentRecord as any)?.eqid, mfg, targetEqid, mfgCollections]);
+  }, [currentRecord?.Manufacturer, currentRecord?.Acronym, (currentRecord as any)?.EQID, currentRecord?.eqid, mfg, targetEqid, mfgCollections]);
 
   // getEqType(): string[] - valid eqtype options
   const getEqType = useCallback((): string[] => {
@@ -447,7 +447,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
       };
 
       const rawEqidKey = String(
-        mergedRecord.EQID || mergedRecord.eqid || currentRecord?.EQID || ''
+        mergedRecord.EQID || mergedRecord.eqid || (currentRecord as any)?.EQID || currentRecord?.eqid || ''
       ).trim();
       const eqidKey = getLastValue(rawEqidKey) || rawEqidKey;
       if (!eqidKey) {
@@ -658,7 +658,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
           key={
             isNewRecord
               ? `new_${(activeTicket as any)?.key || 'record'}_${currentRecord?.Acronym || ''}`
-              : `${ticketId}_${currentRecord?.EQID || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
+              : `${ticketId}_${(currentRecord as any)?.EQID || currentRecord?.eqid || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
           }
           EQIDRecord={currentRecord as unknown as IEqidDoc}
           getAcronym={getAcronym}

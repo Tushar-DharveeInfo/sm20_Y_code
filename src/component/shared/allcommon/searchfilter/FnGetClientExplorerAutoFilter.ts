@@ -127,6 +127,7 @@ const FnIsTicketsNoFilterFeature = (featureId?: string): boolean => {
     return (
         featureId === TicketsEnums.RequestsReceived
         || featureId === TicketsEnums.ApprovedTickets
+        || featureId === RmsEnums.EQIDByTicket
     );
 };
 

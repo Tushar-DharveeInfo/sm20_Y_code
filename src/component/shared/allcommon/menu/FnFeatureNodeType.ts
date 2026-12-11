@@ -176,7 +176,8 @@ export function fnEvaluateNodeType(
 }
 
 /**
- * Filters an array of IFeatureItem based on each feature's NodeType function.
+ * Filters an array of IFeatureItem first by the logged-in user's role flag
+ * (e.g. admin, se, sse, mcs, gd === "1") and then by each feature's NodeType function.
  */
 export function fnFilterPermittedFeatures(
     features: IFeatureItem[],
@@ -184,7 +185,20 @@ export function fnFilterPermittedFeatures(
     context?: unknown
 ): IFeatureItem[] {
     if (!Array.isArray(features)) return [];
-    return features.filter((item) =>
+
+
+    const rawRole = authUser?.toolboxRole ?? "";
+    const normalizedRole = rawRole.trim().toLowerCase();
+    const roleKey = normalizedRole === "administrator" ? "admin" : normalizedRole;
+
+    if (!roleKey) return [];
+
+    const roleFilteredFeatures = authUser?.toolboxRole === 'other' ? features : features.filter((item) => {
+        const roleFlag = item[roleKey];
+        return roleFlag === true || roleFlag === 1 || String(roleFlag ?? "").trim() === "1";
+    });
+
+    return roleFilteredFeatures.filter((item) =>
         fnEvaluateNodeType(item.NodeType, authUser, context)
     );
 }

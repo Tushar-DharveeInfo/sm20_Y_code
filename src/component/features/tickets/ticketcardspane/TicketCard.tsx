@@ -14,7 +14,7 @@ interface ITicketCardProps {
     isSelected: boolean;
     onSelect: (ticket: ITicketDoc) => void;
     onSkuClick?: (sku: string, ticket: ITicketDoc) => void;
-    onStatusChange?: (ticket: ITicketDoc, newStatus: string) => void | Promise<void>;
+    onStatusChange?: (ticket: ITicketDoc, newStatus: string) => void | boolean | Promise<void | boolean>;
     onSplit?: (ticket: ITicketDoc) => void;
     onDelete?: (ticket: ITicketDoc) => void;
 }
@@ -85,6 +85,13 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     };
 
     const handleStatusUpdate = async (newStatus: string) => {
+        if (onStatusChange) {
+            const result = await onStatusChange(ticket, newStatus);
+            if (result === false) {
+                return;
+            }
+        }
+
         setLocalStatus(newStatus);
         ticket.status = newStatus;
         const nowIso = new Date().toISOString();
@@ -92,10 +99,6 @@ const TicketCard: React.FC<ITicketCardProps> = ({
 
         if (newStatus.toLowerCase() === 'close') {
             console.log('Sending email on ticket close for ticket:', ticket.ticketid, ticket);
-        }
-
-        if (onStatusChange) {
-            await onStatusChange(ticket, newStatus);
         }
     };
 
@@ -115,11 +118,11 @@ const TicketCard: React.FC<ITicketCardProps> = ({
 
     let actionButton: 'Accept' | 'Close' | 'Reopen' | null = null;
     const lowerStatus = displayedStatus.toLowerCase();
-    if (lowerStatus === 'received' || lowerStatus === 'open' || lowerStatus === 'not accepted') {
+    if (lowerStatus === 'received' || lowerStatus === 'open' || lowerStatus === 'not accepted' || lowerStatus === 'new') {
         actionButton = 'Accept';
-    } else if (lowerStatus === 'inprogress' || lowerStatus === 'in progress') {
+    } else if (lowerStatus === 'inprogress' || lowerStatus === 'in progress' || lowerStatus === "pending") {
         actionButton = 'Close';
-    } else if (lowerStatus === 'close' || lowerStatus === 'closed') {
+    } else if (lowerStatus === 'close' || lowerStatus === 'closed' || lowerStatus === "accepted") {
         actionButton = 'Reopen';
     }
 

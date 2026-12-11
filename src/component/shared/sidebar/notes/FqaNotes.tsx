@@ -1114,7 +1114,7 @@ const FqaNotes = (props: IFqaNotes) => {
 								<Label uniqueName="notes-empty" label="No notes available" />
 							</div>
 						)}
-						{notesItems.map((item, index) => {
+						{!loading && notesItems.map((item, index) => {
 							const isSelected = editingItem
 								? editingItem === item || (editingItem.noteid && item.noteid === editingItem.noteid)
 								: false;

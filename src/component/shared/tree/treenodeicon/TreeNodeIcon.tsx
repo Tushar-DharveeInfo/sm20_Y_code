@@ -51,6 +51,7 @@ const TreeNodeIcon = (treeNode: ITreeNode, instanceName: string) => {
             if (lowerTreeType === 'view') {
 
                 const viewName =
+                    treeNode.ViewShortName?.toString().trim() ||
                     treeNode.Name?.toString().replace('__', '').replace(' ', '') ||
                     'Default';
 
@@ -94,6 +95,16 @@ const TreeNodeIcon = (treeNode: ITreeNode, instanceName: string) => {
             return createIconData(
                 `ThreeD24x24`,
                 'Shape Style'
+            );
+        }
+        if (lowerTreeType === 'view') {
+            const viewName =
+                treeNode.ViewShortName?.toString().trim() ||
+                treeNode.Name?.toString().replace('__', '').replace(' ', '') ||
+                'Default';
+            return createIconData(
+                `${viewName}24x24`,
+                viewName
             );
         }
 

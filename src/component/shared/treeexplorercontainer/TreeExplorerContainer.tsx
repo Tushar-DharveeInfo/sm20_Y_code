@@ -466,7 +466,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       setExpandedBusinessId(targetNode.key);
       selectNode(targetNode, nextExpanded, treeNodes, 'select');
 
-      if (!businessesOnly) {
+      if (!businessesOnly && !isRmsEqidFeature(treeExplorerContainerProps.featureId)) {
         void (async () => {
           try {
             const records = await fetchContactsFromApi(targetNode.key);
@@ -628,7 +628,14 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           if (!targetBid) {
             if (prev.NodeType === 'Business' || String(prev.key || '').startsWith('bid_')) {
               targetBid = String(prev.NodeEntID || prev.key || (prev as any).bid || '').trim().toLowerCase();
-            } else if (prev.NodeType === 'Contact' || String(prev.key || '').startsWith('cid_')) {
+            } else if (
+              prev.NodeType === 'Contact' ||
+              String(prev.key || '').startsWith('cid_') ||
+              prev.NodeType === 'Ticket' ||
+              prev.treetype === 'Ticket' ||
+              prev.NodeType === 'EQID' ||
+              prev.treetype === 'EQID'
+            ) {
               targetBid = String((prev as any).bid || prev.parentEntID || '').trim().toLowerCase();
             }
           }
@@ -653,6 +660,38 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         if (targetBusinessNode) {
           const actualBid = String(targetBusinessNode.NodeEntID || targetBusinessNode.key || (targetBusinessNode as any).bid || targetBid);
           setExpandedBusinessId(actualBid);
+
+          if (isRmsEqid) {
+            const nextExpanded = [treeNodes[0].key, targetBusinessNode.key];
+            setTreeData(treeNodes);
+            setOriginalTreeData(treeNodes);
+            treeDataRef.current = treeNodes;
+            originalTreeDataRef.current = treeNodes;
+            setDefaultExpandedKeys(nextExpanded);
+
+            const isPrevTicketOrEqid = Boolean(
+              prev && (
+                String(prev.NodeType || prev.treetype || '').toLowerCase() === 'ticket' ||
+                String(prev.NodeType || prev.treetype || '').toLowerCase() === 'eqid' ||
+                Boolean((prev as any).ticketid)
+              )
+            );
+            const prevTicketId = isPrevTicketOrEqid
+              ? String((prev as any)?.ticketid || prev?.NodeEntID || '').trim().toLowerCase()
+              : '';
+
+            const ticketChildren = targetBusinessNode.children ?? [];
+            const matchedTicketNode = prevTicketId
+              ? ticketChildren.find((tn) => {
+                const tId = String((tn as any).ticketid || tn.NodeEntID || tn.key || '').trim().toLowerCase();
+                return tId === prevTicketId;
+              })
+              : undefined;
+
+            const nodeToSelect = matchedTicketNode ?? targetBusinessNode;
+            selectNode(nodeToSelect, nextExpanded, treeNodes, 'select');
+            return treeNodes;
+          }
 
           // Check if contacts for this business are already in memory, else fetch
           const inMemoryForBid = (smDataContext.datasets.contacts ?? []).filter(
@@ -1579,7 +1618,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     records: Record<string, unknown>[] | null,
     autoSelectFirstChild: boolean = true
   ) => {
-    if (!featureTreeProps || !treeContainerFlatDataProps) {
+    if (!featureTreeProps || !treeContainerFlatDataProps || isRmsEqidFeature(treeExplorerContainerProps.featureId)) {
       return
     }
     const apiContacts = FnMapToContactDocs(records, businessId);
@@ -1715,7 +1754,18 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     if (!isBusinessNode(info.node)) {
       if (info.expanded) {
         setDefaultExpandedKeys(expandedNodeKeys)
-        if (isTicketsFeature(treeExplorerContainerProps.featureId)) {
+        if (isRmsEqidFeature(treeExplorerContainerProps.featureId)) {
+          const nodeType = String(
+            (info.node as any)?.NodeType ??
+            (info.node as any)?.nodeType ??
+            (info.node as any)?.treetype ??
+            ''
+          ).toLowerCase();
+          if (nodeType === 'ticket') {
+            // TODO: Replace with API call to load EQIDs for this ticket
+            window.alert('API call soon');
+          }
+        } else if (isTicketsFeature(treeExplorerContainerProps.featureId)) {
           const firstChild = (info.node.children && info.node.children.length > 0)
             ? info.node.children[0]
             : (treeData?.[0]?.children && treeData[0].children.length > 0 ? treeData[0].children[0] : undefined);
@@ -1751,6 +1801,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     })
 
     const isTickets = isTicketsFeature(treeExplorerContainerProps.featureId)
+    const isRmsEqid = isRmsEqidFeature(treeExplorerContainerProps.featureId)
 
     const nodeFromTree = (treeData?.[0]?.children ?? []).find(
       (b: any) => b.key === businessId || b.NodeEntID === businessId || (b as any).bid === businessId
@@ -1758,6 +1809,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     const existingChildren = (info.node.children && info.node.children.length > 0)
       ? info.node.children
       : nodeFromTree?.children;
+
+    if (isRmsEqid) {
+      // [RMS] EQID By Ticket: Business -> Ticket -> EQID children are already built by FnBuildRmsEqidTree;
+      // do not overwrite them with Contacts on expand.
+      return
+    }
 
     if (isTickets && existingChildren && existingChildren.length > 0) {
       selectNode(existingChildren[0], expandedNodeKeys, treeData ?? [], 'select');

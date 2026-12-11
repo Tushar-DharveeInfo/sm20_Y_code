@@ -3,7 +3,7 @@ import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { TicketCardList } from './TicketCardList';
 import { TicketNotesList } from './TicketNotesList';
 import { TicketDetailPane } from '../allcommon/TicketDetailPane';
-import type { ITicketDoc, IContactDoc, ITicketNoteDoc } from '@n20a/libfsdb';
+import type { ITicketDoc, IContactDoc, ITicketNoteDoc, IEqidDoc } from '@n20a/libfsdb';
 import { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import { ILibraryTicketMode, filterTicketsByLibraryMode } from '../../appqa/allcommon/FnBuildTicketTree';
 import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
@@ -26,12 +26,15 @@ import {
     generateClonedTicketId,
     isTicketDeleted,
 } from '../allcommon/TicketsDataStore';
+import { loadAllContacts, mergeContactsIntoDataset } from '../../../shared/allcommon/dataset/ContactsDataStore';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import {
     filterTicketsByFeature,
     normalizeBidKey,
 } from '../allcommon/FnFilterTicketTree';
 import { isTicketInProcess } from '../../rms/allcommon/FnFilterRmsEqidTree';
+import { isTicketInProgressOrPending } from '../../rms/eqidbymfg/EqidByMfgTree';
+import { RmsEqidDevicePane } from '../../rms/allcommon/RmsEqidDevicePane';
 import './TicketCardsPane.css';
 
 interface ITicketCardsPaneProps {
@@ -44,7 +47,15 @@ interface ITicketCardsPaneProps {
     onSkuClick?: (sku: string, ticket: ITicketDoc) => void;
 }
 
+type IEqidWithLegacy = IEqidDoc & { EQID?: string; TicketId?: string; id?: string };
+type ITicketNoteWithLegacy = ITicketNoteDoc & { notes?: string };
+
 const DEFAULT_PURCHASED_SKUS = ['netzoom', 'visiostencils', 'ssi', 'amc'];
+
+const inFlightTicketNotesQueries = new Map<string, Promise<unknown>>();
+const loadedTicketNotesKeys = new Set<string>();
+const inFlightBusinessTicketsQueries = new Map<string, Promise<unknown>>();
+const loadedBusinessTicketsKeys = new Set<string>();
 
 function formatTimestampOrDate(value: unknown): string {
     if (!value) return '';
@@ -98,8 +109,8 @@ function FnMapToTicketNoteDoc(
         datecreated: formatTimestampOrDate(
             record.datecreated || record.createdat || record.createdAt || new Date().toISOString()
         ),
-        eqid: record.eqid ? String(record.eqid) : ((record as any).EQID ? String((record as any).EQID) : undefined),
-    };
+        eqid: record.eqid ? String(record.eqid) : ((record as { EQID?: unknown }).EQID ? String((record as { EQID?: unknown }).EQID) : undefined),
+    } as unknown as ITicketNoteDoc;
 }
 
 /** Sort tickets newest → oldest by daterequested (Z-A). */
@@ -114,7 +125,7 @@ function sortTicketsNewestFirst(tickets: ITicketDoc[]): ITicketDoc[] {
 function resolveScopeFromNode(
     node?: ITreeNode,
     selection?: { bid?: string; cid?: string }
-): { nodeType: 'Root' | 'Business' | 'Contact'; bid?: string; cid?: string } {
+): { nodeType: 'Root' | 'Mfg' | 'Business' | 'Contact'; bid?: string; cid?: string; mfgName?: string } {
     const cidFromSel = selection?.cid ? String(selection.cid).trim() : '';
     const bidFromSel = selection?.bid ? String(selection.bid).trim() : '';
 
@@ -130,15 +141,26 @@ function resolveScopeFromNode(
     }
 
     const type = String(node.NodeType).toLowerCase();
+    const mfgName = String(
+        (node as any).mfgName ?? (node as any).Manufacturer ?? (node as any).mfg ?? (type === 'mfg' || type === 'manufacturer' ? node.Name : '') ?? ''
+    ).trim();
+
+    if (type === 'mfg' || type === 'manufacturer') {
+        return mfgName ? { nodeType: 'Mfg', mfgName } : { nodeType: 'Root' };
+    }
+
     if (type === 'contact') {
         const cid = String(node.cid ?? node.NodeEntID ?? node.key ?? '').trim();
         const bid = String(node.bid ?? node.parentEntID ?? '').trim();
         return { nodeType: 'Contact', bid: bid || undefined, cid: cid || undefined };
     }
 
-    if (type === 'business') {
-        const bid = String(node.bid ?? node.NodeEntID ?? node.key ?? '').trim();
-        return { nodeType: 'Business', bid: bid || undefined };
+    if (type === 'business' || type === 'ticket' || type === 'eqid') {
+        const bid = String(node.bid ?? (type === 'business' ? (node.NodeEntID ?? node.key) : '') ?? '').trim();
+        if (bid) {
+            return { nodeType: 'Business', bid, ...(mfgName ? { mfgName } : {}) };
+        }
+        return mfgName ? { nodeType: 'Mfg', mfgName } : { nodeType: 'Root' };
     }
 
     return { nodeType: 'Root' };
@@ -161,9 +183,11 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
     const statusBarContext = useStatusBarContext();
     const firestore = useFirestore();
 
+    const isRmsEqidByMfg =
+        featureId === RmsEnums.EQIDByMfg;
     const isRmsEqid =
         featureId === RmsEnums.EQIDByTicket ||
-        featureId === '404';
+        isRmsEqidByMfg;
 
     // Determine library mode: 'Open' vs 'InProgress'
     const effectiveMode: ILibraryTicketMode = useMemo(() => {
@@ -189,20 +213,22 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 Boolean((node as any).ticketid)
             )
         );
-    const activeNode =
-        candidateNodes.find((n) => n && !isTicketNode(n)) ??
-        selectedNode ??
-        ({ NodeType: 'Root', key: 'root' } as ITreeNode);
+    const activeNode = isRmsEqidByMfg
+        ? (selectedNode ?? ({ NodeType: 'Root', key: 'root-manufacturers' } as ITreeNode))
+        : (candidateNodes.find((n) => n && !isTicketNode(n)) ??
+            selectedNode ??
+            ({ NodeType: 'Root', key: 'root' } as ITreeNode));
 
     const activeNodeKey = activeNode?.key ?? activeNode?.NodeEntID ?? '';
     const activeNodeType = activeNode?.NodeType ?? '';
-    const selBid = smDataContext.selection?.bid ?? '';
-    const selCid = smDataContext.selection?.cid ?? '';
+    const activeNodeMfg = (activeNode as any)?.mfgName ?? (activeNode as any)?.mfg ?? '';
+    const selBid = isRmsEqidByMfg ? '' : (smDataContext.selection?.bid ?? '');
+    const selCid = isRmsEqidByMfg ? '' : (smDataContext.selection?.cid ?? '');
 
     // Resolve scope
     const scope = useMemo(() => {
-        return resolveScopeFromNode(activeNode, smDataContext.selection);
-    }, [activeNodeKey, activeNodeType, selBid, selCid]);
+        return resolveScopeFromNode(activeNode, isRmsEqidByMfg ? undefined : smDataContext.selection);
+    }, [activeNodeKey, activeNodeType, activeNodeMfg, isRmsEqidByMfg, selBid, selCid]);
 
     const effectiveBid = useMemo(() => {
         return scope.bid ? String(scope.bid).trim() : '';
@@ -230,9 +256,27 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         if (isRmsEqid && (!rmsContext?.eqid || rmsContext.eqid.length === 0) && rmsContext?.loadEqid) {
             void rmsContext.loadEqid();
         }
-    }, [firestore, featureId, isRmsEqid, rmsContext, smDataContext.datasets?.businesses]);
+        if (!effectiveBid) {
+            const fallbackBids = (smDataContext.datasets?.businesses ?? [])
+                .map((b: any) => String(b.bid || b.EntID || b.id || '').trim())
+                .filter(Boolean);
+            void loadAllContacts(firestore, false, fallbackBids).then((fetchedContacts) => {
+                if (fetchedContacts && fetchedContacts.length > 0 && smDataContext.setDatasets) {
+                    smDataContext.setDatasets((prev) => {
+                        const existing = prev.contacts ?? [];
+                        const merged = mergeContactsIntoDataset(existing, fetchedContacts);
+                        if (merged.length === existing.length) return prev;
+                        return { ...prev, contacts: merged };
+                    });
+                }
+            });
+        }
+    }, [firestore, featureId, isRmsEqid, isRmsEqidByMfg, rmsContext, smDataContext.datasets?.businesses, smDataContext.setDatasets, effectiveBid]);
 
     const ticketQueryFilters = useMemo<IFirestoreQueryFilter[] | undefined>(() => {
+        if (isRmsEqidByMfg) {
+            return undefined;
+        }
         if (isApprovedTickets) {
             return [{ field: 'status', op: '==', value: 'InProgress' }];
         }
@@ -240,7 +284,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             return [{ field: 'status', op: '==', value: 'Open' }];
         }
         return undefined;
-    }, [isApprovedTickets, isRequestsReceived]);
+    }, [isRmsEqidByMfg, isApprovedTickets, isRequestsReceived]);
 
     const ticketFetchByFilter = useMemo(() => {
         if (!ticketQueryFilters || ticketQueryFilters.length === 0) return undefined;
@@ -259,7 +303,19 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
 
     useEffect(() => {
         if (effectiveBid) {
-            void getTickets(ticketQueryFilters, ticketFetchByFilter);
+            const ticketsKey = `${effectiveBid}__${JSON.stringify(ticketQueryFilters ?? [])}`;
+            if (loadedBusinessTicketsKeys.has(ticketsKey) || inFlightBusinessTicketsQueries.has(ticketsKey)) {
+                return;
+            }
+            const reqPromise = Promise.resolve(getTickets(ticketQueryFilters, ticketFetchByFilter))
+                .then((res) => {
+                    loadedBusinessTicketsKeys.add(ticketsKey);
+                    return res;
+                })
+                .finally(() => {
+                    inFlightBusinessTicketsQueries.delete(ticketsKey);
+                });
+            inFlightBusinessTicketsQueries.set(ticketsKey, reqPromise);
         }
     }, [effectiveBid, getTickets, ticketQueryFilters, ticketFetchByFilter]);
 
@@ -274,17 +330,35 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         if (effectiveBid && Array.isArray(apiTickets) && apiTickets.length > 0) {
             const mapped = apiTickets.map((r) => FnMapToTicketDoc(r, effectiveBid)).filter((t) => !isTicketDeleted(t));
             const currentCached = getFullTicketsCached();
-            const cleanBid = effectiveBid.trim().toLowerCase();
-            const normBid = normalizeBidKey(cleanBid);
-            const otherTickets = currentCached.filter((t) => {
-                const tBid = String(t.bid || '').trim().toLowerCase();
-                const tNormBid = normalizeBidKey(tBid);
-                return tBid !== cleanBid && tNormBid !== normBid;
-            });
-            setFullTicketsCache([...otherTickets, ...mapped]);
+            if (ticketQueryFilters && ticketQueryFilters.length > 0) {
+                const mappedById = new Map<string, ITicketDoc>();
+                for (const t of mapped) {
+                    const tid = String(t.ticketid || (t as any).id || '').trim().toLowerCase();
+                    if (tid) mappedById.set(tid, t);
+                }
+                const merged = currentCached.map((t) => {
+                    const tid = String(t.ticketid || (t as any).id || '').trim().toLowerCase();
+                    if (tid && mappedById.has(tid)) {
+                        const updated = mappedById.get(tid)!;
+                        mappedById.delete(tid);
+                        return updated;
+                    }
+                    return t;
+                });
+                setFullTicketsCache([...merged, ...Array.from(mappedById.values())]);
+            } else {
+                const cleanBid = effectiveBid.trim().toLowerCase();
+                const normBid = normalizeBidKey(cleanBid);
+                const otherTickets = currentCached.filter((t) => {
+                    const tBid = String(t.bid || '').trim().toLowerCase();
+                    const tNormBid = normalizeBidKey(tBid);
+                    return tBid !== cleanBid && tNormBid !== normBid;
+                });
+                setFullTicketsCache([...otherTickets, ...mapped]);
+            }
             setTicketStoreVersion((v) => v + 1);
         }
-    }, [effectiveBid, apiTickets]);
+    }, [effectiveBid, apiTickets, ticketQueryFilters]);
 
     // Purchased SKUs from IMainApp
     const purchasedSkus = useMemo(() => {
@@ -312,16 +386,13 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         };
 
         let baseTickets: ITicketDoc[] = [];
-        if (effectiveBid && mappedApiTickets && mappedApiTickets.length > 0) {
-            const apiNonDeleted = mappedApiTickets.filter(isNotDeleted);
-            if (apiNonDeleted.length > 0) {
-                baseTickets = apiNonDeleted;
-            } else {
-                baseTickets = [];
-            }
-        } else {
-            const allTickets = getFullTicketsCached();
-            baseTickets = allTickets.filter(isNotDeleted);
+        const cachedAll = getFullTicketsCached();
+        if (effectiveBid && (!ticketQueryFilters || ticketQueryFilters.length === 0) && mappedApiTickets && mappedApiTickets.length > 0) {
+            baseTickets = mappedApiTickets.filter(isNotDeleted);
+        } else if (cachedAll.length > 0) {
+            baseTickets = cachedAll.filter(isNotDeleted);
+        } else if (effectiveBid && mappedApiTickets && mappedApiTickets.length > 0) {
+            baseTickets = mappedApiTickets.filter(isNotDeleted);
         }
 
         if (effectiveBid) {
@@ -334,7 +405,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             });
         }
         return baseTickets;
-    }, [effectiveBid, ticketStoreVersion, mappedApiTickets, deletedTicketIds]);
+    }, [effectiveBid, ticketStoreVersion, mappedApiTickets, deletedTicketIds, ticketQueryFilters]);
 
     // Sourced contacts
     const contacts: IContactDoc[] = useMemo(() => {
@@ -347,22 +418,30 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
 
     // Filter tickets by active feature (Requests Received = Open/Received; Approved Tickets = InProgress/Closed/etc.; RMS EQID = EQID match + In Process)
     const modeFilteredTickets = useMemo(() => {
-        if (isRmsEqid) {
-            const eqidDocs = rmsContext?.eqid ?? [];
-            const eqidTicketIds = new Set<string>();
-            for (const item of eqidDocs) {
-                const tid = String(
-                    item.ticketid ||
-                    (item as any).TicketId ||
-                    (item as any).TicketID ||
-                    (item as any).ticketId ||
-                    ''
-                ).trim().toLowerCase();
-                if (tid) eqidTicketIds.add(tid);
-            }
+        if (isRmsEqidByMfg) {
             return rawTickets.filter((t) => {
-                const tid = String(t.ticketid || (t as any).TicketId || (t as any).id || '').trim().toLowerCase();
-                if (!tid || !eqidTicketIds.has(tid)) return false;
+                const hasMfg = Boolean(String(t.mfg || (t as any).Mfg || (t as any).Manufacturer || '').trim());
+                if (!hasMfg) return false;
+                return isTicketInProgressOrPending(t.status || (t as any).Status);
+            });
+        }
+        if (isRmsEqid) {
+            // Commented out EQID table filter so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
+            // const eqidDocs = rmsContext?.eqid ?? [];
+            // const eqidTicketIds = new Set<string>();
+            // for (const item of eqidDocs) {
+            //     const tid = String(
+            //         item.ticketid ||
+            //         (item as any).TicketId ||
+            //         (item as any).TicketID ||
+            //         (item as any).ticketId ||
+            //         ''
+            //     ).trim().toLowerCase();
+            //     if (tid) eqidTicketIds.add(tid);
+            // }
+            return rawTickets.filter((t) => {
+                // const tid = String(t.ticketid || (t as any).TicketId || (t as any).id || '').trim().toLowerCase();
+                // if (!tid || !eqidTicketIds.has(tid)) return false;
                 return isTicketInProcess(t.status || (t as any).Status);
             });
         }
@@ -370,11 +449,12 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             return filterTicketsByFeature(rawTickets, featureId);
         }
         return filterTicketsByLibraryMode(rawTickets, effectiveMode);
-    }, [isRmsEqid, rmsContext?.eqid, rawTickets, featureId, effectiveMode]);
+    }, [isRmsEqid, isRmsEqidByMfg, rmsContext?.eqid, rawTickets, featureId, effectiveMode]);
 
     // Scope tickets by selected node:
     // Root -> all businesses
-    // Business -> all contacts of selected business
+    // Mfg -> selected manufacturer across businesses
+    // Business -> selected business (optionally scoped by mfgName)
     // Contact -> selected contact of selected business
     const scopedTickets = useMemo(() => {
         const isNotDeleted = (t: ITicketDoc) => {
@@ -397,18 +477,32 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 return bOk && cOk;
             });
         }
+        if (scope.nodeType === 'Mfg' && scope.mfgName) {
+            const cleanMfg = scope.mfgName.trim().toLowerCase();
+            return nonDeletedModeTickets.filter((t) => {
+                const tMfg = String(t.mfg || (t as any).Mfg || (t as any).Manufacturer || '').trim().toLowerCase();
+                return tMfg === cleanMfg;
+            });
+        }
         if (scope.nodeType === 'Business' && scope.bid) {
             const cleanBid = (scope.bid || '').trim().toLowerCase();
             const normBid = normalizeBidKey(cleanBid);
+            const cleanMfg = (scope.mfgName || '').trim().toLowerCase();
             return nonDeletedModeTickets.filter((t) => {
                 const tBid = (t.bid || '').trim().toLowerCase();
                 const tNormBid = normalizeBidKey(tBid);
-                return tBid === cleanBid || tNormBid === normBid;
+                const bOk = tBid === cleanBid || tNormBid === normBid;
+                if (!bOk) return false;
+                if (cleanMfg) {
+                    const tMfg = String(t.mfg || (t as any).Mfg || (t as any).Manufacturer || '').trim().toLowerCase();
+                    return tMfg === cleanMfg;
+                }
+                return true;
             });
         }
         // Root: all tickets across all businesses
         return nonDeletedModeTickets;
-    }, [modeFilteredTickets, scope.nodeType, scope.bid, scope.cid, deletedTicketIds]);
+    }, [modeFilteredTickets, scope.nodeType, scope.bid, scope.cid, scope.mfgName, deletedTicketIds]);
 
     const sortedScopedTickets = useMemo(() => {
         const isNotDeleted = (t: ITicketDoc) => {
@@ -473,8 +567,26 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             prevNodeKeyRef.current = currentNodeKey;
         }
 
+        const activeTicketIdFromNode =
+            isRmsEqid &&
+                (activeNode?.NodeType === 'Ticket' ||
+                    activeNode?.nodeType === 'Ticket' ||
+                    activeNode?.NodeType === 'EQID' ||
+                    activeNode?.nodeType === 'eqid')
+                ? String((activeNode as any)?.ticketid || '').trim().toLowerCase()
+                : '';
+
         setSelectedTicket((prev) => {
             if (sortedScopedTickets.length === 0) return null;
+
+            if (activeTicketIdFromNode) {
+                const matchedFromTree = sortedScopedTickets.find(
+                    (t) => String(t.ticketid || (t as any).id || '').trim().toLowerCase() === activeTicketIdFromNode
+                );
+                if (matchedFromTree) {
+                    return matchedFromTree;
+                }
+            }
 
             const existingSelection =
                 prev ??
@@ -488,7 +600,8 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 }
                 const matchesScope =
                     (!scope.bid || existingSelection.bid === scope.bid) &&
-                    (!scope.cid || existingSelection.cid === scope.cid);
+                    (!scope.cid || existingSelection.cid === scope.cid) &&
+                    (!scope.mfgName || String(existingSelection.mfg || '').trim().toLowerCase() === scope.mfgName.trim().toLowerCase());
                 if (matchesScope) {
                     return existingSelection;
                 }
@@ -505,7 +618,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             // By default, select 1st ticket
             return sortedScopedTickets[0];
         });
-    }, [sortedScopedTickets, currentNodeKey, scope.bid, scope.cid]);
+    }, [sortedScopedTickets, currentNodeKey, scope.bid, scope.cid, scope.mfgName]);
 
     // Synchronize selected ticket with selectedNodeContext and rmsContext so sidebar tabs display the selected EQID
     const prevSyncedTicketIdRef = useRef<string | null>(null);
@@ -535,7 +648,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             (selectedTicket as any)?.eqid ||
             (selectedTicket as any)?.EQID ||
             (selectedTicket as any)?.eqId ||
-            matchingEqidRecord?.EQID ||
+            (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID ||
             '';
 
         const syncKey = selectedTicket ? `${selectedTicket.ticketid}__${resolvedEqid}` : null;
@@ -545,16 +658,26 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         prevSyncedTicketIdRef.current = syncKey;
 
         if (selectedTicket) {
+            const isSelectedEqidNode =
+                activeNode?.NodeType === 'EQID' ||
+                activeNode?.nodeType === 'eqid' ||
+                activeNode?.treetype === 'EQID';
+            const nodeEqid = isSelectedEqidNode
+                ? String((activeNode as any)?.eqid || (activeNode as any)?.EQID || '').trim()
+                : '';
+            const effectiveEqid = nodeEqid || resolvedEqid;
+            const eqidRecordFromNode = isSelectedEqidNode ? (activeNode as any)?.eqidRecord : undefined;
             const ticketNode = {
                 ...selectedTicket,
-                key: `ticket-${selectedTicket.ticketid}`,
-                NodeEntID: selectedTicket.ticketid,
+                ...(eqidRecordFromNode ? { eqidRecord: eqidRecordFromNode } : {}),
+                key: isSelectedEqidNode && activeNode?.key ? String(activeNode.key) : `ticket-${selectedTicket.ticketid}`,
+                NodeEntID: isSelectedEqidNode && effectiveEqid ? effectiveEqid : selectedTicket.ticketid,
                 Name: `${selectedTicket.mfg || 'Device'} ${selectedTicket.prodno || selectedTicket.ticketid}`,
                 Label: `${selectedTicket.mfg || 'Device'} ${selectedTicket.prodno || selectedTicket.ticketid}`,
-                NodeType: 'Ticket',
-                treetype: 'Ticket',
+                NodeType: isSelectedEqidNode ? 'EQID' : 'Ticket',
+                treetype: isSelectedEqidNode ? 'EQID' : 'Ticket',
                 ticketid: selectedTicket.ticketid,
-                ...(resolvedEqid ? { eqid: resolvedEqid, EQID: resolvedEqid } : {}),
+                ...(effectiveEqid ? { eqid: effectiveEqid, EQID: effectiveEqid } : {}),
             } as unknown as ITreeNode;
             selectedNodeContextRef.current?.setSelectedTicketCard?.(ticketNode);
             rmsContextRef.current?.setSelectedTicketCard?.(ticketNode);
@@ -562,7 +685,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             selectedNodeContextRef.current?.setSelectedTicketCard?.(null);
             rmsContextRef.current?.setSelectedTicketCard?.(null);
         }
-    }, [selectedTicket?.ticketid, isRmsEqid, rmsContext?.eqid]);
+    }, [selectedTicket?.ticketid, isRmsEqid, rmsContext?.eqid, activeNode?.key, activeNode?.NodeType]);
 
     // Clear selected ticket card on component unmount
     useEffect(() => {
@@ -591,7 +714,19 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
 
     useEffect(() => {
         if (selectedTicketBid && selectedTicketId) {
-            void getTicketNotes();
+            const notesKey = `${selectedTicketBid}__${selectedTicketId}`;
+            if (loadedTicketNotesKeys.has(notesKey) || inFlightTicketNotesQueries.has(notesKey)) {
+                return;
+            }
+            const reqPromise = Promise.resolve(getTicketNotes())
+                .then((res) => {
+                    loadedTicketNotesKeys.add(notesKey);
+                    return res;
+                })
+                .finally(() => {
+                    inFlightTicketNotesQueries.delete(notesKey);
+                });
+            inFlightTicketNotesQueries.set(notesKey, reqPromise);
         }
     }, [selectedTicketBid, selectedTicketId, getTicketNotes]);
 
@@ -663,7 +798,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 (ticket as any)?.eqid ||
                 (ticket as any)?.EQID ||
                 (ticket as any)?.eqId ||
-                matchingEqidRecord?.EQID ||
+                (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID ||
                 '';
             const ticketNode = {
                 ...ticket,
@@ -682,7 +817,25 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         }
     }, [isRmsEqid, rmsContext?.eqid, selectedNodeContext, rmsContext]);
 
-    const handleStatusChange = async (ticket: ITicketDoc, newStatus: string) => {
+    const handleStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
+        if (newStatus === 'InProgress') {
+            const missingFields: string[] = [];
+            if (!String(ticket.mfg ?? '').trim()) missingFields.push('Mfg');
+            if (!String(ticket.eqtype ?? '').trim()) missingFields.push('Eq Type');
+            if (!String(ticket.prodno ?? '').trim()) missingFields.push('Prod No');
+            if (!String((ticket as any).eqid ?? (ticket as any).EQID ?? '').trim()) missingFields.push('EQID');
+
+            if (missingFields.length > 0) {
+                setSplitDialog({
+                    isOpen: true,
+                    dialogTitle: 'Accept Ticket',
+                    message: `Unable to accept ticket "${ticket.ticketid}". Please fill in ${missingFields.join(', ')} before updating the status.`,
+                    showOkButton: true,
+                });
+                return false;
+            }
+        }
+
         const nowIso = new Date().toISOString();
         ticket.status = newStatus;
         ticket.lastupdated = nowIso;
@@ -694,7 +847,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 const matchingEqidRecord = (rmsContext?.eqid ?? []).find(
                     (e: any) => e.ticketid && e.ticketid === ticket.ticketid
                 );
-                const resolvedEqid = (ticket as any).eqid || (ticket as any).EQID || matchingEqidRecord?.EQID || '';
+                const resolvedEqid = (ticket as any).eqid || (ticket as any).EQID || (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID || '';
                 const ticketNode = {
                     key: `ticket-${ticket.ticketid}`,
                     NodeEntID: ticket.ticketid,
@@ -755,6 +908,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             entId: bid,
             timestamp: Date.now(),
         });
+        return true;
     };
 
     const handleAddNote = useCallback(
@@ -766,13 +920,16 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     bid: selectedTicketBid,
                     cid: newNote.cid || selectedTicket?.cid || '',
                     ticketid: selectedTicketId,
-                    notes: newNote.notes,
+                    notes: (newNote as ITicketNoteWithLegacy).notes,
                     filename: newNote.filename || '',
                     datecreated: newNote.datecreated || new Date().toISOString(),
                     monitor: false,
                     monitorupdated: new Date().toISOString(),
                     ...(noteEqid ? { eqid: noteEqid } : {}),
                 });
+                const notesKey = `${selectedTicketBid}__${selectedTicketId}`;
+                loadedTicketNotesKeys.delete(notesKey);
+                inFlightTicketNotesQueries.delete(notesKey);
                 void getTicketNotes();
             } catch (err) {
                 console.error('Failed to create ticket note in Firestore:', err);
@@ -821,6 +978,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                         if (payloadUpdates.mfg !== undefined) firestorePayload.mfg = payloadUpdates.mfg;
                         if (payloadUpdates.eqtype !== undefined) firestorePayload.eqtype = payloadUpdates.eqtype;
                         if (payloadUpdates.prodno !== undefined) firestorePayload.prodno = payloadUpdates.prodno;
+                        if ((payloadUpdates as any).eqid !== undefined) firestorePayload.eqid = (payloadUpdates as any).eqid;
                         if (payloadUpdates.moreinfo !== undefined) firestorePayload.moreinfo = payloadUpdates.moreinfo;
                         if (preservedStatus) firestorePayload.status = preservedStatus;
 
@@ -858,7 +1016,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                             const matchingEqidRecord = (rmsContext?.eqid ?? []).find(
                                 (e: any) => e.ticketid && e.ticketid === ticketId
                             );
-                            const resolvedEqid = (updated as any).eqid || (updated as any).EQID || matchingEqidRecord?.EQID || '';
+                            const resolvedEqid = (updated as any).eqid || (updated as any).EQID || (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID || '';
                             const ticketNode = {
                                 key: `ticket-${ticketId}`,
                                 NodeEntID: ticketId,
@@ -960,7 +1118,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     try {
                         await firestore.upsertDocument({
                             pathSegments: ['businesses', bid, 'tickets', newTicketId],
-                            data: clonedTicket,
+                            data: clonedTicket as unknown as Record<string, unknown>,
                         });
                     } catch (fsErr) {
                         console.warn('Failed to upsert cloned ticket to Firestore:', fsErr);
@@ -991,7 +1149,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     const matchingEqidRecord = (rmsContext?.eqid ?? []).find(
                         (e: any) => e.ticketid && e.ticketid === ticket.ticketid
                     );
-                    const resolvedEqid = (clonedTicket as any).eqid || (clonedTicket as any).EQID || matchingEqidRecord?.EQID || '';
+                    const resolvedEqid = (clonedTicket as any).eqid || (clonedTicket as any).EQID || (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID || '';
                     const ticketNode = {
                         key: `ticket-${newTicketId}`,
                         NodeEntID: newTicketId,
@@ -1153,7 +1311,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                                 const matchingEqidRecord = (rmsContext?.eqid ?? []).find(
                                     (e: any) => e.ticketid && e.ticketid === nextTicket.ticketid
                                 );
-                                const resolvedEqid = (nextTicket as any).eqid || (nextTicket as any).EQID || matchingEqidRecord?.EQID || matchingEqidRecord?.eqid || '';
+                                const resolvedEqid = (nextTicket as any).eqid || (nextTicket as any).EQID || (matchingEqidRecord as IEqidWithLegacy | undefined)?.EQID || matchingEqidRecord?.eqid || '';
                                 const ticketNode = {
                                     key: `ticket-${nextTicket.ticketid}`,
                                     NodeEntID: nextTicket.ticketid,
@@ -1161,10 +1319,10 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                                     Label: `${nextTicket.mfg || 'Device'} ${nextTicket.prodno || nextTicket.ticketid}`,
                                     NodeType: 'Ticket',
                                     treetype: 'Ticket',
-                                    ticketid: nextTicket.ticketid,
                                     eqid: resolvedEqid,
                                     EQID: resolvedEqid,
                                     ...nextTicket,
+                                    ticketid: nextTicket.ticketid,
                                 } as unknown as ITreeNode;
                                 selectedNodeContext?.setSelectedTicketCard?.(ticketNode);
                                 rmsContext?.setSelectedTicketCard?.(ticketNode);
@@ -1262,53 +1420,128 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         setSplitDialog((prev) => ({ ...prev, isOpen: false }));
     }, []);
 
+    const activeNodeTypeLower = String(
+        activeNode?.NodeType ?? activeNode?.nodeType ?? activeNode?.treetype ?? ''
+    ).toLowerCase();
+    const hideMidPane = isRmsEqid && (activeNodeTypeLower === 'ticket' || activeNodeTypeLower === 'eqid');
+
+    const activeSelectedEqid = useMemo(() => {
+        if (!hideMidPane) return '';
+        const fromNode = String(
+            (activeNode as any)?.eqid ||
+            (activeNode as any)?.EQID ||
+            (activeNode as any)?.eqId ||
+            (selectedNode as any)?.eqid ||
+            (selectedNode as any)?.EQID ||
+            ''
+        ).trim();
+        if (fromNode) return fromNode;
+
+        const fromTicket = String(
+            (selectedTicket as any)?.eqid ||
+            (selectedTicket as any)?.EQID ||
+            (selectedTicket as any)?.eqId ||
+            ''
+        ).trim();
+        if (fromTicket) return fromTicket;
+
+        const tid = String(selectedTicket?.ticketid || (activeNode as any)?.ticketid || '').trim().toLowerCase();
+        if (tid) {
+            const matched = (rmsContext?.eqid ?? []).find(
+                (e: any) => String(e.ticketid || e.TicketId || '').trim().toLowerCase() === tid
+            );
+            const fromEqidDoc = String((matched as IEqidWithLegacy | undefined)?.EQID || matched?.eqid || '').trim();
+            if (fromEqidDoc) return fromEqidDoc;
+        }
+        return '';
+    }, [hideMidPane, activeNode, selectedNode, selectedTicket, rmsContext?.eqid]);
+
+    const rightPanelContent = activeOverlayTab === 'Notes' ? (
+        <TicketNotesList
+            uniqueName={`${uniqueName}-notes`}
+            ticketId={selectedTicket?.ticketid ?? null}
+            ticket={selectedTicket}
+            ticketnotes={ticketnotes}
+            onAddNote={handleAddNote}
+        />
+    ) : (
+        <TicketDetailPane
+            uniqueName={`${uniqueName}-ticket-detail`}
+            ticket={selectedTicket}
+            isReadOnly={isRmsEqid}
+            onSaveTicket={handleSaveTicket}
+        />
+    );
+
     return (
         <div className="nz-ticket-cards-pane-container" key={uniqueName}>
-            <Splitter tabIndex={-1} className="nz-ticket-cards-pane-content">
-                <SplitterPanel
+            {hideMidPane ? (
+                activeSelectedEqid ? (
+                    <Splitter
+                        tabIndex={-1}
+                        className="nz-ticket-cards-pane-content"
+                    >
+                        <SplitterPanel
+                            tabIndex={-1}
+                            size={50}
+                            minSize={25}
+                            className="nz-ticket-cards-left-panel"
+                        >
+                            {rightPanelContent}
+                        </SplitterPanel>
+                        <SplitterPanel
+                            tabIndex={-1}
+                            size={50}
+                            minSize={25}
+                            className="nz-ticket-cards-right-panel"
+                        >
+                            <RmsEqidDevicePane
+                                uniqueName={`${uniqueName}-device-details`}
+                                eqid={activeSelectedEqid}
+                            />
+                        </SplitterPanel>
+                    </Splitter>
+                ) : (
+                    <div className="nz-ticket-cards-pane-content nz-ticket-cards-right-panel nz-w-100 nz-h-100">
+                        {rightPanelContent}
+                    </div>
+                )
+            ) : (
+                <Splitter
                     tabIndex={-1}
-                    size={45}
-                    minSize={25}
-                    className="nz-ticket-cards-left-panel"
+                    className="nz-ticket-cards-pane-content"
                 >
-                    <TicketCardList
-                        uniqueName={`${uniqueName}-card-list`}
-                        tickets={sortedScopedTickets}
-                        contacts={contacts}
-                        purchasedSkus={purchasedSkus}
-                        selectedTicketId={selectedTicket?.ticketid ?? null}
-                        onSelectTicket={handleSelectTicket}
-                        onSkuClick={onSkuClick}
-                        onStatusChange={handleStatusChange}
-                        onSplitTicket={handleSplitTicketClick}
-                        onDeleteTicket={handleDeleteTicketClick}
-                        activeOverlayTab={activeOverlayTab}
-                        onSelectOverlayTab={setActiveOverlayTab}
-                    />
-                </SplitterPanel>
-                <SplitterPanel
-                    tabIndex={-1}
-                    size={55}
-                    minSize={25}
-                    className="nz-ticket-cards-right-panel"
-                >
-                    {activeOverlayTab === 'Notes' ? (
-                        <TicketNotesList
-                            uniqueName={`${uniqueName}-notes`}
-                            ticketId={selectedTicket?.ticketid ?? null}
-                            ticket={selectedTicket}
-                            ticketnotes={ticketnotes}
-                            onAddNote={handleAddNote}
+                    <SplitterPanel
+                        tabIndex={-1}
+                        size={45}
+                        minSize={25}
+                        className="nz-ticket-cards-left-panel"
+                    >
+                        <TicketCardList
+                            uniqueName={`${uniqueName}-card-list`}
+                            tickets={sortedScopedTickets}
+                            contacts={contacts}
+                            purchasedSkus={purchasedSkus}
+                            selectedTicketId={selectedTicket?.ticketid ?? null}
+                            onSelectTicket={handleSelectTicket}
+                            onSkuClick={onSkuClick}
+                            onStatusChange={handleStatusChange}
+                            onSplitTicket={handleSplitTicketClick}
+                            onDeleteTicket={handleDeleteTicketClick}
+                            activeOverlayTab={activeOverlayTab}
+                            onSelectOverlayTab={setActiveOverlayTab}
                         />
-                    ) : (
-                        <TicketDetailPane
-                            uniqueName={`${uniqueName}-ticket-detail`}
-                            ticket={selectedTicket}
-                            onSaveTicket={handleSaveTicket}
-                        />
-                    )}
-                </SplitterPanel>
-            </Splitter>
+                    </SplitterPanel>
+                    <SplitterPanel
+                        tabIndex={-1}
+                        size={55}
+                        minSize={25}
+                        className="nz-ticket-cards-right-panel"
+                    >
+                        {rightPanelContent}
+                    </SplitterPanel>
+                </Splitter>
+            )}
 
             {splitDialog.isOpen && (
                 <YesNoFormContainer

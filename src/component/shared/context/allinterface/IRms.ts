@@ -67,7 +67,6 @@ interface IRms {
     loadEqid: (refresh?: boolean) => Promise<IEqidDoc[] | null>;
     loadMfgEqType: (refresh?: boolean) => Promise<IMfgEqTypeDoc[]>;
     loadEQIDAllocated: (refresh?: boolean) => Promise<IEqidAllocatedDoc[] | null>;
-    loadMfg: (refresh?: boolean) => Promise<IMfgRecord[] | null>;
     loadAllRmsData: (refresh?: boolean) => Promise<void>;
 }
 
@@ -77,6 +76,7 @@ export interface IMfgRecord {
     private?: boolean;
     mfgname: string;
     address?: string;
+    MfgURL?: string;
     website?: string;
     relatedmfgs?: string[];
 }

@@ -17,7 +17,7 @@ interface ITicketCardListProps {
     selectedTicketId: string | null;
     onSelectTicket: (ticket: ITicketDoc) => void;
     onSkuClick?: (sku: string, ticket: ITicketDoc) => void;
-    onStatusChange?: (ticket: ITicketDoc, newStatus: string) => void | Promise<void>;
+    onStatusChange?: (ticket: ITicketDoc, newStatus: string) => void | boolean | Promise<void | boolean>;
     onSplitTicket?: (ticket: ITicketDoc) => void;
     onDeleteTicket?: (ticket: ITicketDoc) => void;
     activeOverlayTab?: 'Ticket Details' | 'Notes';

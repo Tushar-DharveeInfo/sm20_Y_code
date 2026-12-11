@@ -333,8 +333,8 @@ export function buildShapeStyleReadOnlyControls(shapeStyleData: {
 export function buildRootReadOnlyControls(totalMfg: number): IControl[] {
     return [
         createReadOnlyControl('Node', 'Node', DisplayControlEnums.EditTextControl, 1, {
-            Value: 'Manufacturers',
-            DefaultAPValue: 'Manufacturers',
+            Value: 'Businesses',
+            DefaultAPValue: 'Businesses',
         }),
         createReadOnlyControl('TotalManufacturers', 'Total Manufacturers', DisplayControlEnums.EditTextControl, 2, {
             Value: String(totalMfg),

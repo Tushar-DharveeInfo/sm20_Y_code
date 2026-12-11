@@ -6,8 +6,9 @@ const FnCheckImageSourceType = (source: string) => {
         return "invalid";
     }
 
-    // Check for SVG content
-    const isSVG = source.trim().includes("<svg") && source.trim().includes("</svg>");
+    // Check for SVG content (case-insensitive)
+    const trimmedLower = source.trim().toLowerCase();
+    const isSVG = trimmedLower.includes("<svg") && (trimmedLower.includes("</svg>") || trimmedLower.includes("/>"));
     if (isSVG) {
         return "svg";
     }

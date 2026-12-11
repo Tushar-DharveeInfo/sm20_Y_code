@@ -20,11 +20,11 @@ const FqaNotes = lazy(() => import('../../shared/sidebar/notes/FqaNotes.tsx'))
 // Client Features
 // const ClientIdentity = lazy(() => import('@n20a/libclientidentity'))
 
-import {ClientIdentity} from "../../features/settings/libclientidentity/ClientIdentity.tsx"
-import {type IClientIdentityProps} from "../../features/settings/libclientidentity/ClientIdentity.tsx"
+import { ClientIdentity } from "../../features/settings/libclientidentity/ClientIdentity.tsx"
+import { type IClientIdentityProps } from "../../features/settings/libclientidentity/ClientIdentity.tsx"
 
 const MyProfile = lazy(() => import('../../features/home/myprofile/MyProfile.tsx'))
-const MyActivities = lazy(() => import('../../features/home/myactivities/MyActivities.tsx')) 
+const MyActivities = lazy(() => import('../../features/home/myactivities/MyActivities.tsx'))
 
 // Library Features
 const DeviceLibrary = lazy(() => import('../../features/tickets/devicelibrary/DeviceLibrary.tsx'))
@@ -99,11 +99,12 @@ const FeaturesWithOwnLayout: string[] = [
     FAQEnums.FAQ,
 
     AboutEnums.AboutNetZoom,
-    
+
     RmsEnums.Manufacturer,
     RmsEnums.MfgEqType,
     RmsEnums.EQIDByMfg,
     RmsEnums.ReviewRMSLibrary,
+    HomeEnums.Export
 ];
 
 const getAuthToken = async (): Promise<string> => {
@@ -217,13 +218,13 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
 
 
         case SettingEnums.ClientIdentity:
-// console.log('Y-[FeatureRenderContainer] Selected Node:', selectedNode, mainContext.authSession?.tenantNickname!);
+            // console.log('Y-[FeatureRenderContainer] Selected Node:', selectedNode, mainContext.authSession?.tenantNickname!);
 
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
                         <ClientIdentity
-                            isAdmin={mainContext.authSession?.authrole=='admin'}
+                            isAdmin={mainContext.authSession?.authrole == 'admin'}
                             toolboxRole={mainContext.authSession?.toolboxRole as IClientIdentityProps['toolboxRole']}
                             getAuthToken={getAuthToken}
                             selectedtenantshortname={mainContext.authSession?.tenantNickname!}
@@ -238,7 +239,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
         case ClientEnums.VisioStencils:
         case ClientEnums.SSIAndOtherServices:
         case ClientEnums.Reseller:
-          
+
         case ProspectEnums.Prospect:
         case ProspectEnums.Followup:
         case ProspectEnums.Recent:
@@ -496,18 +497,17 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
-                    <SlowProgressBarPage />
+                        <SlowProgressBarPage />
                     </Suspense>
                 </ErrorBoundary>
             );
 
-            case SettingEnums.SAASInstance:
+        case SettingEnums.SAASInstance:
             {
                 const isContact = isContactNode(selectedNode);
                 const isVerified = isContactVerified(selectedNode);
 
-                if (isContact && !isVerified) 
-                {
+                if (isContact && !isVerified) {
                     return (
                         <div
                             className="nz-no-data-found nz-wh-100 nz-d-flex-hv-left"
@@ -523,19 +523,19 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 }
                 else {
                     return (
-                    <ErrorBoundary>
-                        <Suspense fallback={<Loader />}>
-                            <SaasInstance
-                                uniqueName={'feature-settings-saas-instance'}
-                                featureId={featureContainerProps.featureId}
-                                headerText={featureContainerProps.headerText}
-                                tenantshortname={String(featureContainerProps.selectedFeatureData?.bid ?? '')}
-                                userid={String(featureContainerProps.selectedFeatureData?.cid ?? '')} />
-                        </Suspense>
-                    </ErrorBoundary>
-                );
+                        <ErrorBoundary>
+                            <Suspense fallback={<Loader />}>
+                                <SaasInstance
+                                    uniqueName={'feature-settings-saas-instance'}
+                                    featureId={featureContainerProps.featureId}
+                                    headerText={featureContainerProps.headerText}
+                                    tenantshortname={String(featureContainerProps.selectedFeatureData?.bid ?? '')}
+                                    userid={String(featureContainerProps.selectedFeatureData?.cid ?? '')} />
+                            </Suspense>
+                        </ErrorBoundary>
+                    );
+                }
             }
-        }
 
         case SettingEnums.ImportCollectionsFromXlsx:
             return (
@@ -545,7 +545,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                     </Suspense>
                 </ErrorBoundary>
             );
-            
+
         case SettingEnums.ExportCollections:
             return (
                 <ErrorBoundary>
@@ -554,7 +554,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                     </Suspense>
                 </ErrorBoundary>
             );
-            
+
         case SettingEnums.NewClients:
             return (
                 <ErrorBoundary>
@@ -604,7 +604,14 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                     </Suspense>
                 </ErrorBoundary>
             );
-
+        case HomeEnums.Export:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <ExportCollections />
+                    </Suspense>
+                </ErrorBoundary>
+            );
         default:
             {
                 const parentName = featureContainerProps.selectedFeatureData?.parentName?.toLowerCase();

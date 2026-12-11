@@ -5,9 +5,8 @@ import type { ITreeNode } from "../../../shared/allinterface/tree/ITreeControl";
 import type { IFeatureTree } from "../../../shared/allinterface/tree/ITreeForFlatDataContainer";
 import { FnFilterEqidRecords } from "./FnFilterEqidRecords";
 import { FnMapBusinessesToTreeNodes } from "../../../shared/allcommon/tree/FnMapBusinessesToTreeNodes";
-import { FnMapContactsToTreeNodes } from "../../../shared/allcommon/tree/FnMapContactsToTreeNodes";
 import { RmsEnums } from "../../../constants/Feature";
-import { getFullTicketsCached } from "../../tickets/allcommon/TicketsDataStore";
+import { getFullTicketsCached, isTicketDeleted } from "../../tickets/allcommon/TicketsDataStore";
 import { normalizeBidKey } from "../../tickets/allcommon/FnFilterTicketTree";
 
 export interface IFnFilterRmsEqidTreeResult {
@@ -45,12 +44,25 @@ export function cleanId(value: unknown): string {
 }
 
 /**
- * Checks whether a ticket status represents "In Process" / "InProgress".
+ * Checks whether a ticket status matches Approved Tickets / In Process statuses.
  */
 export function isTicketInProcess(status?: string): boolean {
     if (!status) return false;
-    const clean = cleanId(status).replace(/[\s_-]+/g, "");
-    return clean === "inprocess" || clean === "inprogress";
+    const s = cleanId(status).replace(/[-_]/g, " ");
+    const clean = s.replace(/\s+/g, "");
+    return (
+        clean === "inprocess" ||
+        clean === "inprogress" ||
+        s === "released" ||
+        s === "approved" ||
+        s === "accepted" ||
+        s === "close" ||
+        s === "closed" ||
+        s.startsWith("close") ||
+        s === "resolved" ||
+        s === "pending" ||
+        s === "need info"
+    );
 }
 
 /**
@@ -107,8 +119,15 @@ export function FnFilterRmsEqidTree(
     const seenTicketIds = new Set<string>();
 
     for (const t of allTickets) {
+        if (isTicketDeleted(t)) {
+            continue;
+        }
         const tid = cleanId(t.ticketid || (t as any).TicketId || (t as any).id);
-        if (!tid || !eqidTicketIds.has(tid)) {
+        // Commented out EQID table filter so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
+        // if (!tid || !eqidTicketIds.has(tid)) {
+        //     continue;
+        // }
+        if (!tid) {
             continue;
         }
         if (!isTicketInProcess(t.status || (t as any).Status)) {
@@ -213,18 +232,18 @@ export function FnFilterRmsEqidTree(
         }
     }
 
-    // Ensure all matching BIDs have a business entry even if missing from sourceBusinesses
-    for (const bid of matchingBids) {
-        const norm = normalizeBidKey(bid);
-        if (!seenBids.has(bid) && !seenBids.has(norm)) {
-            seenBids.add(bid);
-            seenBids.add(norm);
-            filteredBusinesses.push({
-                bid,
-                bname: bid,
-            } as IBusinessDoc);
-        }
-    }
+    // Commented out fallback business creation so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
+    // for (const bid of matchingBids) {
+    //     const norm = normalizeBidKey(bid);
+    //     if (!seenBids.has(bid) && !seenBids.has(norm)) {
+    //         seenBids.add(bid);
+    //         seenBids.add(norm);
+    //         filteredBusinesses.push({
+    //             bid,
+    //             bname: bid,
+    //         } as IBusinessDoc);
+    //     }
+    // }
 
     // 6. Helper to filter contacts for a specific business
     const filterContactsForBid = (contactsToFilter: IContactDoc[], targetBid?: string): IContactDoc[] => {
@@ -341,8 +360,9 @@ export function FnFilterRmsEqidTree(
 /**
  * Builds the complete ITreeNode hierarchy for [RMS] EQID:
  * Root Node ("Businesses (N)")
- *   |-- Business Nodes (only those whose BID matches the filtered tickets from matching EQID records with status In Process)
- *         |-- Contact Nodes (only those whose CID matches the filtered tickets for that BID)
+ *   |-- Business Nodes (only those whose BID matches the filtered tickets)
+ *         |-- Ticket Nodes (related tickets for that BID)
+ *               |-- EQID Nodes (related EQID records for that Ticket)
  */
 export function FnBuildRmsEqidTree(
     businesses: IBusinessDoc[] = [],
@@ -356,7 +376,26 @@ export function FnBuildRmsEqidTree(
     tickets: ITicketDoc[] = []
 ): ITreeNode[] {
     const filterResult = FnFilterRmsEqidTree(businesses, eqidRecords, filters, contacts, tickets);
-    const { filteredBusinesses, filterContactsForBid, matchingCidsByBid } = filterResult;
+    const { filteredBusinesses, matchingTickets } = filterResult;
+
+    // Group matching tickets by normalized BID
+    const ticketsByNormBid = new Map<string, ITicketDoc[]>();
+    for (const t of matchingTickets) {
+        let bid = cleanId(t.bid);
+        if (!bid && t.ticketid) {
+            const m = String(t.ticketid).match(/bid[_-]?\d+/i);
+            if (m) bid = cleanId(m[0]);
+        }
+        if (bid && /^\d+$/.test(bid)) {
+            bid = `bid_${bid}`;
+        }
+        const normBid = normalizeBidKey(bid);
+        if (!normBid) continue;
+        if (!ticketsByNormBid.has(normBid)) {
+            ticketsByNormBid.set(normBid, []);
+        }
+        ticketsByNormBid.get(normBid)!.push(t);
+    }
 
     const baseLabel = wrapWithRootLabel.replace(/\s*\(\d+\)$/, "").trim() || "Businesses";
     const rootLabel = `${baseLabel} (${filteredBusinesses.length})`;
@@ -370,26 +409,51 @@ export function FnBuildRmsEqidTree(
         const rawBid = bNode.NodeEntID || bNode.key || (bNode as any).bid;
         const businessBid = cleanId(rawBid);
         const normBid = normalizeBidKey(businessBid);
-        const contactsForThisBid = contacts.filter((c) => {
-            const cBid = cleanId(c.bid);
-            return cBid ? cBid === businessBid || normalizeBidKey(cBid) === normBid : false;
-        });
-        const matchedContacts = filterContactsForBid(contactsForThisBid, String(rawBid || businessBid));
-        const contactNodes = FnMapContactsToTreeNodes(
-            matchedContacts,
-            featureProps,
-            featureId,
-            bNode.key as string,
-            handleKebabMenuSelect
-        );
+        const rawTickets = ticketsByNormBid.get(normBid) ?? [];
 
-        const hasMatchingCids = (matchingCidsByBid.get(businessBid)?.size ?? 0) > 0 || (normBid ? (matchingCidsByBid.get(normBid)?.size ?? 0) > 0 : false);
-        const hasChildren = contactNodes.length > 0 || hasMatchingCids;
+        // Sort tickets newest first by daterequested
+        const sortedTickets = [...rawTickets].sort((a, b) => {
+            const ta = a.daterequested ? new Date(a.daterequested).getTime() : 0;
+            const tb = b.daterequested ? new Date(b.daterequested).getTime() : 0;
+            return tb - ta;
+        });
+
+        const ticketNodes: ITreeNode[] = sortedTickets.map((ticket, tIdx) => {
+            const ticketId = String(ticket.ticketid || (ticket as any).TicketId || (ticket as any).id || `ticket_${tIdx + 1}`).trim();
+            const ticketKey = `${String(bNode.key)}__ticket__${encodeURIComponent(ticketId)}`;
+
+            return {
+                ...ticket,
+                key: ticketKey,
+                NodeEntID: ticketId,
+                EntID: ticketId,
+                stepNo: 0,
+                Description: ticket.moreinfo ?? null,
+                Type: 'Ticket',
+                icon: null,
+                title: ticketId,
+                Name: ticketId,
+                TableLabel: ticketId,
+                NodeType: 'Ticket',
+                treetype: 'Ticket',
+                nodeType: 'Ticket',
+                NodeEntityname: 'Ticket',
+                parentEntID: String(bNode.key),
+                ticketid: ticketId,
+                bid: ticket.bid || String(rawBid || ''),
+                cid: ticket.cid || '',
+                isLeaf: true,
+                HasChildren: 0,
+                children: [],
+            } as unknown as ITreeNode;
+        });
+
+        const hasChildren = ticketNodes.length > 0;
 
         return {
             ...bNode,
             parentEntID: "root-businesses",
-            children: contactNodes,
+            children: ticketNodes,
             HasChildren: hasChildren ? 1 : 0,
             isLeaf: !hasChildren,
         };

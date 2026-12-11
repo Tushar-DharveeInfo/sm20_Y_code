@@ -1,6 +1,6 @@
 import { DisplayControlEnums } from '../../../shared/alldefaultprops/basic/DefaultPropsFormContainer';
 import type { IControl } from '../../../shared/allinterface/settingsform/ISettingsLibForm';
-import type { IMfgRecord } from '../../../tu/new files/src/component/shared/context/allinterface/IRms';
+import type { IMfgRecord } from '../../../shared/context/allinterface/IRms';
 
 export type MfgCommand =
     | 'add-mfg'
@@ -112,7 +112,7 @@ export function serializeMfgAddress(data: Partial<IMfgAddressData>): string {
 
 /**
  * Builds controls for Add, Edit, or Delete Manufacturer forms.
- * Both Acronym and MfgName are editable combo controls, followed by Website and AddressForm fields.
+ * Both Acronym and MfgName are editable combo controls, followed by MfgURL and AddressForm fields.
  */
 export function buildMfgDetailsControls(
     mode: 'add-mfg' | 'edit-mfg' | 'delete-mfg',
@@ -142,10 +142,10 @@ export function buildMfgDetailsControls(
             DefaultAPValue: currentRecord?.mfgname ?? '',
             DisplayGroupControl: 'Manufacturer',
         }),
-        createMfgControl('Website', 'Website', DisplayControlEnums.EditTextControl, 3, {
+        createMfgControl('MfgURL', 'MfgURL', DisplayControlEnums.EditTextControl, 3, {
             disabled: isDelete,
-            Value: currentRecord?.website ?? '',
-            DefaultAPValue: currentRecord?.website ?? '',
+            Value: currentRecord?.MfgURL ?? currentRecord?.website ?? '',
+            DefaultAPValue: currentRecord?.MfgURL ?? currentRecord?.website ?? '',
             DisplayGroupControl: 'Manufacturer',
         }),
         // Address controls (processed by SettingsLibForm via libcountry AddressForm when isAddressFormRequired={true})
@@ -403,7 +403,7 @@ export function buildMfgProfileString(
             Acronym: currentRecord.mfgkey,
             MfgName: currentRecord.mfgname,
             Address: currentRecord.address ?? '',
-            Website: currentRecord.website ?? '',
+            MfgURL: currentRecord.MfgURL ?? currentRecord.website ?? '',
         }]);
     }
 

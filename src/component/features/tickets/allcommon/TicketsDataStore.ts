@@ -221,7 +221,7 @@ export async function loadFullTickets(
         return cachedFullTickets;
     }
 
-    if (!forceRefresh && inFlightLoadPromise) {
+    if (inFlightLoadPromise) {
         return inFlightLoadPromise;
     }
 
@@ -360,6 +360,8 @@ export async function loadFullTickets(
                                 eqid: d.eqid ? String(d.eqid) : undefined,
                                 monitor: Boolean(d.monitor),
                                 monitorupdated: formatTimestampOrDate(d.monitorupdated),
+                                email: d.email ? String(d.email) : undefined,
+                                phone: d.phone ? String(d.phone) : undefined,
                                 isdeleted: Boolean(d.isdeleted ?? d.isDeleted ?? d.deleted ?? d.isDelete ?? d.isdelete ?? d.is_deleted),
                             } as unknown as ITicketDoc;
                         });

@@ -936,7 +936,7 @@ const Reminder = (reminderProps: IReminder) => {
 								<Label uniqueName="reminder-empty" label="No Pending Reminders found" />
 							</div>
 						)}
-						{reminderItems.map((item, index) => {
+						{!loading && reminderItems.map((item, index) => {
 							const reminderKey = item.id ? item.id : `${item.bid}-${item.cid}-${index}`;
 							const message = item.whattodo ?? '';
 							const isSelected = selectedItem === item || (selectedItem?.id && item.id === selectedItem.id);

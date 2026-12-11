@@ -2327,5 +2327,39 @@
     "sse": "",
     "mcs": "",
     "gd": ""
+  },
+  {
+    "Secured": "",
+    "EntityName": "Feature",
+    "MenuID": "408",
+    "Feature": "14084",
+    "NodeType": "Mfg;Prodline;MfgEqType",
+    "Label": "Delete",
+    "Tooltip": "Delete",
+    "SortOrder": "2",
+    "DefaultQA": "",
+    "Alias": "",
+    "admin": "1",
+    "se": "",
+    "sse": "",
+    "mcs": "",
+    "gd": ""
+  },
+  {
+    "Secured": "1",
+    "EntityName": "Feature",
+    "MenuID": "100",
+    "Feature": "108",
+    "NodeType": "",
+    "Label": "Export",
+    "Tooltip": "Export Collections to .xlsx",
+    "SortOrder": "5",
+    "DefaultQA": "",
+    "Alias": "Export",
+    "admin": "1",
+    "se": "",
+    "sse": "",
+    "mcs": "",
+    "gd": ""
   }
 ]

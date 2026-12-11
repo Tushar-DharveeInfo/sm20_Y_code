@@ -7,6 +7,7 @@
     height: 100%;
     /* border: 1px solid var(--borderandscrollbar); */
     padding: var(--spacing-0);
+    overflow: hidden;
 }
 
 .nz-display-none {
@@ -69,7 +70,22 @@
     left: 20px
 }
 
+.nz-result-tab-layout {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+}
+
+.nz-result-tree-wrapper {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+}
+
 .nz-info-result-tab {
+    flex-shrink: 0;
     background-color: #fff3cd;
     color: #856404;
     padding: 4px 6px;

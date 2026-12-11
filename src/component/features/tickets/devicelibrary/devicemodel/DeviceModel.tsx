@@ -53,6 +53,8 @@ import { YesNoFormContainer } from '../../../../shared/basic/yesnoformcontainer/
 import '@n20a/libform/style.css'
 import { NodeDragEventParams } from 'rc-tree/lib/contextTypes';
 import { Label } from '../../../../shared/basic/label/Label';
+import { BasicGrid } from '../../../../shared/tablegrid/BasicGrid';
+import { IBasicGridColDef } from '../../../../shared/allinterface/tablegrid/IBasicGrid';
 
 /* True when DeviceModel is searching the local NetZoom device or cable library. */
 const isLocalLibRadio = (radio: string): boolean =>
@@ -67,11 +69,11 @@ const getProductDownloadCartPayload = (node: ITreeNode): { mfg: string; prodno: 
 	return { mfg, prodno, EQID }
 }
 
-const leftSideTabs: IActionLabelTabs = {
+const rightPaneTabs: IActionLabelTabs = {
 	labels: [
 		{
-			label: 'Found in Library',
-			tooltip: 'Found in Library tab'
+			label: 'Property',
+			tooltip: 'Property tab'
 		}
 	],
 	handleMouse: () => {
@@ -91,15 +93,19 @@ const onlySearchTab: IActionLabelTabs = {
 	},
 	allowStatusIcon: false
 };
-const RightSideTabs: IActionLabelTabs = {
+const leftPaneTabs: IActionLabelTabs = {
 	labels: [
 		{
 			label: 'Search library',
 			tooltip: 'Search library tab'
 		},
 		{
-			label: 'Property',
-			tooltip: 'Property tab'
+			label: 'Found in Library',
+			tooltip: 'Found in Library tab'
+		},
+		{
+			label: 'Related',
+			tooltip: 'Related tab'
 		}
 
 	],
@@ -159,9 +165,8 @@ const DeviceModel = (props: IDeviceModel) => {
 	}, []);
 	const isDeviceURLAvailable = Boolean(BASE_URL_DEVICE_MODEL);
 	const [isDeviceUrlValidated, setIsDeviceUrlValidated] = useState<boolean>(true);
-	const [leftSideSelectedTab, setLeftSideSelectedTab] = useState<string>(deviceModelTabs.Result)
-	const [rightSideSelectedTab, setRightSideSelectedTab] = useState<string>('Search library')
-	const [leftSideTabsObj, setLeftSideTabsObj] = useState<IActionLabelTabs>(leftSideTabs)
+	const [leftPaneSelectedTab, setLeftPaneSelectedTab] = useState<string>(deviceModelTabs.Search)
+	const [rightPaneSelectedTab, setRightPaneSelectedTab] = useState<string>(deviceModelTabs.Property)
 	const [wildsearchData, setWildsearchData] = useState<IDeviceWildSearchItem[] | null>(null)
 
 	const [disableFromWhileSearching, SetDisableFromWhileSearching] = useState<boolean>(false)
@@ -185,6 +190,9 @@ const DeviceModel = (props: IDeviceModel) => {
 	// property tab state start
 	const [propertyTabData, setPropertyTabData] = useState<IPropertyTabData>([])
 	// property tab state end
+	// related tab state start
+	const [relatedTabData, setRelatedTabData] = useState<Record<string, unknown>[]>([])
+	// related tab state end
 	//Result Tab State start 
 	const [treeDataResult, setTreeDataResult] = useState<ITreeNode[]>([]);
 	const [defaultExpandedKeysResult, setDefaultExpandedKeysResult] = useState<Key[]>([]);
@@ -352,7 +360,7 @@ const DeviceModel = (props: IDeviceModel) => {
 	const handleShowPropertyTab = async (info: ISelectedNodeInfo, _selectedTabName: string, updatedTreeData?: ITreeNode[]) => {
 		try {
 			if (info.node.DetailsJson || info.node.NodeType === "Product" || (!info.node.DetailsJson && info.node.treetype === "View")) {
-				setRightSideSelectedTab("Property")
+				setRightPaneSelectedTab(deviceModelTabs.Property)
 				let details: JsonRecord[] | JsonRecord | null = null
 				if (info.node.DetailsJson) {
 					try {
@@ -395,6 +403,29 @@ const DeviceModel = (props: IDeviceModel) => {
 					} else {
 						setPropertyTabData([])
 					}
+
+					const eqid = String(info.node.EQID ?? info.node.NodeEntID ?? '');
+					const rawRelated = details[0].Related ?? details[0].RelatedDevices ?? details[0].RelatedEQIDs;
+					let parsedRelated: Record<string, unknown>[] = [];
+					if (typeof rawRelated === 'string' && rawRelated.trim()) {
+						const parsed = parseJsonString(rawRelated);
+						if (Array.isArray(parsed)) parsedRelated = parsed as Record<string, unknown>[];
+					} else if (Array.isArray(rawRelated)) {
+						parsedRelated = rawRelated as Record<string, unknown>[];
+					}
+					if (!parsedRelated.length && eqTypeApiDataRef.current?.length) {
+						parsedRelated = eqTypeApiDataRef.current
+							.filter((item) => item.id && item.id !== eqid)
+							.slice(0, 50)
+							.map((item) => ({
+								EQID: item.id ?? '',
+								Manufacturer: item.mfg ?? '',
+								MfgEQType: item.mty ?? '',
+								MfgProdNo: item.pno ?? '',
+								Description: item.md ?? '',
+							}));
+					}
+					setRelatedTabData(parsedRelated);
 
 					if (details[0].Views) {
 
@@ -464,7 +495,6 @@ const DeviceModel = (props: IDeviceModel) => {
 		if (defaultSelectedKeysResult?.length && defaultSelectedKeysResult[0] === info.node.key) return;
 		setDefaultExpandedKeysResult(expandedKeys);
 		setDefaultSelectedKeysResult([info.node.key]);
-		setLeftSideTabsObj(leftSideTabs)
 		setDefaultSelectedNodeInfo(info);
 		if (info.node.EQID && info.node.treetype === "View") {
 			setView([])
@@ -472,7 +502,6 @@ const DeviceModel = (props: IDeviceModel) => {
 		if (info.node.NodeEntID && (info.node.treetype === "Product" || info.node.treetype === "ProductNumber" || info.node.treetype === "View")) {
 			handleShowPropertyTab(info, selectedTabName, treeDataResult)
 		} else {
-			setRightSideSelectedTab(deviceModelTabs.Search)
 			setPropertyTabData([])
 			setView([])
 		}
@@ -482,13 +511,15 @@ const DeviceModel = (props: IDeviceModel) => {
 
 	// below code for default selection value of tabs
 	useEffect(() => {
-		if (!leftSideSelectedTab) {
-			setLeftSideSelectedTab(leftSideTabs.labels[0].label)
+		if (!leftPaneSelectedTab) {
+			setLeftPaneSelectedTab(leftPaneTabs.labels[0].label)
+		} else if (treeDataResult.length === 0 && !disableFromWhileSearching && leftPaneSelectedTab === deviceModelTabs.Result) {
+			setLeftPaneSelectedTab(deviceModelTabs.Search)
 		}
-		if (!rightSideSelectedTab) {
-			setRightSideSelectedTab(RightSideTabs.labels[0].label)
+		if (!rightPaneSelectedTab) {
+			setRightPaneSelectedTab(rightPaneTabs.labels[0].label)
 		}
-	}, [leftSideSelectedTab, rightSideSelectedTab])
+	}, [leftPaneSelectedTab, rightPaneSelectedTab, treeDataResult.length, disableFromWhileSearching])
 
 
 
@@ -518,7 +549,7 @@ const DeviceModel = (props: IDeviceModel) => {
 				if (!isMountedRef.current) return;
 				setTreeDataResult([])
 				setPropertyTabData([])
-				setRightSideSelectedTab("Search")
+				setLeftPaneSelectedTab(deviceModelTabs.Search)
 				setSearchText(keywords)
 				handleLensMouse(andOrValue, keywords)
 			}, 1000);
@@ -734,21 +765,17 @@ const DeviceModel = (props: IDeviceModel) => {
 
 			}
 
-			setLeftSideTabsObj(leftSideTabs)
-			setLeftSideSelectedTab(deviceModelTabs.Result)
+			setLeftPaneSelectedTab(deviceModelTabs.Result)
 		} catch (error) {
 			console.error('DeviceModel: makeResultTree failed', error)
-			setLeftSideTabsObj(leftSideTabs)
-			setLeftSideSelectedTab(deviceModelTabs.Result)
+			setLeftPaneSelectedTab(deviceModelTabs.Result)
 		}
 	}
 	/* Runs keyword or filtered search and populates the Result tab tree. */
 	const handleLensMouse = async (selectedRtmValue: string, searchKeywords?: string) => {
 		try {
 
-			setLeftSideTabsObj(leftSideTabs)
-			setLeftSideSelectedTab("Found in Library")
-			setRightSideSelectedTab("Search library")
+			setLeftPaneSelectedTab(deviceModelTabs.Result)
 			const mfg = getProfileManufacturerValue(profileString)
 			const eqtypeFromProfile = profileString["Equipment Type"]
 				? profileString["Equipment Type"] === "All"
@@ -1063,13 +1090,13 @@ const DeviceModel = (props: IDeviceModel) => {
 	// search tabs code end
 
 
-	/* Switches left-side Result tab. */
-	const handleMouseEventForLeftSideTabs = (actionCode: string) => {
-		setLeftSideSelectedTab(actionCode)
+	/* Switches left-pane Search/Found in Library tabs. */
+	const handleMouseEventForLeftPaneTabs = (actionCode: string) => {
+		setLeftPaneSelectedTab(actionCode)
 	}
-	/* Switches right-side Search/Property tabs. */
-	const handleMouseEventForRightSideTabs = (actionCode: string) => {
-		setRightSideSelectedTab(actionCode)
+	/* Switches right-pane Property tab. */
+	const handleMouseEventForRightPaneTabs = (actionCode: string) => {
+		setRightPaneSelectedTab(actionCode)
 	}
 
 
@@ -1210,9 +1237,9 @@ const DeviceModel = (props: IDeviceModel) => {
 			<Splitter className='nz-device-model-splitter' >
 				<SplitterPanel size={50} minSize={50} className='nz-left-side-pane' >
 					<div className='nz-left-side-container'>
-						{propertyTabData.length > 0 ?
-							<ActionLabelTabs {...RightSideTabs} selectedTabName={rightSideSelectedTab} handleMouse={handleMouseEventForRightSideTabs} />
-							: <ActionLabelTabs {...onlySearchTab} selectedTabName={rightSideSelectedTab} handleMouse={handleMouseEventForRightSideTabs} />}
+						{(treeDataResult.length > 0 || disableFromWhileSearching) ?
+							<ActionLabelTabs {...leftPaneTabs} selectedTabName={leftPaneSelectedTab} handleMouse={handleMouseEventForLeftPaneTabs} />
+							: <ActionLabelTabs {...onlySearchTab} selectedTabName={leftPaneSelectedTab} handleMouse={handleMouseEventForLeftPaneTabs} />}
 						{libraryDocumentSource && <div className='nz-device-model-overlay-pane' title={libraryDocumentSource.tooltip}>
 							<OverlayTab
 								uniqueName={`${props.uniqueName}-device-model-source-overlay`}
@@ -1224,7 +1251,7 @@ const DeviceModel = (props: IDeviceModel) => {
 							/>
 						</div>}
 						<div className={`nz-tabs-output-container`}>
-							<div className={`nz-search-tab ${rightSideSelectedTab === deviceModelTabs.Search ? "nz-display-block" : "nz-display-none"}`}>
+							<div className={`nz-search-tab ${leftPaneSelectedTab === deviceModelTabs.Search ? "nz-display-block" : "nz-display-none"}`}>
 								{profileString && optionDataRef.current && props.selectedNode && <SearchTab
 									uniqueName="searchTab"
 									optionData={optionDataRef.current}
@@ -1247,38 +1274,19 @@ const DeviceModel = (props: IDeviceModel) => {
 										if (value === '') {
 											GetManufacturers("")
 										}
-										setRightSideSelectedTab(deviceModelTabs.Search)
+										setLeftPaneSelectedTab(deviceModelTabs.Search)
 										setSearchText(value)
 									}}
 									handeleValueChangeForForm={handleValueChangeForForm}
 									searchText={searchText} />}
 							</div>
-							<div className={`nz-Property-tab ${rightSideSelectedTab === deviceModelTabs.Property ? "nz-display-block" : "nz-display-none"}`}>
-								{propertyTabData && selectedTabViewName && defaultSelectedNodeInfo && (defaultSelectedNodeInfo?.node.treetype === "Product" || defaultSelectedNodeInfo?.node.treetype === "View")
-									&& <PropertyTab
-										uniqueName={`${props.uniqueName}-Property-tab`}
-										propertyData={propertyTabData}
-										views={views}
-										selectedRadio={selectedRadio}
-										selectedTabName={selectedTabViewName === "F" || selectedTabViewName === "Front" ? 'Front' : "Rear"} featureId={''} />
-
-								}
-							</div>
-						</div>
-					</div>
-
-				</SplitterPanel>
-				<SplitterPanel minSize={10}>
-					<div className='nz-result-pane-container'>
-						{leftSideTabsObj && treeDataResult.length > 0 && <ActionLabelTabs {...leftSideTabsObj} selectedTabName={leftSideSelectedTab} handleMouse={handleMouseEventForLeftSideTabs} />}
-						<div className={`nz-tabs-output-container`}>
-							{disableFromWhileSearching ?
-								<div className='nz-result-pane-loading'>
-									<Label uniqueName={'Loading'} label={'Loading...'} />
-								</div>
-								:
-								<>
-									<div className={`nz-search-tab ${leftSideSelectedTab === deviceModelTabs.Result ? "nz-display-block" : "nz-display-none"}`}>
+							<div className={`nz-search-tab ${leftPaneSelectedTab === deviceModelTabs.Result ? "nz-display-block" : "nz-display-none"}`}>
+								{disableFromWhileSearching ?
+									<div className='nz-result-pane-loading'>
+										<Label uniqueName={'Loading'} label={'Loading...'} />
+									</div>
+									:
+									<>
 										{treeDataResult && <ResultTab
 											uniqueName={`${props.uniqueName}-result-tab`}
 											treeData={treeDataResult}
@@ -1295,12 +1303,60 @@ const DeviceModel = (props: IDeviceModel) => {
 											handleDragStart={handleDragStart}
 											handleDragEnd={handleDragEnd}
 										/>}
-
+										{showMessage && <div className="nz-info-result-tab">
+											More than 50 records found. Please narrow your search.
+										</div>}
+									</>}
+							</div>
+							<div className={`nz-search-tab ${leftPaneSelectedTab === 'Related' ? "nz-display-block" : "nz-display-none"}`}>
+								{relatedTabData.length > 0 ? (
+									<BasicGrid
+										instanceName="device_model_related_devices_table"
+										featureId={props.featureId}
+										allowColumnFilter={true}
+										isExportOnCopy={false}
+										allowColumnResize={true}
+										rowData={relatedTabData}
+										isReadOnly={true}
+										containerName="Related"
+										columnDefs={Object.keys(relatedTabData[0]).map((key): IBasicGridColDef => ({
+											field: key,
+											headerName: key,
+											resizable: true,
+											editable: false,
+											flex: 1,
+											minWidth: 100,
+										}))}
+										className="nz-user"
+										allowAutoSizeColumn={true}
+										uniqueName={`${props.uniqueName}-related-grid`}
+										showGrid={true}
+									/>
+								) : (
+									<div className='nz-wh-100 nz-d-flex-hv-left'>
+										<Label uniqueName={`${props.uniqueName}-related-nodata`} label='No related data found' />
 									</div>
-									{showMessage && <div className="nz-info-result-tab">
-										More than 50 records found. Please narrow your search.
-									</div>}
-								</>}
+								)}
+							</div>
+						</div>
+					</div>
+
+				</SplitterPanel>
+				<SplitterPanel minSize={10}>
+					<div className='nz-result-pane-container'>
+						{propertyTabData.length > 0 && <ActionLabelTabs {...rightPaneTabs} selectedTabName={rightPaneSelectedTab} handleMouse={handleMouseEventForRightPaneTabs} />}
+						<div className={`nz-tabs-output-container`}>
+							<div className={`nz-Property-tab ${rightPaneSelectedTab === deviceModelTabs.Property ? "nz-display-block" : "nz-display-none"}`}>
+								{propertyTabData && selectedTabViewName && defaultSelectedNodeInfo && (defaultSelectedNodeInfo?.node.treetype === "Product" || defaultSelectedNodeInfo?.node.treetype === "View")
+									&& <PropertyTab
+										uniqueName={`${props.uniqueName}-Property-tab`}
+										propertyData={propertyTabData}
+										views={views}
+										selectedRadio={selectedRadio}
+										selectedTabName={selectedTabViewName === "F" || selectedTabViewName === "Front" ? 'Front' : "Rear"} featureId={''} />
+
+								}
+							</div>
 						</div>
 					</div>
 				</SplitterPanel>

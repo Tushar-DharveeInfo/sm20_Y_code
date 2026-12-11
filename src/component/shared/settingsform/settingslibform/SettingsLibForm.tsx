@@ -244,6 +244,18 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
     const mainAppContext = useMainAppContext();
     const sessionContext = useSessionContext();
     const prevId = useRef<string>(undefined);
+    const formContainerRef = useRef<HTMLDivElement>(null);
+
+    const toggleOwnSaveIcon = useCallback((type: 'hide' | 'show') => {
+        const saveBtn = formContainerRef.current?.querySelector<HTMLDivElement>(
+            '.nz-form-action-header .nz-form-header-action-save'
+        );
+        if (saveBtn) {
+            saveBtn.style.display = type === 'show' ? 'flex' : 'none';
+        } else if (!document.querySelector('.nz-settings-lib-form-container')) {
+            FnHideShowSaveIconForForm(type);
+        }
+    }, []);
 
     // Auto-saves control changes and shows a brief saved overlay when successful.
     const handleChangedControlValue = useCallback((changedValue: ChangedValueMap) => {
@@ -342,7 +354,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
 
         updatedValuesRef.current = undefined;
         setIsDirty(false);
-        FnHideShowSaveIconForForm('hide');
+        toggleOwnSaveIcon('hide');
         prevDeps.current = currentDeps;
 
         if (!controls) return;
@@ -604,7 +616,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
         if (prevId.current !== id) {
             setJsonForView(undefined);
             setIsDirty(false);
-            FnHideShowSaveIconForForm('hide');
+            toggleOwnSaveIcon('hide');
             prevId.current = id;
             return;
         }
@@ -827,7 +839,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
             id
         );
         setIsDirty(false);
-        FnHideShowSaveIconForForm('hide');
+        toggleOwnSaveIcon('hide');
     };
 
     // Validates required controls against current form values and address values.
@@ -882,7 +894,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
         const valid = isValidForm(values);
         if (allowShowHeader && !isAutoSave && !isFormValueChangedExternal) {
             setIsDirty(valid);
-            FnHideShowSaveIconForForm(
+            toggleOwnSaveIcon(
                 valid ? 'show' : 'hide'
             );
         }
@@ -900,7 +912,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
 
         if ((!isDefault || isFormValueChangedExternal) && allowShowHeader && !isAutoSave) {
             setIsDirty(true);
-            FnHideShowSaveIconForForm('show');
+            toggleOwnSaveIcon('show');
         }
     };
 
@@ -953,7 +965,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
 
             const valid = isValidForm(valuesToValidate);
             setIsDirty(valid);
-            FnHideShowSaveIconForForm(
+            toggleOwnSaveIcon(
                 valid
                     ? "show"
                     : "hide"
@@ -1014,7 +1026,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
     console.log('Y-[SettingsLibForm] renderedFormElements:', updatedAddress, renderedFormElements);
     
     return (
-        <div className='nz-wh-100 nz-settings-lib-form-container'>
+        <div ref={formContainerRef} className='nz-wh-100 nz-settings-lib-form-container'>
             {allowShowHeader && <div className='nz-form-action-header nz-sub-header'>
                 <Label uniqueName={`${uniqueName}-h`} label={headerText ? headerText : id ? "Edit Form" : "Add Form"} fontSize='14px' />
                 <div className='nz-form-header-action'>
