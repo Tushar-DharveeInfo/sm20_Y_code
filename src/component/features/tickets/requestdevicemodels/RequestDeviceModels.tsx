@@ -11,6 +11,10 @@ import { useBusinessTickets } from '@n20a/libfsdb';
 import type { ITicketDoc } from '@n20a/libfsdb';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { useCommonVariableContext } from '../../../shared/context/hooks/CommonVariableHooks';
+import { TicketsEnums } from '../../../constants/Feature';
+import { addTicketToStore } from '../allcommon/TicketsDataStore';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { ActionImage } from '../../../shared/basic/actionimage/ActionImage';
 import { IImage } from '../../../shared/allinterface/basic/IImage';
@@ -32,6 +36,8 @@ export interface IRequestShape {
     headerText?: string;
     helpTipText?: string;
     isShowHelptip?: boolean;
+    bid?: string;
+    cid?: string;
     onBack?: () => void;
     onRequestClick?: () => void;
     onSearchClick: (searchText?: string, AndOr?: "AND" | "OR", mfg?: string, eqtype?: string, pno?: string) => void;
@@ -161,9 +167,11 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
 
     const mainAppContext = useMainAppContext();
     const statusBarContext = useStatusBarContext();
+    const smDataContext = useSmDataContext();
+    const commonVariableContext = useCommonVariableContext();
     const { authSession, createActivityLog } = mainAppContext;
-    const bid = String(authSession?.bid || '0').trim();
-    const cid = String(authSession?.cid ?? '').trim();
+    const bid = String(props.bid || authSession?.bid || '0').trim();
+    const cid = String(props.cid ?? (props.bid ? '' : authSession?.cid ?? '')).trim();
     const noteby = authSession?.displayName || authSession?.username || 'User';
 
     const { createTicket } = useBusinessTickets(bid);
@@ -228,7 +236,7 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
             eqtype,
             prodno,
             moreinfo,
-            status: 'Pending',
+            status: 'New',
             daterequested: now,
             datereleased: '',
             lastupdated: now,
@@ -242,8 +250,27 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
 
             const result = await createTicket(newTicket as unknown as Record<string, unknown>);
             if (result && result.success !== false) {
+                const resultRecord = result as unknown as Record<string, unknown>;
+                const resultData = resultRecord?.data as Record<string, unknown> | undefined;
+                const createdTicketId = String(resultData?.ticketid || resultRecord?.ticketid || resultRecord?.id || ticketid).trim();
+                const createdTicket: ITicketDoc = createdTicketId === ticketid
+                    ? newTicket
+                    : { ...newTicket, ticketid: createdTicketId };
+
+                addTicketToStore(createdTicket);
+                if (smDataContext.datasets?.tickets) {
+                    smDataContext.updateDataset?.('tickets', [createdTicket, ...smDataContext.datasets.tickets]);
+                }
+                const targetFeatureId = String(props.featureId || TicketsEnums.RequestsReceived);
+                commonVariableContext.setReloadTreeFor({
+                    featureId: targetFeatureId,
+                    entId: cid || bid,
+                    dropNodeEntId: bid,
+                    timestamp: Date.now(),
+                });
+
                 try {
-                    await createActivityLogRef.current?.(`${cid || noteby} of ${bid} created ticket ${ticketid} successfully.`);
+                    await createActivityLogRef.current?.(`${cid || noteby} of ${bid} created ticket ${createdTicketId} successfully.`);
                 } catch (logErr) {
                     console.error('RequestDeviceModels: createActivityLog failed', logErr);
                 }
@@ -261,7 +288,7 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
                         MoreInfo: ''
                     }
                 }));
-                setPopupMessage(`Ticket ${ticketid} submitted successfully!`);
+                setPopupMessage(`Ticket created successfully. Ticket ID: ${createdTicketId}`);
                 setPopupOpen(true);
             } else {
                 console.error('RequestDeviceModels: createTicket failed', result?.error);

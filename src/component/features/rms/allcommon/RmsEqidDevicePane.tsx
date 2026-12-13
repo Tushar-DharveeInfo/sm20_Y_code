@@ -1,15 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EQIDEditForm } from '@n20a/libform';
 import type { IEqidDoc } from '@n20a/libfsdb';
 import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { EQIDEditFormContainer } from '../../../shared/sidebar/rms/rmscollection/EQIDEditFormContainer';
 import {
-    getAllMfg,
     getEQIDDetails,
-    getMfgEQTypes,
-    getMfgProdNo,
-    getMfgProductLine,
     setEQID,
     extractEqid,
     extractMfgAcronym,
@@ -188,23 +184,6 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [formVersion, setFormVersion] = useState<number>(0);
 
-    // SP dropdown data
-    const [mfgAcronyms, setMfgAcronyms] = useState<string[]>([]);
-    const [mfgNames, setMfgNames] = useState<string[]>([]);
-    const [acronymByMfgName, setAcronymByMfgName] = useState<Record<string, string>>({});
-    const [mfgNameByAcronym, setMfgNameByAcronym] = useState<Record<string, string>>({});
-    const [allEqTypes, setAllEqTypes] = useState<string[]>([]);
-    const [prodLinesByMfg, setProdLinesByMfg] = useState<Record<string, string[]>>({});
-    const prodLinesByMfgRef = useRef<Record<string, string[]>>({});
-    prodLinesByMfgRef.current = prodLinesByMfg;
-    const inFlightProdLinesRef = useRef<Set<string>>(new Set());
-    const [allocatedEqidsByMfg, setAllocatedEqidsByMfg] = useState<Record<string, string[]>>({});
-    const allocatedEqidsByMfgRef = useRef<Record<string, string[]>>({});
-    allocatedEqidsByMfgRef.current = allocatedEqidsByMfg;
-    const inFlightAllocatedEqidsRef = useRef<Set<string>>(new Set());
-    const acronymByMfgNameRef = useRef<Record<string, string>>({});
-    acronymByMfgNameRef.current = acronymByMfgName;
-
     const [dialog, setDialog] = useState<{
         isOpen: boolean;
         title: string;
@@ -218,107 +197,6 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
     const showDialog = useCallback((message: string, title = 'Information') => {
         setDialog({ isOpen: true, title, message });
     }, []);
-
-    // Load Manufacturers (RMS_spGetAllMfg) and EQTypes (RMS_spGetMfgEQTypes) once
-    useEffect(() => {
-        let isActive = true;
-        void getAllMfg()
-            .then((rows) => {
-                if (!isActive) return;
-                const acrSet = new Set<string>();
-                const mfgSet = new Set<string>();
-                const acrByMfg: Record<string, string> = {};
-                const mfgByAcr: Record<string, string> = {};
-                for (const row of rows) {
-                    const mfg = extractMfgName(row);
-                    const acr = extractMfgAcronym(row);
-                    if (mfg) mfgSet.add(mfg);
-                    if (acr) acrSet.add(acr);
-                    if (mfg && acr) {
-                        acrByMfg[mfg.toLowerCase()] = acr;
-                        mfgByAcr[acr.toUpperCase()] = mfg;
-                    }
-                }
-                setMfgNames([...mfgSet].sort((a, b) => a.localeCompare(b)));
-                setMfgAcronyms([...acrSet].sort((a, b) => a.localeCompare(b)));
-                setAcronymByMfgName(acrByMfg);
-                setMfgNameByAcronym(mfgByAcr);
-            })
-            .catch((err) => {
-                console.error('RmsEqidDevicePane: RMS_spGetAllMfg failed:', err);
-            });
-
-        void getMfgEQTypes('', '')
-            .then((rows) => {
-                if (!isActive) return;
-                const eqSet = new Set<string>();
-                for (const row of rows) {
-                    const val = extractEqType(row);
-                    if (val) eqSet.add(val);
-                }
-                setAllEqTypes([...eqSet].sort((a, b) => a.localeCompare(b)));
-            })
-            .catch((err) => {
-                console.error('RmsEqidDevicePane: RMS_spGetMfgEQTypes failed:', err);
-            });
-
-        return () => {
-            isActive = false;
-        };
-    }, []);
-
-    const ensureProdLinesLoaded = useCallback((mfgNameOrKey: string) => {
-        const clean = mfgNameOrKey.trim();
-        if (!clean) return [];
-        const resolvedMfg = mfgNameByAcronym[clean.toUpperCase()] || clean;
-        const normKey = resolvedMfg.toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(prodLinesByMfgRef.current, normKey)) {
-            return prodLinesByMfgRef.current[normKey] ?? [];
-        }
-        if (!inFlightProdLinesRef.current.has(normKey)) {
-            inFlightProdLinesRef.current.add(normKey);
-            void getMfgProductLine(resolvedMfg)
-                .then((rows) => {
-                    const list = Array.from(new Set(rows.map(extractProdLine).filter(Boolean)))
-                        .sort((a, b) => a.localeCompare(b));
-                    setProdLinesByMfg((prev) => ({ ...prev, [normKey]: list }));
-                })
-                .catch((err) => {
-                    console.error(`RmsEqidDevicePane: RMS_spGetMfgProductLine failed for ${resolvedMfg}:`, err);
-                })
-                .finally(() => {
-                    inFlightProdLinesRef.current.delete(normKey);
-                });
-        }
-        return [];
-    }, [mfgNameByAcronym]);
-
-    const ensureAllocatedEqidsLoaded = useCallback((mfgNameOrKey: string) => {
-        const clean = mfgNameOrKey.trim();
-        if (!clean) return [];
-        const resolvedMfg = mfgNameByAcronym[clean.toUpperCase()] || clean;
-        const normKey = resolvedMfg.toLowerCase();
-        if (Object.prototype.hasOwnProperty.call(allocatedEqidsByMfgRef.current, normKey)) {
-            return allocatedEqidsByMfgRef.current[normKey] ?? [];
-        }
-        if (!inFlightAllocatedEqidsRef.current.has(normKey)) {
-            inFlightAllocatedEqidsRef.current.add(normKey);
-            void getMfgProdNo(resolvedMfg, '', '')
-                .then((rows) => {
-                    const list = Array.from(new Set(rows.map(extractEqid).filter(Boolean)))
-                        .sort((a, b) => a.localeCompare(b));
-                    setAllocatedEqidsByMfg((prev) => ({ ...prev, [normKey]: list }));
-                })
-                .catch((err) => {
-                    console.error(`RmsEqidDevicePane: RMS_spGetMfgProdNo failed for ${resolvedMfg}:`, err);
-                    setAllocatedEqidsByMfg((prev) => ({ ...prev, [normKey]: [] }));
-                })
-                .finally(() => {
-                    inFlightAllocatedEqidsRef.current.delete(normKey);
-                });
-        }
-        return [];
-    }, [mfgNameByAcronym]);
 
     const fetchDeviceDetails = useCallback(async (targetEqid: string, showSpinner = true) => {
         const cleanEqid = targetEqid.trim();
@@ -336,17 +214,13 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
         try {
             const rows = await getEQIDDetails(cleanEqid);
             if (reqId !== requestIdRef.current) return;
-            const mapped = mapDetailsRowsToDeviceForm(rows, cleanEqid, acronymByMfgNameRef.current);
-            if (mapped.Manufacturer) {
-                ensureProdLinesLoaded(mapped.Manufacturer);
-                ensureAllocatedEqidsLoaded(mapped.Manufacturer);
-            }
+            const mapped = mapDetailsRowsToDeviceForm(rows, cleanEqid, {});
             setDeviceData(mapped);
             setFormVersion((v) => v + 1);
         } catch (err) {
             if (reqId !== requestIdRef.current) return;
             console.error(`RmsEqidDevicePane: RMS_spGetEQIDDetails failed for ${cleanEqid}:`, err);
-            setDeviceData(mapDetailsRowsToDeviceForm([], cleanEqid, acronymByMfgNameRef.current));
+            setDeviceData(mapDetailsRowsToDeviceForm([], cleanEqid, {}));
             setFormVersion((v) => v + 1);
         } finally {
             if (reqId === requestIdRef.current) {
@@ -355,7 +229,7 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
                 statusBarContextRef.current?.setLoadingLabel?.(undefined);
             }
         }
-    }, [ensureProdLinesLoaded, ensureAllocatedEqidsLoaded]);
+    }, []);
 
     useEffect(() => {
         const clean = eqid.trim();
@@ -425,28 +299,6 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
         }
     }, [deviceData, activeEqid, showDialog, fetchDeviceDetails]);
 
-    const getAcronymCb = useCallback(() => mfgAcronyms, [mfgAcronyms]);
-    const getMfgCb = useCallback(() => mfgNames, [mfgNames]);
-    const getEQIDAllocatedCb = useCallback(
-        (mfgkey: string) => {
-
-            debugger
-            const data = ensureAllocatedEqidsLoaded(mfgkey)
-            console.log('data', data)
-            console.log('RmsEqidDevicePane: EQID', data);
-            return data;
-
-        },
-        [ensureAllocatedEqidsLoaded]
-    );
-
-    const getEqTypeCb = useCallback(() => allEqTypes, [allEqTypes]);
-    const getMfgEqTypeCb = useCallback(() => allEqTypes, [allEqTypes]);
-    const getMfgProdLineCb = useCallback(
-        (mfgkey: string) => ensureProdLinesLoaded(mfgkey),
-        [ensureProdLinesLoaded]
-    );
-
     const headerTitle = useMemo(() => {
         if (!deviceData) return 'Device';
         return deviceData.MfgProdNo
@@ -478,19 +330,12 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
             >
                 <Label uniqueName={`${uniqueName}-header`} label={headerText || headerTitle} fontWeight="bold" />
             </div>
-            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-                <EQIDEditForm
-                    key={`${uniqueName}-${activeEqid}-${formVersion}`}
-                    EQIDRecord={deviceData as unknown as IEqidDoc}
-                    getAcronym={getAcronymCb}
-                    getMfg={getMfgCb}
-                    getEQIDAllocated={getEQIDAllocatedCb}
-                    getEqType={getEqTypeCb}
-                    getMfgProdLine={getMfgProdLineCb}
-                    getMfgEqType={getMfgEqTypeCb}
-                    SaveEQID={handleSaveEqidForm}
-                />
-            </div>
+            <EQIDEditFormContainer
+                style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+                formKey={`${uniqueName}-${activeEqid}-${formVersion}`}
+                eqidRecord={deviceData as unknown as IEqidDoc}
+                onSaveEQID={handleSaveEqidForm}
+            />
 
             {dialog.isOpen && (
                 <YesNoFormContainer

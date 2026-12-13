@@ -36,7 +36,7 @@ function getSkuIcon(sku: string): React.ReactNode | null {
 
 function getStatusColor(status?: string): string {
     const s = (status ?? '').trim().toLowerCase();
-    if (s === 'resolved' || s === 'accepted' || s === 'released') {
+    if (s === 'resolved' || s === 'accepted' || s === 'released' || s === 'completed') {
         return 'green';
     }
     if (s === 'in progress' || s === 'pending' || s === 'need info') {
@@ -114,6 +114,8 @@ const TicketCard: React.FC<ITicketCardProps> = ({
         displayedStatus = 'Close';
     } else if (rawStatus.toLowerCase() === 'not accepted') {
         displayedStatus = 'Not Accepted';
+    } else if (rawStatus.toLowerCase() === 'completed') {
+        displayedStatus = 'Completed';
     }
 
     let actionButton: 'Accept' | 'Close' | 'Reopen' | null = null;
@@ -128,7 +130,8 @@ const TicketCard: React.FC<ITicketCardProps> = ({
 
     const isClose = lowerStatus === 'close';
     const isNotAccepted = lowerStatus === 'not accepted';
-    const showDiscardButton = !isClose && !isNotAccepted;
+    const isCompleted = lowerStatus === 'completed';
+    const showDiscardButton = !isClose && !isNotAccepted && !isCompleted;
 
     const statusColor = getStatusColor(displayedStatus);
 
@@ -140,7 +143,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
         },
     ];
 
-    if (purchasedSkus.length > 0 || actionButton || showDiscardButton) {
+    if (purchasedSkus.length > 0 || actionButton || showDiscardButton || isCompleted) {
         fields.push({
             Name: '',
             Value: '',
@@ -170,17 +173,30 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                         })}
                     </div>
                     <div className="nz-ticket-card-actions">
-                        <button
-                            type="button"
-                            className="nz-ticket-action-btn nz-ticket-action-btn-split"
-                            title="Split ticket"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onSplit?.(ticket);
-                            }}
-                        >
-                            Split
-                        </button>
+                        {!isCompleted && (
+                            <button
+                                type="button"
+                                className="nz-ticket-action-btn nz-ticket-action-btn-split"
+                                title="Split ticket"
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onSplit?.(ticket);
+                                }}
+                            >
+                                Split
+                            </button>
+                        )}
+                        {isCompleted && (
+                            <button
+                                type="button"
+                                disabled={true}
+                                className="nz-ticket-action-btn nz-ticket-action-btn-completed"
+                                title="Completed"
+                                onClick={(e) => e.stopPropagation()}
+                            >
+                                Completed
+                            </button>
+                        )}
                         {actionButton && (
                             <button
                                 type="button"
@@ -286,7 +302,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     return (
         <CardLayout
             uniqueName={uniqueName}
-            className="nz-contact-card nz-ticket-card"
+            className={`nz-contact-card nz-ticket-card${isCompleted ? ' nz-ticket-card-completed' : ''}`}
             data={ticket}
             fields={fields}
             isSelected={isSelected}

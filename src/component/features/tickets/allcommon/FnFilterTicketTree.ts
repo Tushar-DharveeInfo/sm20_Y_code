@@ -107,7 +107,8 @@ export function filterTicketsByFeature(
                 s.startsWith("close") ||
                 s === "resolved" ||
                 s === "pending" ||
-                s === "need info"
+                s === "need info" ||
+                s === "completed"
             );
         }
         // Requests received: Open / Received / Request / New

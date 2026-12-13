@@ -1,5 +1,5 @@
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
-import { EQIDEditForm, getEqtypes } from '@n20a/libform';
+import { EQIDEditFormContainer } from '../rmscollection/EQIDEditFormContainer';
 import { IEqidDoc, useFirestore, useActivities } from '@n20a/libfsdb';
 import { useRmsContext } from '../../../context/hooks/RmsHooks';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
@@ -351,52 +351,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     }
   }, [mfgCollections.mfgMap, currentRecord?.Manufacturer]);
 
-  // getAcronym(): string[] - return mfgkey only in the dropdown (ex. "0CMS", "0GBE", etc.)
-  const getAcronym = useCallback((): string[] => {
-    return mfgCollections.mfgKeys;
-  }, [mfgCollections.mfgKeys]);
-
-  // 1. getMfg(): string[] - from cloud, populate with manufacturer names (ex. "Generic CommScope")
-  const getMfg = useCallback((): string[] => {
-    return mfgCollections.getMfg();
-  }, [mfgCollections]);
-
-  // 2. getEQIDAllocated(mfgkey: string): string[] - from cloud eqidallocated collection
-  const getEQIDAllocated = useCallback((mfgkey: string): string[] => {
-    const raw = (mfgkey || currentRecord?.Manufacturer || currentRecord?.Acronym || mfg || '').trim();
-    const allocated = Array.from(
-      new Set(mfgCollections.getEQIDAllocated(raw).map((item) => getLastValue(item)).filter(Boolean))
-    );
-    const rawCurrentEqid = String(
-      (currentRecord as any)?.EQID ||
-      currentRecord?.eqid ||
-      targetEqid ||
-      ''
-    ).trim();
-    const currentEqid = getLastValue(rawCurrentEqid);
-    if (currentEqid && !allocated.includes(currentEqid)) {
-      return [currentEqid, ...allocated];
-    }
-    return allocated;
-  }, [currentRecord?.Manufacturer, currentRecord?.Acronym, (currentRecord as any)?.EQID, currentRecord?.eqid, mfg, targetEqid, mfgCollections]);
-
-  // getEqType(): string[] - valid eqtype options
-  const getEqType = useCallback((): string[] => {
-    return getEqtypes();
-  }, []);
-
-  // 3. getMfgProdLine(mfgkey: string): string[] - from cloud mfgvsprodline collection
-  const getMfgProdLine = useCallback((mfgkey: string): string[] => {
-    const raw = (mfgkey || currentRecord?.Manufacturer || currentRecord?.Acronym || mfg || '').trim();
-    return mfgCollections.getMfgProdLine(raw);
-  }, [currentRecord?.Manufacturer, currentRecord?.Acronym, mfg, mfgCollections]);
-
-  // 4. getMfgEqType(eqtype: string): string[] - from cloud mfgvsmfgeqtype collection
-  const getMfgEqType = useCallback((eqtype: string): string[] => {
-    const key = (eqtype || currentRecord?.Eqtype || currentRecord?.MfgEqtype || '').trim();
-    return mfgCollections.getMfgEqType(key);
-  }, [currentRecord?.Eqtype, currentRecord?.MfgEqtype, mfgCollections]);
-
   const handleFormChange = useCallback(() => {
     setIsDirty(true);
   }, []);
@@ -648,28 +602,19 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         </div>
       )}
 
-      <div
+      <EQIDEditFormContainer
         className="spa-demo-section"
+        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
         onInput={handleFormChange}
         onChange={handleFormChange}
-        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
-      >
-        <EQIDEditForm
-          key={
-            isNewRecord
-              ? `new_${(activeTicket as any)?.key || 'record'}_${currentRecord?.Acronym || ''}`
-              : `${ticketId}_${(currentRecord as any)?.EQID || currentRecord?.eqid || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
-          }
-          EQIDRecord={currentRecord as unknown as IEqidDoc}
-          getAcronym={getAcronym}
-          getMfg={getMfg}
-          getEQIDAllocated={getEQIDAllocated}
-          getMfgProdLine={getMfgProdLine}
-          getEqType={getEqType}
-          getMfgEqType={getMfgEqType}
-          SaveEQID={handleFormValuesChange}
-        />
-      </div>
+        formKey={
+          isNewRecord
+            ? `new_${(activeTicket as any)?.key || 'record'}_${currentRecord?.Acronym || ''}`
+            : `${ticketId}_${(currentRecord as any)?.EQID || currentRecord?.eqid || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
+        }
+        eqidRecord={currentRecord as unknown as IEqidDoc}
+        onSaveEQID={handleFormValuesChange}
+      />
 
       {isDirty && (
         <div style={{ padding: '6px 12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', backgroundColor: '#fff' }}>

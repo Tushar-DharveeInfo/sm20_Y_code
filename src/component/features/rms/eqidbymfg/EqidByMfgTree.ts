@@ -544,11 +544,11 @@ export function buildEqidByTicketTree(
 }
 
 /**
- * Checks whether a ticket status is InProgress or Pending (case- and whitespace-insensitive).
+ * Checks whether a ticket status is InProgress, Pending, or Completed (case- and whitespace-insensitive).
  */
 export function isTicketInProgressOrPending(status?: unknown): boolean {
     const clean = String(status ?? '').trim().toLowerCase().replace(/[-_\s]+/g, '');
-    return clean === 'inprogress' || clean === 'pending';
+    return clean === 'inprogress' || clean === 'pending' || clean === 'completed';
 }
 
 interface IMfgBusinessGroup {

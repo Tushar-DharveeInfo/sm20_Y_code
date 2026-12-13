@@ -68,11 +68,13 @@ export interface ISetEqidResult {
 /* Extracts the output parameter dictionary from an MSSQL stored procedure response. */
 function extractSpOutputObject(response: IApiResponse): RmsRecord | null {
     const dataObj = (response.data && typeof response.data === 'object' ? response.data : null) as RmsRecord | null;
+    const rawObj = response as unknown as RmsRecord;
     return (
         (dataObj?.output as RmsRecord | undefined) ??
         (dataObj?.outputParams as RmsRecord | undefined) ??
-        ((response as unknown as RmsRecord)?.output as RmsRecord | undefined) ??
-        dataObj
+        (rawObj?.output as RmsRecord | undefined) ??
+        dataObj ??
+        (rawObj && (rawObj.OutputJson !== undefined || rawObj.outputJson !== undefined) ? rawObj : null)
     );
 }
 
@@ -195,7 +197,7 @@ export async function getAllMfg(forceRefresh = false): Promise<RmsRecord[]> {
         )
         .then((res) => {
             const parsed = parseSpOutputJson(res);
-            debugger
+
             cachedAllMfg = parsed;
             return parsed;
         })
@@ -234,6 +236,16 @@ export async function getMfgProdNo(
     const res = await rmsdbapiService.executeStoredProcedure(
         'RMS_spGetMfgProdNo',
         { manufacturer, MfgProdLine, MfgEQType },
+        SP_OUTPUT_PARAMS
+    );
+    return parseSpOutputJson(res);
+}
+
+/* RMS_spGetUnassignedEQIDs */
+export async function getUnassignedEQIDs(MfgAcronym: string): Promise<RmsRecord[]> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spGetUnassignedEQIDs',
+        { MfgAcronym },
         SP_OUTPUT_PARAMS
     );
     return parseSpOutputJson(res);

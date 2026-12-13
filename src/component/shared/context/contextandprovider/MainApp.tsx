@@ -51,10 +51,10 @@ function MainAppProvider({ children }: IAppContextWrapper) {
         let cancelled = false;
 
         const loadApJson = async () => {
-            const filePath = `n20-bucket-01/sm/ap/apsm.json` 
+            const filePath = `n20-bucket-01/sm/ap/apsm.json`
             const apJson = await LoadJson(filePath, downloadSingleFile);
 
-    debugger;
+            ;
             if (!apJson || cancelled) return;
 
             // The JSON uses lowercase keys (apname, value); normalize to IAp shape (apName, apValue).

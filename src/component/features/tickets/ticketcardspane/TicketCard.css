@@ -198,6 +198,30 @@
     color: #fff;
 }
 
+/* Completed (disabled status button) */
+.nz-ticket-action-btn-completed,
+.nz-ticket-action-btn-completed:disabled {
+    border: 1px solid #28a745;
+    color: #28a745;
+    background: rgba(40, 167, 69, 0.1);
+    cursor: default;
+    opacity: 0.85;
+}
+
+.nz-ticket-action-btn-completed:hover,
+.nz-ticket-action-btn-completed:disabled:hover {
+    transform: none;
+}
+
+/* Completed ticket card background */
+.nz-dynamic-card.nz-ticket-card-completed:not(.nz-dynamic-selected-card) {
+    background-color: #e8f5e9;
+}
+
+.nz-dynamic-card.nz-ticket-card-completed:not(.nz-dynamic-selected-card):hover {
+    background-color: #d7eed9;
+}
+
 .nz-ticket-status-label {
     min-width: 36px;
     text-align: right;

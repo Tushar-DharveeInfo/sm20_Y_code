@@ -497,7 +497,7 @@ export function filterBusinessRecords(
     const isFollowup = featureId === ProspectEnums.Followup || String(featureId).toLowerCase() === "followup";
     const isRecent = featureId === ProspectEnums.Recent || String(featureId).toLowerCase() === "recent";
     const isPast = featureId === ProspectEnums.Past || String(featureId).toLowerCase() === "past";
-debugger;
+    ;
 
     let latestTime: number | undefined;
     let cutoffTime: number | undefined;

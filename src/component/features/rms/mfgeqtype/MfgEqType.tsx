@@ -110,8 +110,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
             message: msg,
             showOkButton: true,
         });
-        statusBarContext?.setStatusMessage?.(msg);
-    }, [statusBarContext]);
+    }, []);
 
     const showConfirmDeleteDialog = useCallback((message: string, onYes: () => void) => {
         setConfirmDialog({
@@ -388,7 +387,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
     }, [eqtypesList, formMode, saveEqtypesList, selectedMfgEqtype, showConfirmDeleteDialog, showMessageDialog, statusBarContext]);
 
     // Tree action panel handler: Add and Delete buttons below tree
-    const handleTreeAIClick = useCallback((_e: any, actionCode?: string) => {
+    const handleTreeAIClick = useCallback((_e: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>, actionCode?: string) => {
         if (actionCode === 'add') {
             handleAddClick();
         } else if (actionCode === 'delete') {
@@ -461,7 +460,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
         }
     }, []);
 
-    const handleFormValueChange = useCallback((value: any, name?: string) => {
+    const handleFormValueChange = useCallback((value: unknown, name?: string) => {
         const lower = (name ?? '').toLowerCase();
         const val = extractComboOrStr(value);
         if (!lower || lower === 'mfgeqtype') {
@@ -682,6 +681,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                                 defaultSelectedNodeInfo={defaultSelectedNodeInfo}
                                 autoFocus={false}
                                 allowAdd={true}
+                                allowVirtual={true}
                                 allowDelete={true}
                                 disableAdd={false}
                                 disableDelete={!selectedMfgEqtype || formMode === 'add'}

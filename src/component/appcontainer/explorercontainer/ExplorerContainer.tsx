@@ -1276,6 +1276,9 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                         <div className='nz-wh-100 nz-d-flex-hv-left nz-feature-explorer-right-pane' style={{ overflow: 'hidden' }}>
                             {addTicketRequest ? <RequestDeviceModelsContainer
                                 headerText={`Add New Ticket for ${addTicketRequest.bid}${addTicketRequest.cid ? ` / ${addTicketRequest.cid}` : ""}`}
+                                featureId={explorerContainerProps.featureId}
+                                bid={addTicketRequest.bid}
+                                cid={addTicketRequest.cid}
                                 onBack={() => setAddTicketRequest(null)}
                                 formData={{ searchText: "", AndOr: "AND", Mfg: "", EqType: "", ProdNo: "", MoreInfo: "" }}
                                 onSearchClick={function (searchText?: string, AndOr?: 'AND' | 'OR', mfg?: string, eqtype?: string, pno?: string): void {
