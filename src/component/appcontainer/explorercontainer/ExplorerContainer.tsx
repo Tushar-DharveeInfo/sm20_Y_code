@@ -1,6 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { OpenSidebar24x24 } from '@n20a/libicon'
+import { Dialog } from '@mui/material'
 import { Splitter, SplitterPanel, SplitterResizeEndEvent } from 'primereact/splitter'
 import { Key } from 'rc-tree/lib/interface'
 import './ExplorerContainer.css'
@@ -27,6 +28,7 @@ import { FnIsRootBusinessNode } from '../../shared/allcommon/tree/FnIsRootBusine
 import { FnCopyToClipboard } from '../../shared/allcommon/basic/FnCopyToClipboard'
 import { useSmDataContext } from '../../shared/context/hooks/SmDataHooks'
 import { SidebarContainer } from '../sidebarcontainer/SidebarContainer'
+import { ProfileAddFormContainer } from '../../shared/sidebar/propertyformcontainer/ProfileAddFormContainer'
 import { FeatureRenderContainer } from '../featurecontainer/FeatureRenderContainer'
 import { YesNoFormContainer } from '../../shared/basic/yesnoformcontainer/YesNoFormContainer'
 import { useMainAppContext } from '../../shared/context/hooks/MainAppHooks'
@@ -455,20 +457,24 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             }
 
             if (action === 'unapproved') {
-                // unapproved, simply update record with verified = false
-                targetNode.verified = false;
-                targetNode.IsAuthorized = false;
-
                 if (isContact) {
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', parentBid, 'contacts', cid],
                             data: { monitor: false },
                             allowedKeys: ['monitor'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to update contact status']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument contact unapproved failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to update contact status']);
+                        return;
                     }
+                    targetNode.verified = false;
+                    targetNode.IsAuthorized = false;
                     if (smDataContext.datasets?.contacts) {
                         const nextContacts = smDataContext.datasets.contacts.map((c) =>
                             String(c.cid).toLowerCase() === cid.toLowerCase()
@@ -480,14 +486,22 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 } else {
                     const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', bid],
                             data: { verified: false },
                             allowedKeys: ['verified'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to update business status']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument business unapproved failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to update business status']);
+                        return;
                     }
+                    targetNode.verified = false;
+                    targetNode.IsAuthorized = false;
                     if (smDataContext.datasets?.businesses) {
                         const nextBusinesses = smDataContext.datasets.businesses.map((b) =>
                             String(b.bid).toLowerCase() === bid.toLowerCase()
@@ -498,21 +512,25 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     }
                 }
             } else if (action === 'block') {
-                // Block, simply update record with status = Blocked
-                targetNode.status = "Blocked";
-                targetNode.NodeState = "Blocked";
-                targetNode.Description = "Blocked";
-
                 if (isContact) {
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', parentBid, 'contacts', cid],
                             data: { status: "Blocked" },
                             allowedKeys: ['status'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to block contact']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument contact Blocked failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to block contact']);
+                        return;
                     }
+                    targetNode.status = "Blocked";
+                    targetNode.NodeState = "Blocked";
+                    targetNode.Description = "Blocked";
                     if (smDataContext.datasets?.contacts) {
                         const nextContacts = smDataContext.datasets.contacts.map((c) =>
                             String(c.cid).toLowerCase() === cid.toLowerCase()
@@ -524,14 +542,23 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 } else {
                     const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', bid],
                             data: { status: "Blocked" },
                             allowedKeys: ['status'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to block business']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument business Blocked failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to block business']);
+                        return;
                     }
+                    targetNode.status = "Blocked";
+                    targetNode.NodeState = "Blocked";
+                    targetNode.Description = "Blocked";
                     if (smDataContext.datasets?.businesses) {
                         const nextBusinesses = smDataContext.datasets.businesses.map((b) =>
                             String(b.bid).toLowerCase() === bid.toLowerCase()
@@ -542,21 +569,25 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     }
                 }
             } else if (action === 'delete') {
-                // Delete, simply update record with status = deleted
-                targetNode.status = "deleted";
-                targetNode.NodeState = "deleted";
-                targetNode.Description = "deleted";
-
                 if (isContact) {
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', parentBid, 'contacts', cid],
                             data: { status: "deleted" },
                             allowedKeys: ['status'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to delete contact']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument contact deleted failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to delete contact']);
+                        return;
                     }
+                    targetNode.status = "deleted";
+                    targetNode.NodeState = "deleted";
+                    targetNode.Description = "deleted";
                     if (smDataContext.datasets?.contacts) {
                         const nextContacts = smDataContext.datasets.contacts.map((c) =>
                             String(c.cid).toLowerCase() === cid.toLowerCase()
@@ -568,14 +599,23 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 } else {
                     const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
                     try {
-                        await firestore.updateDocument({
+                        const res = await firestore.updateDocument({
                             pathSegments: ['businesses', bid],
                             data: { status: "deleted" },
                             allowedKeys: ['status'],
                         });
+                        if (res && (res as { success?: boolean; error?: string }).success === false) {
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to delete business']);
+                            return;
+                        }
                     } catch (e) {
                         console.warn("firestore updateDocument business deleted failed:", e);
+                        statusBarContext?.setFetchError?.(['Failed to delete business']);
+                        return;
                     }
+                    targetNode.status = "deleted";
+                    targetNode.NodeState = "deleted";
+                    targetNode.Description = "deleted";
                     if (smDataContext.datasets?.businesses) {
                         const nextBusinesses = smDataContext.datasets.businesses.map((b) =>
                             String(b.bid).toLowerCase() === bid.toLowerCase()
@@ -1068,8 +1108,26 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             if (!targetNode) return;
 
             const action = isUnapproved ? 'unapproved' : (isBlock ? 'block' : 'delete');
+            const isContactTarget = Boolean(
+                targetNode.NodeType?.toLowerCase() === 'contact' ||
+                targetNode.treetype?.toLowerCase() === 'contact' ||
+                targetNode.NodeEntityname?.toLowerCase() === 'contact' ||
+                (targetNode.cid && targetNode.cid !== targetNode.bid)
+            );
+            const entityLabel = isContactTarget ? 'contact' : 'business';
+            const nodeName = String(
+                targetNode.Name ||
+                (typeof targetNode.title === 'string' ? targetNode.title : '') ||
+                targetNode.cid ||
+                targetNode.bid ||
+                targetNode.NodeEntID ||
+                ''
+            ).trim();
+            const actionVerb = isUnapproved ? 'unapprove' : (isBlock ? 'block' : 'delete');
+            const targetDesc = nodeName ? `${entityLabel} "${nodeName}"` : entityLabel;
+
             setPendingStatusUpdate({ targetNode, action });
-            setConfirmMessage("Are you sure you want to update status?");
+            setConfirmMessage(`Are you sure you want to ${actionVerb} ${targetDesc}?`);
             setIsConfirmOpen(true);
             return;
         }
@@ -1132,15 +1190,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 ? "contact"
                 : "business";
 
-        setProfileAddMode(mode);
-
-        const profileQa = featureQAData?.find(
-            (item) => item.Label?.toLowerCase() === "profile"
-        );
-        if (profileQa) {
-            setSelectedKebabMenuExplorer(profileQa);
-        }
-
         const fallbackNode =
             selectedNodeInfo?.node ??
             selectedNodeContext.selectedNodeExplorer ??
@@ -1155,19 +1204,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             });
         }
 
-        setIsShowSidebar(true);
-        setIsSidebar("sidebarOpen");
-
-        const sidebarVariable: ISession = {
-            VariableContext: "Optional",
-            VariableName: "Sidebar",
-            SessionValue: "1",
-        };
-        if (sessionContext.SessionList.some((s) => s.VariableName === "Sidebar")) {
-            sessionContext.UpdateRowName(sidebarVariable);
-        } else {
-            sessionContext.setSessionList([...sessionContext.SessionList, sidebarVariable]);
-        }
+        setProfileAddMode(mode);
     };
 
     const handleReloadTree = (featureId: string, entID?: string) => {
@@ -1309,7 +1346,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     <SidebarContainer
                         uniqueName={`${explorerContainerProps.uniqueName}-sidebar`}
                         isShowSidebar={isShowSidebar}
-                        profileAddMode={profileAddMode}
+                        profileAddMode={null}
                         onResetProfileAddMode={() => setProfileAddMode(null)}
                         featureQaList={featureQAData ?? []}
                         selectedNode={
@@ -1352,6 +1389,50 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 handleNoButtonClick={handleConfirmNo}
                 handleOkButtonClick={handleConfirmNo}
             />
+            <Dialog
+                open={Boolean(profileAddMode)}
+                onClose={() => setProfileAddMode(null)}
+                maxWidth="md"
+                fullWidth
+                sx={{
+                    zIndex: 1400,
+                    "& .MuiDialog-paper": {
+                        borderRadius: "8px",
+                        backgroundColor: "var(--bgfeaturepane1, #ffffff)",
+                        color: "var(--textprimary, #333333)",
+                        boxShadow: "0 8px 30px rgba(0,0,0,0.25)",
+                        maxWidth: "700px",
+                        width: "92%",
+                        height: "82vh",
+                        maxHeight: "82vh",
+                        display: "flex",
+                        flexDirection: "column",
+                        overflow: "hidden",
+                    },
+                }}
+            >
+                <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                    {profileAddMode && (
+                        <ProfileAddFormContainer
+                            uniqueName={`profile-add-popup-${explorerContainerProps.uniqueName}`}
+                            initialMode={profileAddMode}
+                            actionType="add"
+                            selectedNode={activeSelectedNode ?? (treeData?.[0] as ITreeNode | undefined)}
+                            treeData={treeData}
+                            featureId={explorerContainerProps.featureId}
+                            subTreeFeatureId={explorerContainerProps.subTreeFeatureId}
+                            showCloseButton={true}
+                            headerText={
+                                profileAddMode === "contact"
+                                    ? (selectedBusinessName ? `Add New Contact for ${selectedBusinessName}` : "Add New Contact")
+                                    : "Add New Business"
+                            }
+                            handleReloadTree={handleReloadTree}
+                            onClose={() => setProfileAddMode(null)}
+                        />
+                    )}
+                </div>
+            </Dialog>
         </div >
     )
 }

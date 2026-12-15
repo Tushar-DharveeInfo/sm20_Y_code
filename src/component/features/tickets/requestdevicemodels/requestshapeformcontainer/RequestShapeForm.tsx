@@ -41,14 +41,6 @@ export function RequestShapeForm(props: IRequestShape) {
       <h2 className="request-shape-form__title">Request Shape Form</h2>
       <div className="request-shape-form__fields">
         <EditTextControl
-          id="request-shape-search-hint"
-          name="searchText"
-          label="searchText"
-          value={requestFormData.formData.searchText}
-          placeholder="Enter search hint"
-          onChange={(value) => updateField('searchText', value)}
-        />
-        <EditTextControl
           id="request-shape-mfg"
           name="Mfg"
           label="Mfg"

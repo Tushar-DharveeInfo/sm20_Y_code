@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { EQIDEditForm } from '@n20a/libform';
+import { EqidRmsEditForm, type IRmsEqid } from '@n20a/libform';
 import type { IEqidDoc } from '@n20a/libfsdb';
 import {
     getAllMfg,
+    getEQIDDetails,
     getMfgEQTypes,
     getMfgProductLine,
     getUnassignedEQIDs,
+    buildRmsEqidFromRecord,
+    mapEqidDetailsRowsToRmsEqid,
     extractEqid,
     extractMfgAcronym,
     extractMfgName,
@@ -46,7 +49,7 @@ export interface IEQIDEditFormContainerProps {
 }
 
 /**
- * Shared container around EQIDEditForm that provides RMS stored-procedure-backed
+ * Shared container around EqidRmsEditForm that provides RMS stored-procedure-backed
  * dropdown lookups and EQID allocation resolution.
  */
 const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
@@ -76,7 +79,16 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
     const unassignedEqidsByMfgRef = useRef<Record<string, string[]>>({});
     const inFlightAllocatedEqidsRef = useRef<Set<string>>(new Set());
     const justLoadedAllocatedKeysRef = useRef<Set<string>>(new Set());
+    const lastFetchedAllocatedMfgKeyRef = useRef<string>('');
     const unassignedRecordsByEqidRef = useRef<Record<string, RmsRecord>>({});
+    const eqidDetailsCacheRef = useRef<Record<string, IRmsEqid>>({});
+    const inFlightEqidDetailsRef = useRef<Set<string>>(new Set());
+    const lastFetchedEqidRecordRef = useRef<string>('');
+    const activeRequestedEqidRef = useRef<string>('');
+    const [fetchedEqidDetails, setFetchedEqidDetails] = useState<{
+        eqid: string;
+        data: IRmsEqid;
+    } | null>(null);
 
     useEffect(() => {
         let isActive = true;
@@ -129,6 +141,52 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
         };
     }, []);
 
+    useEffect(() => {
+        const rec = (eqidRecord ?? {}) as unknown as Record<string, unknown>;
+        const propEqid = String(rec.EQID || rec.eqid || '').trim();
+        if (!propEqid) {
+            setFetchedEqidDetails(null);
+            return;
+        }
+        const upperEqid = propEqid.toUpperCase();
+        activeRequestedEqidRef.current = upperEqid;
+
+        let isActive = true;
+        if (!inFlightEqidDetailsRef.current.has(upperEqid)) {
+            inFlightEqidDetailsRef.current.add(upperEqid);
+            void getEQIDDetails(propEqid, true)
+                .then((rows) => {
+                    if (!rows || !rows.length) return;
+                    const mapped = mapEqidDetailsRowsToRmsEqid(rows, propEqid, acronymByMfgName);
+                    eqidDetailsCacheRef.current[upperEqid] = mapped;
+                    if (isActive && activeRequestedEqidRef.current === upperEqid) {
+                        setFetchedEqidDetails({ eqid: upperEqid, data: mapped });
+                    }
+                })
+                .catch((err) => {
+                    console.error(`EQIDEditFormContainer: RMS_spGetEQIDDetails failed for ${propEqid}:`, err);
+                })
+                .finally(() => {
+                    inFlightEqidDetailsRef.current.delete(upperEqid);
+                });
+        } else {
+            void getEQIDDetails(propEqid, true)
+                .then((rows) => {
+                    if (!isActive || !rows || !rows.length) return;
+                    const mapped = mapEqidDetailsRowsToRmsEqid(rows, propEqid, acronymByMfgName);
+                    eqidDetailsCacheRef.current[upperEqid] = mapped;
+                    if (activeRequestedEqidRef.current === upperEqid) {
+                        setFetchedEqidDetails({ eqid: upperEqid, data: mapped });
+                    }
+                })
+                .catch(() => undefined);
+        }
+
+        return () => {
+            isActive = false;
+        };
+    }, [eqidRecord, acronymByMfgName]);
+
     const ensureProdLinesLoaded = useCallback(
         (mfgNameOrKey: string): string[] => {
             const raw = (mfgNameOrKey || '').trim();
@@ -177,10 +235,15 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 .toUpperCase();
             const cacheKey = resolvedAcronym.toLowerCase();
 
-            if (justLoadedAllocatedKeysRef.current.has(cacheKey)) {
+            if (
+                lastFetchedAllocatedMfgKeyRef.current === cacheKey &&
+                (justLoadedAllocatedKeysRef.current.has(cacheKey) ||
+                    cacheKey in allocatedEqidsByMfgRef.current)
+            ) {
                 return allocatedEqidsByMfgRef.current[cacheKey] ?? [];
             }
 
+            lastFetchedAllocatedMfgKeyRef.current = cacheKey;
             if (!inFlightAllocatedEqidsRef.current.has(cacheKey)) {
                 inFlightAllocatedEqidsRef.current.add(cacheKey);
                 void getUnassignedEQIDs(resolvedAcronym)
@@ -236,13 +299,27 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
         [acronymByMfgName]
     );
 
-    const resolvedEqidRecord = useMemo(() => {
-        const rec = eqidRecord as unknown as Record<string, unknown>;
-        const rawMfg = String(rec.Manufacturer || '').trim();
-        const rawAcronym = String(rec.Acronym || '').trim();
+    const resolvedEqidRecord = useMemo((): IRmsEqid => {
+        const baseRec = (eqidRecord ?? {}) as unknown as Record<string, unknown>;
+        const baseEqid = String(baseRec.EQID || baseRec.eqid || '').trim().toUpperCase();
+        const detailsOverlay =
+            fetchedEqidDetails &&
+                (!baseEqid || fetchedEqidDetails.eqid === baseEqid || activeRequestedEqidRef.current === fetchedEqidDetails.eqid)
+                ? fetchedEqidDetails.data
+                : null;
+        const rmsRec = detailsOverlay ?? buildRmsEqidFromRecord(baseRec, baseEqid);
+
+        const rawMfg = String(rmsRec.Basic?.Manufacturer || '').trim();
+        const rawAcronym = String(rmsRec.Basic?.Acronym || '').trim();
         const parsedMfg = parseMfgDisplay(rawMfg);
         const parsedAcr = parseMfgDisplay(rawAcronym);
-        const acrKey = (parsedAcr.acronym || parsedAcr.mfgName || parsedMfg.acronym || acronymByMfgName[parsedMfg.mfgName.toLowerCase()] || '').toUpperCase();
+        const acrKey = (
+            parsedAcr.acronym ||
+            parsedAcr.mfgName ||
+            parsedMfg.acronym ||
+            acronymByMfgName[parsedMfg.mfgName.toLowerCase()] ||
+            ''
+        ).toUpperCase();
         const mfgKey = (parsedMfg.mfgName || mfgNameByAcronym[acrKey] || '').toLowerCase();
         const display =
             (acrKey && displayByAcronym[acrKey]) ||
@@ -251,13 +328,16 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
 
         if (display && (rawAcronym !== display || rawMfg !== display)) {
             return {
-                ...eqidRecord,
-                Acronym: display,
-                Manufacturer: display,
-            } as IEqidDoc;
+                ...rmsRec,
+                Basic: {
+                    ...rmsRec.Basic,
+                    Acronym: display,
+                    Manufacturer: display,
+                },
+            };
         }
-        return eqidRecord;
-    }, [eqidRecord, acronymByMfgName, mfgNameByAcronym, displayByAcronym, displayByMfgName]);
+        return rmsRec;
+    }, [eqidRecord, fetchedEqidDetails, acronymByMfgName, mfgNameByAcronym, displayByAcronym, displayByMfgName]);
 
     const getAcronym = useCallback(() => mfgDropdownOptions, [mfgDropdownOptions]);
     const getMfg = useCallback(() => mfgDropdownOptions, [mfgDropdownOptions]);
@@ -276,30 +356,39 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
         },
         [displayByAcronym, mfgNameByAcronym, displayByMfgName]
     );
-    const getEQIDAllocated = useCallback(
-        (mfgkey: string) => {
-            const cleanKey = (mfgkey || '').trim();
-            const firstPart = cleanKey.includes('-') ? cleanKey.split('-')[0].trim() : cleanKey;
-            console.log('firstPart getEQIDAllocated', firstPart, mfgkey)
-            const data = ensureAllocatedEqidsLoaded(firstPart);
-            console.log('data getEQIDAllocated', data)
-            return data;
-        },
-        [ensureAllocatedEqidsLoaded, allocatedEqidsByMfg]
-    );
-    const getEQIDNotAllocated = useCallback(
-        (mfgkey: string): string[] => {
-            const cleanKey = (mfgkey || '').trim();
-            if (!cleanKey) return [];
-            const firstPart = cleanKey.includes('-') ? cleanKey.split('-')[0].trim() : cleanKey;
-            const resolvedAcronym = (
-                acronymByMfgName[firstPart.toLowerCase()] || firstPart
+    const resolveMfgKey = useCallback(
+        (mfgkey: string): string => {
+            const raw = (mfgkey || '').trim();
+            if (!raw) return '';
+            const parsed = parseMfgDisplay(raw);
+            return (
+                parsed.acronym ||
+                acronymByMfgName[parsed.mfgName.toLowerCase()] ||
+                parsed.mfgName ||
+                raw
             )
                 .trim()
                 .toUpperCase();
+        },
+        [acronymByMfgName]
+    );
+    const getEQIDAllocated = useCallback(
+        (mfgkey: string) => {
+            console.log('getEQIDAllocated called with mfgkey:', mfgkey);
+            const resolvedAcronym = resolveMfgKey(mfgkey);
+            if (!resolvedAcronym) return [];
+            return ensureAllocatedEqidsLoaded(resolvedAcronym);
+        },
+        [ensureAllocatedEqidsLoaded, resolveMfgKey, allocatedEqidsByMfg]
+    );
+    const getEQIDNotAllocated = useCallback(
+        (mfgkey: string): string[] => {
+            console.log('getEQIDNotAllocated called with mfgkey:', mfgkey);
+            const resolvedAcronym = resolveMfgKey(mfgkey);
+            if (!resolvedAcronym) return [];
             return unassignedEqidsByMfgRef.current[resolvedAcronym.toLowerCase()] ?? [];
         },
-        [acronymByMfgName, allocatedEqidsByMfg]
+        [resolveMfgKey, allocatedEqidsByMfg]
     );
     const getEqType = useCallback(() => allEqTypes, [allEqTypes]);
     const getMfgEqType = useCallback(() => allEqTypes, [allEqTypes]);
@@ -309,14 +398,59 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
     );
 
     const getEQIDRecord = useCallback(
-        (targetEqid: string): IEqidDoc => {
+        (targetEqid: string): IRmsEqid => {
             const cleanEqid = (targetEqid || '').trim();
+            const upperEqid = cleanEqid.toUpperCase();
+            activeRequestedEqidRef.current = upperEqid;
+
+            if (
+                upperEqid &&
+                upperEqid !== lastFetchedEqidRecordRef.current &&
+                !inFlightEqidDetailsRef.current.has(upperEqid)
+            ) {
+                lastFetchedEqidRecordRef.current = upperEqid;
+                inFlightEqidDetailsRef.current.add(upperEqid);
+                void getEQIDDetails(cleanEqid, true)
+                    .then((rows) => {
+                        if (!rows || !rows.length) return;
+                        const mapped = mapEqidDetailsRowsToRmsEqid(rows, cleanEqid, acronymByMfgName);
+                        eqidDetailsCacheRef.current[upperEqid] = mapped;
+                        if (activeRequestedEqidRef.current === upperEqid) {
+                            setFetchedEqidDetails({ eqid: upperEqid, data: mapped });
+                        }
+                    })
+                    .catch((err) => {
+                        console.error(`EQIDEditFormContainer: RMS_spGetEQIDDetails failed for ${cleanEqid}:`, err);
+                    })
+                    .finally(() => {
+                        inFlightEqidDetailsRef.current.delete(upperEqid);
+                    });
+            }
+
+            const cachedDetails = upperEqid ? eqidDetailsCacheRef.current[upperEqid] : undefined;
+            if (cachedDetails) {
+                const cachedMfg = String(cachedDetails.Basic?.Manufacturer || '').trim();
+                const cachedAcr = String(cachedDetails.Basic?.Acronym || '').trim();
+                const acrKey = (cachedAcr || acronymByMfgName[cachedMfg.toLowerCase()] || '').toUpperCase();
+                const display =
+                    (acrKey && displayByAcronym[acrKey]) ||
+                    formatMfgDisplay(acrKey, cachedMfg);
+                return {
+                    ...cachedDetails,
+                    EQID: cleanEqid || cachedDetails.EQID,
+                    Basic: {
+                        ...cachedDetails.Basic,
+                        ...(display ? { Acronym: display, Manufacturer: display } : {}),
+                    },
+                };
+            }
+
             const prefix = cleanEqid.length > 3 ? cleanEqid.slice(0, -3).toUpperCase() : '';
-            const recAcrRaw = String((resolvedEqidRecord as unknown as Record<string, unknown>)?.Acronym || '').trim();
+            const recAcrRaw = String(resolvedEqidRecord.Basic?.Acronym || '').trim();
             const parsedRecAcr = parseMfgDisplay(recAcrRaw);
             const recAcronym = (parsedRecAcr.acronym || parsedRecAcr.mfgName).toUpperCase();
             const acronym = prefix || recAcronym;
-            const matchedRow = cleanEqid ? unassignedRecordsByEqidRef.current[cleanEqid.toUpperCase()] : undefined;
+            const matchedRow = upperEqid ? unassignedRecordsByEqidRef.current[upperEqid] : undefined;
             if (!matchedRow && acronym) {
                 ensureAllocatedEqidsLoaded(acronym);
             }
@@ -324,7 +458,7 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
             const matchedMfg = matchedRow ? extractMfgName(matchedRow) : '';
             const matchedAcronym = matchedRow ? extractMfgAcronym(matchedRow) : '';
             const finalAcr = (matchedAcronym || acronym || recAcronym || '').toUpperCase();
-            const finalMfg = matchedMfg || resolvedMfg || String((resolvedEqidRecord as unknown as Record<string, unknown>)?.Manufacturer || '');
+            const finalMfg = matchedMfg || resolvedMfg || String(resolvedEqidRecord.Basic?.Manufacturer || '');
             const display =
                 (finalAcr && displayByAcronym[finalAcr]) ||
                 formatMfgDisplay(finalAcr, parseMfgDisplay(finalMfg).mfgName);
@@ -334,39 +468,64 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
             const matchedDesc = matchedRow ? extractMfgDesc(matchedRow) : '';
 
             return {
-                ...(resolvedEqidRecord || {}),
-                ...(matchedRow || {}),
+                ...resolvedEqidRecord,
                 EQID: cleanEqid,
-                eqid: cleanEqid,
-                Acronym: display || finalAcr,
-                Manufacturer: display || finalMfg,
-                ...(matchedProdLine ? { MfgProdLine: matchedProdLine } : {}),
-                ...(matchedEqType ? { Eqtype: matchedEqType, MfgEqtype: matchedEqType, MfgEQType: matchedEqType } : {}),
-                ...(matchedProdNo ? { MfgProdNo: matchedProdNo } : {}),
-                ...(matchedDesc ? { MfgDesc: matchedDesc } : {}),
-            } as unknown as IEqidDoc;
+                Basic: {
+                    ...resolvedEqidRecord.Basic,
+                    Acronym: display || finalAcr,
+                    Manufacturer: display || finalMfg,
+                    ...(matchedProdLine ? { MfgProdLine: matchedProdLine } : {}),
+                    ...(matchedEqType ? { MfgEqtype: matchedEqType, MfgEQType: matchedEqType } : {}),
+                    ...(matchedProdNo ? { MfgProdNo: matchedProdNo } : {}),
+                    ...(matchedDesc ? { MfgDesc: matchedDesc } : {}),
+                },
+            };
         },
-        [resolvedEqidRecord, mfgNameByAcronym, displayByAcronym, ensureAllocatedEqidsLoaded]
+        [resolvedEqidRecord, acronymByMfgName, mfgNameByAcronym, displayByAcronym, ensureAllocatedEqidsLoaded]
     );
 
     const handleSaveEQID = useCallback(
-        (updatedRecord: IEqidDoc) => {
-            const rec = (updatedRecord ?? {}) as unknown as Record<string, unknown>;
-            const parsedMfg = parseMfgDisplay(String(rec.Manufacturer || ''));
-            const parsedAcr = parseMfgDisplay(String(rec.Acronym || ''));
+        (updatedRecord: IRmsEqid) => {
+            debugger
+            const parsedMfg = parseMfgDisplay(String(updatedRecord?.Basic?.Manufacturer || ''));
+            const parsedAcr = parseMfgDisplay(String(updatedRecord?.Basic?.Acronym || ''));
             const acr = (parsedAcr.acronym || parsedMfg.acronym || parsedAcr.mfgName || '').trim();
             const mfg = (parsedMfg.mfgName || (acr ? mfgNameByAcronym[acr.toUpperCase()] : '') || '').trim();
-            onSaveEQID({
-                ...updatedRecord,
+            const eqidVal = String(updatedRecord?.EQID || '').trim();
+            if (eqidVal) {
+                delete eqidDetailsCacheRef.current[eqidVal.toUpperCase()];
+            }
+            const eqTypeVal = String(updatedRecord?.Basic?.MfgEQType || updatedRecord?.Basic?.MfgEqtype || '').trim();
+            const cleanedBasic = {
+                ...(updatedRecord.Basic || {}),
                 ...(acr ? { Acronym: acr } : {}),
                 ...(mfg ? { Manufacturer: mfg } : {}),
-            } as IEqidDoc);
+                ...(eqTypeVal ? { MfgEQType: eqTypeVal, MfgEqtype: eqTypeVal } : {}),
+            };
+            onSaveEQID({
+                ...(updatedRecord as unknown as Record<string, unknown>),
+                ...cleanedBasic,
+                ...(updatedRecord.Dimensions || {}),
+                ...(updatedRecord.Weight || {}),
+                ...(updatedRecord.Power || {}),
+                ...(updatedRecord.Thermal || {}),
+                ...(updatedRecord.Temperature || {}),
+                ...(updatedRecord.Rack || {}),
+                ...(updatedRecord.Progress || {}),
+                Basic: cleanedBasic,
+                URL: updatedRecord.URL ?? [],
+                URLJson: updatedRecord.URL ?? [],
+                ...(eqidVal ? { EQID: eqidVal, eqid: eqidVal } : {}),
+                ...(acr ? { Acronym: acr } : {}),
+                ...(mfg ? { Manufacturer: mfg } : {}),
+                ...(eqTypeVal ? { MfgEQType: eqTypeVal, MfgEqtype: eqTypeVal, Eqtype: eqTypeVal } : {}),
+            } as unknown as IEqidDoc);
         },
         [mfgNameByAcronym, onSaveEQID]
     );
 
     const formElement = (
-        <EQIDEditForm
+        <EqidRmsEditForm
             key={formKey}
             EQIDRecord={resolvedEqidRecord}
             getEQIDRecord={getEQIDRecord}

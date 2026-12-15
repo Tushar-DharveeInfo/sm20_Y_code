@@ -1,3 +1,4 @@
+import type { IRmsEqid } from '@n20a/libform';
 import { rmsdbapiService, IApiResponse } from '../../eqmart/RmsDbApi';
 import { fileServerApi } from '../../eqmart/fileServerApi';
 
@@ -430,6 +431,623 @@ export async function setEQID(params: ISetEqidParams): Promise<ISetEqidResult> {
     const parsed = parseSpSetResult(res, 'Failed to save EQID details.');
     if (parsed.success && params.EQID) {
         cachedEqidDetails.delete(params.EQID.trim().toUpperCase());
+    }
+    return parsed;
+}
+
+const toNum = (val: unknown, fallback = 0): number => {
+    if (typeof val === 'number') return Number.isFinite(val) ? val : fallback;
+    if (val === null || val === undefined || val === '') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+};
+
+const toBit = (val: unknown): number => {
+    if (typeof val === 'boolean') return val ? 1 : 0;
+    if (typeof val === 'number') return val ? 1 : 0;
+    const s = String(val ?? '').trim().toLowerCase();
+    return s === '1' || s === 'true' || s === 'yes' ? 1 : 0;
+};
+
+const toBool = (val: unknown): boolean => toBit(val) === 1;
+
+const toStr = (val: unknown, fallback = ''): string =>
+    val === null || val === undefined ? fallback : String(val).trim();
+
+const DEVICE_ATTRIBUTES_ORDER = [
+    'Card',
+    'Module',
+    'Chassis',
+    'RackMountable',
+    'Slot',
+    'Stackable',
+    'Rack',
+    'zModule',
+    'zLogical',
+    'zAccessory',
+    'zRackAccessory',
+    'PDU',
+    'PatchPanel',
+    'Server',
+    'Cooling',
+    'NoAttributes',
+    'BladeServer',
+    'Enclosure',
+    'Switch',
+    'Storage',
+] as const;
+
+function encodeDeviceAttributeBitmask(val: unknown): string {
+    if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (/^[01]{20}$/.test(trimmed)) return trimmed;
+    }
+    let names: string[] = [];
+    if (Array.isArray(val)) {
+        names = val.map((v) => String(v ?? '').trim()).filter(Boolean);
+    } else if (typeof val === 'string' && val.trim()) {
+        const trimmed = val.trim();
+        if (trimmed.startsWith('[')) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (Array.isArray(parsed)) {
+                    names = parsed.map((v) => String(v ?? '').trim()).filter(Boolean);
+                }
+            } catch {
+                // fallback to comma split
+            }
+        }
+        if (names.length === 0) {
+            names = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+        }
+    }
+    const selected = new Set(names.map((n) => n.toLowerCase()));
+    return DEVICE_ATTRIBUTES_ORDER.map((attr) => (selected.has(attr.toLowerCase()) ? '1' : '0')).join('');
+}
+
+function decodeDeviceAttributeToJson(val: unknown, attrObj?: Record<string, unknown>): string {
+    if (typeof val === 'string') {
+        const trimmed = val.trim();
+        if (/^[01]{20}$/.test(trimmed)) {
+            const matched = DEVICE_ATTRIBUTES_ORDER.filter((_, idx) => trimmed[idx] === '1');
+            return JSON.stringify(matched);
+        }
+        if (trimmed.startsWith('[')) {
+            return trimmed;
+        }
+        if (trimmed) {
+            const parts = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
+            return JSON.stringify(parts);
+        }
+    } else if (Array.isArray(val)) {
+        return JSON.stringify(val.map((v) => String(v ?? '').trim()).filter(Boolean));
+    }
+
+    if (attrObj) {
+        const matched = DEVICE_ATTRIBUTES_ORDER.filter((attr) => {
+            const foundKey = Object.keys(attrObj).find((k) => k.toLowerCase() === attr.toLowerCase());
+            return foundKey ? toBool(attrObj[foundKey]) : false;
+        });
+        if (matched.length > 0) {
+            return JSON.stringify(matched);
+        }
+    }
+    return '[]';
+}
+
+function pickFieldCI(obj: Record<string, unknown>, ...keys: string[]): unknown {
+    for (const key of keys) {
+        if (obj[key] !== undefined && obj[key] !== null) return obj[key];
+        const lower = key.toLowerCase();
+        const found = Object.keys(obj).find((k) => k.toLowerCase() === lower);
+        if (found && obj[found] !== undefined && obj[found] !== null) return obj[found];
+    }
+    return undefined;
+}
+
+const formatSpDateTime = (val: unknown): string => {
+    if (!val) return '';
+    if (val instanceof Date) {
+        if (Number.isNaN(val.getTime())) return '';
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${val.getFullYear()}-${pad(val.getMonth() + 1)}-${pad(val.getDate())} ${pad(val.getHours())}:${pad(val.getMinutes())}:${pad(val.getSeconds())}`;
+    }
+    const raw = String(val).trim();
+    if (!raw) return '';
+    const d = new Date(raw);
+    if (!Number.isNaN(d.getTime()) && raw.includes('T')) {
+        const pad = (n: number) => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+    return raw;
+};
+
+function parseJsonSection(raw: unknown): RmsRecord | null {
+    if (!raw) return null;
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return null;
+        try {
+            return parseJsonSection(JSON.parse(trimmed));
+        } catch {
+            return null;
+        }
+    }
+    if (Array.isArray(raw)) {
+        const first = raw[0];
+        return first && typeof first === 'object' ? (first as RmsRecord) : null;
+    }
+    if (typeof raw === 'object') {
+        return raw as RmsRecord;
+    }
+    return null;
+}
+
+export interface IRmsUrlItem {
+    URL: string;
+    Remarks: string;
+    isDeleted: number;
+}
+
+export function parseUrlJsonArray(raw: unknown): IRmsUrlItem[] {
+    if (!raw) return [];
+    let list: unknown[] = [];
+    if (typeof raw === 'string') {
+        const trimmed = raw.trim();
+        if (!trimmed) return [];
+        try {
+            const parsed = JSON.parse(trimmed);
+            if (Array.isArray(parsed)) list = parsed;
+            else if (parsed && typeof parsed === 'object') list = [parsed];
+        } catch {
+            return [];
+        }
+    } else if (Array.isArray(raw)) {
+        list = raw;
+    } else if (typeof raw === 'object') {
+        list = [raw];
+    }
+    return list
+        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+        .map((item) => ({
+            URL: toStr(pickFieldCI(item, 'URL', 'url')),
+            Remarks: toStr(pickFieldCI(item, 'Remarks', 'remarks')),
+            isDeleted: toBit(pickFieldCI(item, 'isDeleted', 'isdeleted')),
+        }));
+}
+
+/**
+ * Converts a flat record (such as from mapEqidDetailsRowsToFullRecord or IEqidDoc)
+ * into a complete IRmsEqid object required by EqidRmsEditForm.
+ */
+export function buildRmsEqidFromRecord(
+    source: Record<string, unknown> = {},
+    fallbackEqid = ''
+): IRmsEqid {
+    const eqid = toStr(pickFieldCI(source, 'EQID', 'eqid'), fallbackEqid);
+    const basicSrc = (parseJsonSection(source.Basic) ?? source) as Record<string, unknown>;
+    const dimSrc = (parseJsonSection(source.Dimensions) ?? source) as Record<string, unknown>;
+    const wtSrc = (parseJsonSection(source.Weight) ?? source) as Record<string, unknown>;
+    const pwrSrc = (parseJsonSection(source.Power) ?? source) as Record<string, unknown>;
+    const thermSrc = (parseJsonSection(source.Thermal) ?? source) as Record<string, unknown>;
+    const tempSrc = (parseJsonSection(source.Temperature) ?? source) as Record<string, unknown>;
+    const rackSrc = (parseJsonSection(source.Rack) ?? source) as Record<string, unknown>;
+    const progSrc = (parseJsonSection(source.Progress) ?? source) as Record<string, unknown>;
+
+    const eqTypeVal = toStr(
+        pickFieldCI(basicSrc, 'MfgEQType', 'MfgEqtype', 'Eqtype') ??
+            pickFieldCI(source, 'MfgEQType', 'MfgEqtype', 'Eqtype')
+    );
+    const acronymVal = toStr(
+        pickFieldCI(basicSrc, 'Acronym') ?? pickFieldCI(source, 'Acronym'),
+        eqid.length > 3 ? eqid.slice(0, -3) : ''
+    );
+    const attrRaw = pickFieldCI(progSrc, 'DeviceAttribute', 'Attributes') ?? pickFieldCI(source, 'DeviceAttribute', 'Attributes');
+    const deviceAttr = decodeDeviceAttributeToJson(attrRaw, source);
+
+    return {
+        Readonly: toBool(pickFieldCI(source, 'Readonly', 'readonly')),
+        EQID: eqid,
+        Basic: {
+            Acronym: acronymVal,
+            Manufacturer: toStr(pickFieldCI(basicSrc, 'Manufacturer') ?? pickFieldCI(source, 'Manufacturer')),
+            MfgProdLine: toStr(pickFieldCI(basicSrc, 'MfgProdLine') ?? pickFieldCI(source, 'MfgProdLine')),
+            MfgEQType: eqTypeVal,
+            MfgEqtype: eqTypeVal,
+            MfgProdNo: toStr(pickFieldCI(basicSrc, 'MfgProdNo') ?? pickFieldCI(source, 'MfgProdNo')),
+            MfgDesc: toStr(pickFieldCI(basicSrc, 'MfgDesc') ?? pickFieldCI(source, 'MfgDesc')),
+        },
+        URL: parseUrlJsonArray(source.URL ?? source.URLJson),
+        Dimensions: {
+            DimUnits: toStr(pickFieldCI(dimSrc, 'DimUnits') ?? pickFieldCI(source, 'DimUnits'), 'Inch'),
+            Ht: toNum(pickFieldCI(dimSrc, 'Ht') ?? pickFieldCI(source, 'Ht'), 0),
+            Wd: toNum(pickFieldCI(dimSrc, 'Wd') ?? pickFieldCI(source, 'Wd'), 0),
+            Dp: toNum(pickFieldCI(dimSrc, 'Dp') ?? pickFieldCI(source, 'Dp'), 0),
+            isEstimatedDimension: toBit(pickFieldCI(dimSrc, 'isEstimatedDimension') ?? pickFieldCI(source, 'isEstimatedDimension')),
+            RU: toNum(pickFieldCI(dimSrc, 'RU', 'RUNeeded') ?? pickFieldCI(source, 'RU', 'RUNeeded'), 0),
+            Scale: toNum(pickFieldCI(dimSrc, 'Scale') ?? pickFieldCI(source, 'Scale'), 16),
+        },
+        Weight: {
+            WtUnits: toStr(pickFieldCI(wtSrc, 'WtUnits') ?? pickFieldCI(source, 'WtUnits'), 'lb'),
+            Wt: toNum(pickFieldCI(wtSrc, 'Wt', 'Weight') ?? pickFieldCI(source, 'Wt', 'Weight'), 0),
+            isEstimatedWt: toBit(pickFieldCI(wtSrc, 'isEstimatedWt') ?? pickFieldCI(source, 'isEstimatedWt')),
+        },
+        Power: {
+            PowerUnits: toStr(pickFieldCI(pwrSrc, 'PowerUnits') ?? pickFieldCI(source, 'PowerUnits'), 'W'),
+            PowerMin: toNum(pickFieldCI(pwrSrc, 'PowerMin') ?? pickFieldCI(source, 'PowerMin'), 0),
+            PowerMax: toNum(pickFieldCI(pwrSrc, 'PowerMax') ?? pickFieldCI(source, 'PowerMax'), 0),
+            PowerAvg: toNum(pickFieldCI(pwrSrc, 'PowerAvg') ?? pickFieldCI(source, 'PowerAvg'), 0),
+            isEstimatedPower: toBit(pickFieldCI(pwrSrc, 'isEstimatedPower') ?? pickFieldCI(source, 'isEstimatedPower')),
+            VoltUnits: toStr(pickFieldCI(pwrSrc, 'VoltUnits', 'IVoltUnits') ?? pickFieldCI(source, 'VoltUnits', 'IVoltUnits'), 'V'),
+            VoltMin: toNum(pickFieldCI(pwrSrc, 'VoltMin') ?? pickFieldCI(source, 'VoltMin'), 0),
+            VoltMax: toNum(pickFieldCI(pwrSrc, 'VoltMax') ?? pickFieldCI(source, 'VoltMax'), 0),
+            AmpUnits: toStr(pickFieldCI(pwrSrc, 'AmpUnits') ?? pickFieldCI(source, 'AmpUnits'), 'A'),
+            AmpMin: toNum(pickFieldCI(pwrSrc, 'AmpMin', 'Amp') ?? pickFieldCI(source, 'AmpMin', 'Amp'), 0),
+            PowerLoadCapacity: toNum(pickFieldCI(pwrSrc, 'PowerLoadCapacity') ?? pickFieldCI(source, 'PowerLoadCapacity'), 0),
+            isEstimatedPowerLoad: toBit(pickFieldCI(pwrSrc, 'isEstimatedPowerLoad') ?? pickFieldCI(source, 'isEstimatedPowerLoad')),
+        },
+        Thermal: {
+            HeatUnits: toStr(pickFieldCI(thermSrc, 'HeatUnits', 'HDUnits') ?? pickFieldCI(source, 'HeatUnits', 'HDUnits'), 'BTU/Hr'),
+            HeatMin: toNum(pickFieldCI(thermSrc, 'HeatMin') ?? pickFieldCI(source, 'HeatMin'), 0),
+            HeatMax: toNum(pickFieldCI(thermSrc, 'HeatMax') ?? pickFieldCI(source, 'HeatMax'), 0),
+            HeatAvg: toNum(pickFieldCI(thermSrc, 'HeatAvg') ?? pickFieldCI(source, 'HeatAvg'), 0),
+            isEstimatedHeat: toBit(pickFieldCI(thermSrc, 'isEstimatedHeat') ?? pickFieldCI(source, 'isEstimatedHeat')),
+        },
+        Temperature: {
+            TemperatureUnits: toStr(pickFieldCI(tempSrc, 'TemperatureUnits') ?? pickFieldCI(source, 'TemperatureUnits'), 'F'),
+            TemperatureMin: toNum(pickFieldCI(tempSrc, 'TemperatureMin') ?? pickFieldCI(source, 'TemperatureMin'), 0),
+            TemperatureMax: toNum(pickFieldCI(tempSrc, 'TemperatureMax') ?? pickFieldCI(source, 'TemperatureMax'), 0),
+            TemperatureAvg: toNum(pickFieldCI(tempSrc, 'TemperatureAvg') ?? pickFieldCI(source, 'TemperatureAvg'), 0),
+        },
+        Rack: {
+            RackType: toStr(pickFieldCI(rackSrc, 'RackType') ?? pickFieldCI(source, 'RackType')),
+            TotalRU: toNum(pickFieldCI(rackSrc, 'TotalRU') ?? pickFieldCI(source, 'TotalRU'), 0),
+            InsideWidth: toNum(pickFieldCI(rackSrc, 'InsideWidth') ?? pickFieldCI(source, 'InsideWidth'), 0),
+            Color: toStr(pickFieldCI(rackSrc, 'Color', 'AVLColor') ?? pickFieldCI(source, 'Color', 'AVLColor')),
+            DimA: toNum(pickFieldCI(rackSrc, 'DimA', 'A') ?? pickFieldCI(source, 'DimA', 'A'), 0),
+            DimB: toNum(pickFieldCI(rackSrc, 'DimB', 'B') ?? pickFieldCI(source, 'DimB', 'B'), 0),
+            DimC: toNum(pickFieldCI(rackSrc, 'DimC', 'C') ?? pickFieldCI(source, 'DimC', 'C'), 0),
+            DimD: toNum(pickFieldCI(rackSrc, 'DimD', 'D') ?? pickFieldCI(source, 'DimD', 'D'), 0),
+            DimE: toNum(pickFieldCI(rackSrc, 'DimE', 'E') ?? pickFieldCI(source, 'DimE', 'E'), 0),
+            DimF: toNum(pickFieldCI(rackSrc, 'DimF', 'F') ?? pickFieldCI(source, 'DimF', 'F'), 0),
+            DimFService: toNum(pickFieldCI(rackSrc, 'DimFService', 'F_Services') ?? pickFieldCI(source, 'DimFService', 'F_Services'), 0),
+            DimG: toNum(pickFieldCI(rackSrc, 'DimG', 'G') ?? pickFieldCI(source, 'DimG', 'G'), 0),
+            DimH: toNum(pickFieldCI(rackSrc, 'DimH', 'H') ?? pickFieldCI(source, 'DimH', 'H'), 0),
+            DimI: toNum(pickFieldCI(rackSrc, 'DimI', 'I') ?? pickFieldCI(source, 'DimI', 'I'), 0),
+            DimJ: toNum(pickFieldCI(rackSrc, 'DimJ', 'J') ?? pickFieldCI(source, 'DimJ', 'J'), 0),
+            DimR: toNum(pickFieldCI(rackSrc, 'DimR', 'R') ?? pickFieldCI(source, 'DimR', 'R'), 0),
+            DimRService: toNum(pickFieldCI(rackSrc, 'DimRService', 'R_Services') ?? pickFieldCI(source, 'DimRService', 'R_Services'), 0),
+            RackLoadUnits: toStr(pickFieldCI(rackSrc, 'RackLoadUnits', 'LoadCapacityUnits') ?? pickFieldCI(source, 'RackLoadUnits', 'LoadCapacityUnits')),
+            LoadCapacity: toNum(pickFieldCI(rackSrc, 'LoadCapacity') ?? pickFieldCI(source, 'LoadCapacity'), 0),
+            isEstimatedRack: toBit(pickFieldCI(rackSrc, 'isEstimatedRack') ?? pickFieldCI(source, 'isEstimatedRack')),
+            FirstRU: toNum(pickFieldCI(rackSrc, 'FirstRU') ?? pickFieldCI(source, 'FirstRU'), 0),
+            RUSpacing: toNum(pickFieldCI(rackSrc, 'RUSpacing') ?? pickFieldCI(source, 'RUSpacing'), 0),
+            RU: toNum(pickFieldCI(rackSrc, 'RU') ?? pickFieldCI(source, 'RU'), 0),
+            CableCapacity: toStr(pickFieldCI(rackSrc, 'CableCapacity') ?? pickFieldCI(source, 'CableCapacity')),
+        },
+        Progress: {
+            ApprovedStatus: toStr(pickFieldCI(progSrc, 'ApprovedStatus') ?? pickFieldCI(source, 'ApprovedStatus')),
+            ApprovedBy: toStr(pickFieldCI(progSrc, 'ApprovedBy') ?? pickFieldCI(source, 'ApprovedBy')),
+            ApprovedDate: toStr(pickFieldCI(progSrc, 'ApprovedDate') ?? pickFieldCI(source, 'ApprovedDate')),
+            DataReady: toBit(pickFieldCI(progSrc, 'DataReady') ?? pickFieldCI(source, 'DataReady')),
+            DataApprovedBy: toStr(pickFieldCI(progSrc, 'DataApprovedBy') ?? pickFieldCI(source, 'DataApprovedBy')),
+            DataApprovedDate: toStr(pickFieldCI(progSrc, 'DataApprovedDate') ?? pickFieldCI(source, 'DataApprovedDate')),
+            ShapeReady: toBit(pickFieldCI(progSrc, 'ShapeReady') ?? pickFieldCI(source, 'ShapeReady')),
+            ShapeApprovedBy: toStr(pickFieldCI(progSrc, 'ShapeApprovedBy') ?? pickFieldCI(source, 'ShapeApprovedBy')),
+            ShapeApprovedDate: toStr(pickFieldCI(progSrc, 'ShapeApprovedDate') ?? pickFieldCI(source, 'ShapeApprovedDate')),
+            isReleased: toBit(pickFieldCI(progSrc, 'isReleased') ?? pickFieldCI(source, 'isReleased')),
+            ReleasedDate: toStr(pickFieldCI(progSrc, 'ReleasedDate') ?? pickFieldCI(source, 'ReleasedDate')),
+            Archived: toBit(pickFieldCI(progSrc, 'Archived') ?? pickFieldCI(source, 'Archived')),
+            Source: toStr(pickFieldCI(progSrc, 'Source') ?? pickFieldCI(source, 'Source')),
+            DeviceAttribute: deviceAttr,
+            isIntel: toBit(pickFieldCI(progSrc, 'isIntel') ?? pickFieldCI(source, 'isIntel')),
+            isFacility: toBit(pickFieldCI(progSrc, 'isFacility') ?? pickFieldCI(source, 'isFacility')),
+            isIT: toBit(pickFieldCI(progSrc, 'isIT') ?? pickFieldCI(source, 'isIT')),
+            PrivateDevice: toBit(pickFieldCI(progSrc, 'PrivateDevice') ?? pickFieldCI(source, 'PrivateDevice')),
+            LoginOwner: toStr(pickFieldCI(progSrc, 'LoginOwner') ?? pickFieldCI(source, 'LoginOwner')),
+        },
+    };
+}
+
+/**
+ * Maps RMS_spGetEQIDDetails rows directly into IRmsEqid.
+ */
+export function mapEqidDetailsRowsToRmsEqid(
+    rows: RmsRecord[],
+    fallbackEqid = '',
+    acronymByMfgName: Record<string, string> = {}
+): IRmsEqid {
+    const flat = mapEqidDetailsRowsToFullRecord(rows, fallbackEqid, acronymByMfgName);
+    const firstDetail = rows[0] ? (parseJsonSection(rows[0].Details) ?? rows[0]) : {};
+    const urlItems = parseUrlJsonArray(
+        (firstDetail as Record<string, unknown>).URLJson ??
+            (firstDetail as Record<string, unknown>).URL ??
+            flat.URLJson ??
+            flat.URL
+    );
+    const rmsEqid = buildRmsEqidFromRecord(flat, fallbackEqid);
+    return {
+        ...rmsEqid,
+        URL: urlItems.length > 0 ? urlItems : rmsEqid.URL,
+    };
+}
+
+/**
+ * Maps RMS_spGetEQIDDetails rows into a flat IEqidDoc-compatible record
+ * covering BASIC, DIMENSION, WEIGHT, POWER, THERMAL, RACK, CABLE, PROGRESSS, OTHER, and OWNER.
+ */
+export function mapEqidDetailsRowsToFullRecord(
+    rows: RmsRecord[],
+    fallbackEqid = '',
+    acronymByMfgName: Record<string, string> = {}
+): Record<string, unknown> {
+    if (!rows.length) {
+        return {
+            EntID: '',
+            eqid: fallbackEqid,
+            EQID: fallbackEqid,
+            Acronym: fallbackEqid.length > 3 ? fallbackEqid.slice(0, -3) : '',
+            Manufacturer: '',
+            Eqtype: '',
+            MfgEqtype: '',
+            MfgEQType: '',
+            MfgProdNo: '',
+            MfgProdLine: '',
+            MfgDesc: '',
+            Attributes: '',
+        };
+    }
+
+    let firstDetail = rows[0];
+    const nestedDetails = parseJsonSection(firstDetail.Details);
+    if (nestedDetails) {
+        firstDetail = nestedDetails;
+    }
+
+    const deviceObj = parseJsonSection(firstDetail.DeviceJson) ?? parseJsonSection(firstDetail.BasicJson) ?? firstDetail;
+    const attrObj = parseJsonSection(firstDetail.AttrJson) ?? parseJsonSection(firstDetail.OtherJson) ?? {};
+    const dimSection = parseJsonSection(firstDetail.DimJson) ?? parseJsonSection(firstDetail.DimensionsJson) ?? {};
+    const dimInner = parseJsonSection(dimSection.Dimension) ?? {};
+    const weightInner = parseJsonSection(dimSection.Weight) ?? parseJsonSection(firstDetail.WeightJson) ?? parseJsonSection(firstDetail.Weight) ?? {};
+    const pwrSection = parseJsonSection(firstDetail.PwrHeatTempJson) ?? parseJsonSection(firstDetail.PowerJson) ?? {};
+    const pwrInner = parseJsonSection(pwrSection.Power) ?? {};
+    const pwrLoadInner = parseJsonSection(pwrSection.PowerLoad) ?? {};
+    const thermalObj = parseJsonSection(firstDetail.ThermalJson) ?? parseJsonSection(firstDetail.Thermal) ?? {};
+    const tempObj = parseJsonSection(firstDetail.TemperatureJson) ?? parseJsonSection(firstDetail.Temperature) ?? {};
+    const rackObj = parseJsonSection(firstDetail.RackDimJson) ?? parseJsonSection(firstDetail.RackJson) ?? parseJsonSection(firstDetail.Rack) ?? {};
+    const cableObj = parseJsonSection(firstDetail.CableJson) ?? parseJsonSection(firstDetail.Cable) ?? {};
+    const rawProgress = firstDetail.ProgressJson ?? firstDetail.Progress;
+    const progressObj = (Array.isArray(rawProgress)
+        ? (rawProgress.find((p) => p && typeof p === 'object' && pickFieldCI(p as Record<string, unknown>, 'EQID')) ?? rawProgress[0])
+        : parseJsonSection(rawProgress)) ?? {};
+    const ownerObj = parseJsonSection(firstDetail.OwnerJson) ?? parseJsonSection(firstDetail.Owner) ?? {};
+    const urlObj = parseJsonSection(firstDetail.URLJson) ?? {};
+
+    const merged: Record<string, unknown> = {
+        ...firstDetail,
+        ...urlObj,
+        ...ownerObj,
+        ...progressObj,
+        ...cableObj,
+        ...rackObj,
+        ...tempObj,
+        ...thermalObj,
+        ...pwrSection,
+        ...pwrLoadInner,
+        ...pwrInner,
+        ...dimSection,
+        ...weightInner,
+        ...dimInner,
+        ...attrObj,
+        ...deviceObj,
+    };
+
+    const rawEntId = merged.EntID ?? merged.entid ?? '';
+    const eqidVal = extractEqid(deviceObj) || extractEqid(firstDetail) || fallbackEqid;
+    const mfgVal = extractMfgName(deviceObj) || extractMfgName(firstDetail);
+    const eqTypeVal = extractEqType(deviceObj) || extractEqType(firstDetail);
+    const prodLineVal = extractProdLine(deviceObj) || extractProdLine(firstDetail);
+    const prodNoVal = extractProdNo(deviceObj) || extractProdNo(firstDetail);
+    const descVal = extractMfgDesc(deviceObj) || extractMfgDesc(firstDetail);
+    const attrVal = extractAttributes(attrObj) || extractAttributes(deviceObj) || extractAttributes(firstDetail);
+    const acronymVal =
+        extractMfgAcronym(deviceObj) ||
+        extractMfgAcronym(firstDetail) ||
+        (mfgVal ? (acronymByMfgName[mfgVal.trim().toLowerCase()] ?? '') : '') ||
+        (eqidVal.length > 3 ? eqidVal.slice(0, -3) : '');
+
+    return {
+        ...merged,
+        EntID: rawEntId == null ? '' : String(rawEntId).trim(),
+        eqid: eqidVal,
+        EQID: eqidVal,
+        Acronym: acronymVal,
+        Manufacturer: mfgVal,
+        Eqtype: eqTypeVal,
+        MfgEqtype: eqTypeVal,
+        MfgEQType: eqTypeVal,
+        MfgProdNo: prodNoVal,
+        MfgProdLine: prodLineVal,
+        MfgDesc: descVal,
+        Attributes: attrVal,
+        Amp: merged.Amp ?? merged.AmpMin,
+        RU: merged.RU ?? merged.RUNeeded,
+        isEstimatedDimension: toBool(pickFieldCI(merged, 'isEstimatedDimension')),
+        isEstimatedWt: toBool(pickFieldCI(merged, 'isEstimatedWt')),
+        isEstimatedPower: toBool(pickFieldCI(merged, 'isEstimatedPower')),
+        isEstimatedPowerLoad: toBool(pickFieldCI(merged, 'isEstimatedPowerLoad')),
+        isEstimatedHeat: toBool(pickFieldCI(merged, 'isEstimatedHeat')),
+        isEstimatedRack: toBool(pickFieldCI(merged, 'isEstimatedRack')),
+        DataReady: toBool(pickFieldCI(merged, 'DataReady')),
+        ShapeReady: toBool(pickFieldCI(merged, 'ShapeReady')),
+        isReleased: toBool(pickFieldCI(merged, 'isReleased')),
+        Archived: toBool(pickFieldCI(merged, 'Archived')),
+        Source: toStr(pickFieldCI(merged, 'Source')),
+        DeviceAttribute: decodeDeviceAttributeToJson(
+            pickFieldCI(merged, 'DeviceAttribute', 'Attributes'),
+            attrObj
+        ),
+        isIntel: toBool(pickFieldCI(merged, 'isIntel')),
+        isFacility: toBool(pickFieldCI(merged, 'isFacility')),
+        isIT: toBool(pickFieldCI(merged, 'isIT')),
+        PrivateDevice: toBool(pickFieldCI(merged, 'PrivateDevice')),
+        LoginOwner: toStr(pickFieldCI(merged, 'LoginOwner')),
+    };
+}
+
+/* 8b. RMS_spAddUpdateEQID */
+export async function addUpdateEQID(record: Record<string, unknown>): Promise<ISetEqidResult> {
+    const basicSrc = (parseJsonSection(record.Basic) ?? record) as Record<string, unknown>;
+    const dimSrc = (parseJsonSection(record.Dimensions) ?? record) as Record<string, unknown>;
+    const wtSrc = (parseJsonSection(record.Weight) ?? record) as Record<string, unknown>;
+    const pwrSrc = (parseJsonSection(record.Power) ?? record) as Record<string, unknown>;
+    const thermalSrc = (parseJsonSection(record.Thermal) ?? record) as Record<string, unknown>;
+    const tempSrc = (parseJsonSection(record.Temperature) ?? record) as Record<string, unknown>;
+    const rackSrc = (parseJsonSection(record.Rack) ?? record) as Record<string, unknown>;
+    const progSrc = (parseJsonSection(record.Progress) ?? record) as Record<string, unknown>;
+
+    const eqid = toStr(record.EQID ?? record.eqid);
+    const mfgEqType = toStr(
+        basicSrc.MfgEQType ?? basicSrc.MfgEqtype ?? record.MfgEQType ?? record.MfgEqtype ?? record.Eqtype
+    );
+
+    const rawMfgVal = toStr(record.Manufacturer ?? basicSrc.Manufacturer);
+    const mfgSepIdx = rawMfgVal.indexOf(' - ');
+    const cleanManufacturer = mfgSepIdx !== -1 ? rawMfgVal.slice(mfgSepIdx + 3).trim() : rawMfgVal;
+
+    const basicJson = {
+        Manufacturer: cleanManufacturer,
+        MfgProdLine: toStr(basicSrc.MfgProdLine ?? record.MfgProdLine),
+        MfgEQType: mfgEqType,
+        MfgProdNo: toStr(basicSrc.MfgProdNo ?? record.MfgProdNo),
+        MfgDesc: toStr(basicSrc.MfgDesc ?? record.MfgDesc),
+    };
+
+    const weightJson = {
+        WtUnits: toStr(wtSrc.WtUnits ?? record.WtUnits, 'lb'),
+        Wt: toNum(wtSrc.Wt ?? record.Wt, 0),
+        isEstimatedWt: toBit(wtSrc.isEstimatedWt ?? record.isEstimatedWt),
+    };
+
+    const dimensionsJson = {
+        Dimension: {
+            DimUnits: toStr(dimSrc.DimUnits ?? record.DimUnits, 'Inch'),
+            Ht: toNum(dimSrc.Ht ?? record.Ht, 0),
+            Wd: toNum(dimSrc.Wd ?? record.Wd, 0),
+            Dp: toNum(dimSrc.Dp ?? record.Dp, 0),
+            isEstimatedDimension: toBit(dimSrc.isEstimatedDimension ?? record.isEstimatedDimension),
+        },
+        RU: toStr(dimSrc.RU ?? record.RU ?? record.RUNeeded, '1'),
+        Scale: toStr(dimSrc.Scale ?? record.Scale, '16'),
+        Weight: weightJson,
+    };
+
+    const powerUnits = toStr(pwrSrc.PowerUnits ?? record.PowerUnits, 'W');
+    const powerJson = {
+        Power: {
+            PowerUnits: powerUnits,
+            PowerMin: toNum(pwrSrc.PowerMin ?? record.PowerMin, 0),
+            PowerMax: toNum(pwrSrc.PowerMax ?? record.PowerMax, 0),
+            PowerAvg: toNum(pwrSrc.PowerAvg ?? record.PowerAvg, 0),
+            isEstimatedPower: toBit(pwrSrc.isEstimatedPower ?? record.isEstimatedPower),
+            VoltUnits: toStr(pwrSrc.VoltUnits ?? record.VoltUnits, 'V'),
+            VoltMin: toNum(pwrSrc.VoltMin ?? record.VoltMin, 0),
+            VoltMax: toNum(pwrSrc.VoltMax ?? record.VoltMax, 0),
+            AmpUnits: toStr(pwrSrc.AmpUnits ?? record.AmpUnits, 'A'),
+            AmpMin: toNum(pwrSrc.AmpMin ?? record.AmpMin ?? record.Amp, 0),
+        },
+        PowerLoad: {
+            PowerUnits: powerUnits,
+            PowerLoadCapacity: toNum(pwrSrc.PowerLoadCapacity ?? record.PowerLoadCapacity, 0),
+            isEstimatedPowerLoad: toBit(pwrSrc.isEstimatedPowerLoad ?? record.isEstimatedPowerLoad),
+        },
+    };
+
+    const thermalJson = {
+        HeatUnits: toStr(thermalSrc.HeatUnits ?? record.HeatUnits, 'BTU/Hr'),
+        HeatMin: toNum(thermalSrc.HeatMin ?? record.HeatMin, 0),
+        HeatMax: toNum(thermalSrc.HeatMax ?? record.HeatMax, 0),
+        HeatAvg: toNum(thermalSrc.HeatAvg ?? record.HeatAvg, 0),
+        isEstimatedHeat: toBit(thermalSrc.isEstimatedHeat ?? record.isEstimatedHeat),
+    };
+
+    const temperatureJson = {
+        TemperatureUnits: toStr(tempSrc.TemperatureUnits ?? record.TemperatureUnits, 'F'),
+        TemperatureMin: toNum(tempSrc.TemperatureMin ?? record.TemperatureMin, 0),
+        TemperatureMax: toNum(tempSrc.TemperatureMax ?? record.TemperatureMax, 0),
+        TemperatureAvg: toNum(tempSrc.TemperatureAvg ?? record.TemperatureAvg, 0),
+    };
+
+    const rackJson = {
+        RackType: toStr(rackSrc.RackType ?? record.RackType),
+        TotalRU: toNum(rackSrc.TotalRU ?? record.TotalRU, 0),
+        InsideWidth: toNum(rackSrc.InsideWidth ?? record.InsideWidth, 0),
+        Color: toStr(rackSrc.Color ?? record.Color),
+        DimA: toNum(rackSrc.DimA ?? record.DimA, 0),
+        DimB: toNum(rackSrc.DimB ?? record.DimB, 0),
+        DimC: toNum(rackSrc.DimC ?? record.DimC, 0),
+        DimD: toNum(rackSrc.DimD ?? record.DimD, 0),
+        DimE: toNum(rackSrc.DimE ?? record.DimE, 0),
+        DimF: toNum(rackSrc.DimF ?? record.DimF, 0),
+        DimFService: toNum(rackSrc.DimFService ?? record.DimFService, 0),
+        DimG: toNum(rackSrc.DimG ?? record.DimG, 0),
+        DimH: toNum(rackSrc.DimH ?? record.DimH, 0),
+        DimI: toNum(rackSrc.DimI ?? record.DimI, 0),
+        DimJ: toNum(rackSrc.DimJ ?? record.DimJ, 0),
+        DimR: toNum(rackSrc.DimR ?? record.DimR, 0),
+        DimRService: toNum(rackSrc.DimRService ?? record.DimRService, 0),
+        RackLoadUnits: toStr(rackSrc.RackLoadUnits ?? record.RackLoadUnits),
+        LoadCapacity: toNum(rackSrc.LoadCapacity ?? record.LoadCapacity, 0),
+        isEstimatedRack: toBit(rackSrc.isEstimatedRack ?? record.isEstimatedRack),
+        FirstRU: toNum(rackSrc.FirstRU ?? record.FirstRU, 0),
+        RUSpacing: toNum(rackSrc.RUSpacing ?? record.RUSpacing, 0),
+        RU: toNum(rackSrc.RU ?? record.RU, 0),
+        CableCapacity: toStr(rackSrc.CableCapacity ?? record.CableCapacity),
+    };
+
+    const progressJson = {
+        ApprovedStatus: toStr(progSrc.ApprovedStatus ?? record.ApprovedStatus),
+        ApprovedBy: toStr(progSrc.ApprovedBy ?? record.ApprovedBy),
+        ApprovedDate: formatSpDateTime(progSrc.ApprovedDate ?? record.ApprovedDate),
+        DataReady: toBit(progSrc.DataReady ?? record.DataReady),
+        DataApprovedBy: toStr(progSrc.DataApprovedBy ?? record.DataApprovedBy),
+        DataApprovedDate: formatSpDateTime(progSrc.DataApprovedDate ?? record.DataApprovedDate),
+        ShapeReady: toBit(progSrc.ShapeReady ?? record.ShapeReady),
+        ShapeApprovedBy: toStr(progSrc.ShapeApprovedBy ?? record.ShapeApprovedBy),
+        ShapeApprovedDate: formatSpDateTime(progSrc.ShapeApprovedDate ?? record.ShapeApprovedDate),
+        isReleased: toBit(progSrc.isReleased ?? record.isReleased),
+        ReleasedDate: formatSpDateTime(progSrc.ReleasedDate ?? record.ReleasedDate),
+        Archived: toBit(progSrc.Archived ?? record.Archived),
+        Source: toStr(progSrc.Source ?? record.Source),
+        DeviceAttribute: encodeDeviceAttributeBitmask(progSrc.DeviceAttribute ?? record.DeviceAttribute),
+        isIntel: toBit(progSrc.isIntel ?? record.isIntel),
+        isFacility: toBit(progSrc.isFacility ?? record.isFacility),
+        isIT: toBit(progSrc.isIT ?? record.isIT),
+        PrivateDevice: toBit(progSrc.PrivateDevice ?? record.PrivateDevice),
+        LoginOwner: toStr(progSrc.LoginOwner ?? record.LoginOwner),
+    };
+
+    const urlJson = parseUrlJsonArray(record.URL ?? record.URLJson);
+
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spAddUpdateEQID',
+        {
+            EQID: eqid,
+            BasicJson: JSON.stringify(basicJson),
+            DimensionsJson: JSON.stringify(dimensionsJson),
+            WeightJson: JSON.stringify(weightJson),
+            PowerJson: JSON.stringify(powerJson),
+            ThermalJson: JSON.stringify(thermalJson),
+            TemperatureJson: JSON.stringify(temperatureJson),
+            RackJson: JSON.stringify(rackJson),
+            ProgressJson: JSON.stringify(progressJson),
+            URLJson: JSON.stringify(urlJson),
+        },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    const parsed = parseSpSetResult(res, 'Failed to save EQID details.');
+    if (parsed.success && eqid) {
+        cachedEqidDetails.delete(eqid.toUpperCase());
     }
     return parsed;
 }

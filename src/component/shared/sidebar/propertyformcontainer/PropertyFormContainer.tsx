@@ -469,17 +469,29 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
             if (contactId) {
                 try {
-                    await updateContact(contactId, fsdbPayload);
+                    const upRes = await updateContact(contactId, fsdbPayload);
+                    if (upRes && !upRes.success) {
+                        statusBarContext.setFetchError([upRes.error ?? "Failed to update contact"]);
+                        return;
+                    }
                 } catch (upErr) {
                     console.warn("Failed to update status to Inactive before delete:", upErr);
+                    statusBarContext.setFetchError(["Failed to update contact"]);
+                    return;
                 }
             }
 
             if (deleteContact && contactId) {
                 try {
-                    await deleteContact(contactId);
+                    const delRes = await deleteContact(contactId);
+                    if (delRes && !delRes.success) {
+                        statusBarContext.setFetchError([delRes.error ?? "Failed to delete contact"]);
+                        return;
+                    }
                 } catch (delErr) {
                     console.warn("deleteContact hook failed:", delErr);
+                    statusBarContext.setFetchError(["Failed to delete contact"]);
+                    return;
                 }
             }
 
@@ -587,7 +599,9 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     : [];
             setEntityTables(tables);
             setEntityTablesEntityName(NodeEntityname);
-            setLoading(false);
+            if (!tables.length && !statusBarContext?.IsLoading) {
+                setLoading(false);
+            }
         }
 
         return () => {
@@ -1142,9 +1156,12 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                         if (res && !res.success) {
                             console.error("updateContact failed:", res.error);
                             statusBarContext.setFetchError([res.error ?? "Failed to update contact"]);
+                            return;
                         }
                     } catch (fsErr) {
                         console.warn("updateContact hook failed (offline/mock mode):", fsErr);
+                        statusBarContext.setFetchError(["Failed to update contact"]);
+                        return;
                     }
                 }
 
@@ -1236,9 +1253,12 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                         if (res && !res.success) {
                             console.error("updateBusiness failed:", res.error);
                             statusBarContext.setFetchError([res.error ?? "Failed to update business"]);
+                            return;
                         }
                     } catch (fsErr) {
                         console.warn("updateBusiness hook failed (offline/mock mode):", fsErr);
+                        statusBarContext.setFetchError(["Failed to update business"]);
+                        return;
                     }
                 }
 
@@ -1408,11 +1428,12 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         type: 'svg'
     };
 
-    if (loading) {
+    const hasFormSections = Boolean(formElements && Object.keys(formElements.TableSections).length);
+    if (loading || (statusBarContext?.IsLoading && !isOneToManyPgTable && !hasFormSections)) {
         return <div className="nz-wh-100 nz-d-flex-hv-left">Loading properties...</div>;
     }
 
-    if (!isOneToManyPgTable && (!formElements || !Object.keys(formElements.TableSections).length)) {
+    if (!isOneToManyPgTable && !hasFormSections) {
         return <div className="nz-wh-100 nz-d-flex-hv-left">No properties found</div>;
     }
 

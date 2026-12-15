@@ -358,6 +358,25 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
         [handleNodeSelect]
     );
 
+    const filteredTreeData = useMemo(() => {
+        const query = searchText.trim().toLowerCase();
+        if (!query || treeData.length === 0) return treeData;
+        const root = treeData[0];
+        const mfgChildren = (root.children ?? []).filter((mfgNode) => {
+            const name = String(mfgNode.Name ?? mfgNode.title ?? '').toLowerCase();
+            const acr = String((mfgNode as any).mfgAcronym ?? mfgNode.NodeEntID ?? '').toLowerCase();
+            return name.includes(query) || acr.includes(query);
+        });
+        return [
+            {
+                ...root,
+                title: `Manufacturers (${mfgChildren.length})`,
+                Name: `Manufacturers (${mfgChildren.length})`,
+                children: mfgChildren,
+            },
+        ];
+    }, [searchText, treeData]);
+
     // Handle tree keyword search
     const handleKeywordSearch = useCallback(
         (keyword: string) => {
@@ -374,20 +393,20 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 );
             };
 
-            const { foundNode, parentNodes } = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
+            const { foundNode, parentNodes } = FnSearchKeywordInLocalTree(query, filteredTreeData, searchHistory);
             if (foundNode) {
                 setSearchHistory((prev) => [...prev, String(foundNode.key || foundNode.NodeEntID)]);
                 selectFound(foundNode, parentNodes.map((n) => n.key));
             } else if (searchHistory.length > 0) {
                 setSearchHistory([]);
-                const secondTry = FnSearchKeywordInLocalTree(query, treeData, []);
+                const secondTry = FnSearchKeywordInLocalTree(query, filteredTreeData, []);
                 if (secondTry.foundNode) {
                     setSearchHistory([String(secondTry.foundNode.key || secondTry.foundNode.NodeEntID)]);
                     selectFound(secondTry.foundNode, secondTry.parentNodes.map((n) => n.key));
                 }
             }
         },
-        [treeData, searchHistory, expandedKeys, handleNodeSelect]
+        [filteredTreeData, searchHistory, expandedKeys, handleNodeSelect]
     );
 
     const activeNodeType = useMemo(() => {
@@ -460,16 +479,16 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                         className={`nz-eqid-by-mfg-tree-body${isLoading ? ' nz-eqid-by-mfg-tree-body-loading' : ''}`}
                     >
                         {isLoading && <Label uniqueName={`${uniqueName}-loading`} label="loading..." />}
-                        {!isLoading && treeData.length === 0 && (
+                        {!isLoading && filteredTreeData.length === 0 && (
                             <div style={{ padding: 12 }}>
                                 <Label uniqueName={`${uniqueName}-empty`} label="No matching tickets found" />
                             </div>
                         )}
-                        {treeData.length > 0 && (
+                        {filteredTreeData.length > 0 && (
                             <TreeForHierarchicalDataContainer
                                 uniqueName={`${uniqueName}-tree`}
                                 featureId={featureId}
-                                apiData={treeData}
+                                apiData={filteredTreeData}
                                 allowGenerateTreeData={false}
                                 allowAPICallOnExpand={false}
                                 featureTreeProps={featureTreeProps}

@@ -19,9 +19,7 @@ import { EQTypeVsSections } from '@n20a/libform';
 import MfgVsProdlineData from '../../../shared/sidebar/rms/rmscollection/MfgVsProdline.json';
 import {
     // extractEqid,
-    extractMfgAcronym,
     // extractMfgDesc,
-    extractMfgName,
     extractProdLine,
     // extractProdNo,
     // type RmsRecord,
@@ -313,6 +311,11 @@ const emptyAddress: IMfgAddressData = {
     CountryCode: '',
 };
 
+const defaultAddAddress: IMfgAddressData = {
+    ...emptyAddress,
+    Country: 'United States',
+};
+
 const Manufacturer = (props: IManufacturerProps) => {
     const {
         uniqueName = 'feature-rms-manufacturer',
@@ -391,7 +394,7 @@ const Manufacturer = (props: IManufacturerProps) => {
     );
     */
 
-    // Filter manufacturers by SP search results (when RMS_spSearchKeyword is active) or local filter
+    // Filter manufacturers by searchText on change (Mfg node name/acronym only)
     const filteredMfg = useMemo(() => {
         if (spSearchMfgs !== null) {
             return spSearchMfgs;
@@ -401,17 +404,9 @@ const Manufacturer = (props: IManufacturerProps) => {
         return manufacturers.filter((row) => {
             const mfgName = String(row.mfgname || '').toLowerCase();
             const mfgKey = String(row.mfgkey || '').toLowerCase();
-            if (mfgName.includes(query) || mfgKey.includes(query)) {
-                return true;
-            }
-            const key = normalizeMfgKey(row.mfgkey);
-            const prodlines = rmsContext.mfgVsProdline[key] ?? [];
-            if (prodlines.some((p) => String(p).toLowerCase().includes(query))) {
-                return true;
-            }
-            return false;
+            return mfgName.includes(query) || mfgKey.includes(query);
         });
-    }, [manufacturers, rmsContext.mfgVsProdline, searchText, spSearchMfgs]);
+    }, [manufacturers, searchText, spSearchMfgs]);
     console.log('manufacturers ----------- RMS', manufacturers)
 
     // Build hierarchical tree base data (Root + Manufacturer nodes), preserving loaded subtrees
@@ -511,7 +506,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         acronym: '',
         mfgName: '',
         mfgURL: '',
-        address: emptyAddress,
+        address: defaultAddAddress,
         isExisting: false,
         prodline: '',
         eqtype: '',
@@ -533,7 +528,7 @@ const Manufacturer = (props: IManufacturerProps) => {
     const formAcronymRef = useRef<string>('');
     const formMfgNameRef = useRef<string>('');
     const formMfgURLRef = useRef<string>('');
-    const formAddressRef = useRef<IMfgAddressData>(emptyAddress);
+    const formAddressRef = useRef<IMfgAddressData>(defaultAddAddress);
     const formProdlineRef = useRef<string>('');
     const formEqtypeRef = useRef<string>('');
     const formRelationRef = useRef<string>('');
@@ -823,7 +818,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 formAcronymRef.current = acronym;
                 formMfgNameRef.current = '';
                 formMfgURLRef.current = '';
-                formAddressRef.current = emptyAddress;
+                formAddressRef.current = defaultAddAddress;
                 setEnteredAcronym(acronym);
                 setEnteredMfgName('');
                 setEnteredProdline('');
@@ -834,7 +829,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                     acronym,
                     mfgName: '',
                     mfgURL: '',
-                    address: emptyAddress,
+                    address: defaultAddAddress,
                     isExisting: false,
                     prodline: '',
                     eqtype: '',
@@ -1642,13 +1637,16 @@ const Manufacturer = (props: IManufacturerProps) => {
             const mfgName = getFieldValue(mfgNameFromProfile ?? formMfgNameRef.current ?? initialFormData.mfgName).trim();
             const mfgURL = getFieldValue(mfgUrlFromProfile ?? formMfgURLRef.current ?? initialFormData.mfgURL).trim();
 
+            const isMfgModeAdd = !initialFormData.isExisting || isMfgUnique;
+
             // Extract address from mergedProfile or formAddressRef
+            const rawCountryVal = getFieldValue(extractFieldValue(mergedProfile ?? {}, 'Country') ?? formAddressRef.current.Country);
             const addrData: Partial<IMfgAddressData> = {
                 Address1: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'Address1') ?? formAddressRef.current.Address1),
                 Address2: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'Address2') ?? formAddressRef.current.Address2),
                 City: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'City') ?? formAddressRef.current.City),
                 State: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'State') ?? formAddressRef.current.State),
-                Country: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'Country') ?? formAddressRef.current.Country),
+                Country: rawCountryVal || (isMfgModeAdd ? 'United States' : ''),
                 Zip: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'Zip') ?? formAddressRef.current.Zip),
                 CountryCode: getFieldValue(extractFieldValue(mergedProfile ?? {}, 'CountryCode') ?? formAddressRef.current.CountryCode),
             };
@@ -1667,7 +1665,6 @@ const Manufacturer = (props: IManufacturerProps) => {
                 return;
             }
 
-            const isMfgModeAdd = !initialFormData.isExisting || isMfgUnique;
             if (!isMfgModeAdd) {
                 const originalRecord = findMfg(SelectedMfgAcronym) || findMfg(acronym);
                 if (!originalRecord) {
@@ -1726,9 +1723,10 @@ const Manufacturer = (props: IManufacturerProps) => {
                         address: addrData as IMfgAddressData,
                         isExisting: true,
                     }));
+                    setExpandedKeys((prev) => Array.from(new Set([...prev, ROOT_KEY])));
                     setIsFormChanged(false);
                     FnHideShowSaveIconForForm('hide');
-                    showMessageDialog('Created successfully.');
+                    showMessageDialog(`Manufacturer "${mfgName}" created successfully.`);
                 } else if (res.error) {
                     showMessageDialog(res.error);
                 }
@@ -2052,28 +2050,14 @@ const Manufacturer = (props: IManufacturerProps) => {
         }
     }, [SelectedMfgAcronym, commandNode, treeData]);
 
-    // When searching, auto-expand the root and matched manufacturer nodes
+    // When search is cleared, restore base expanded keys without expanding all manufacturers during search
     useEffect(() => {
-        const query = searchText.trim().toLowerCase();
+        const query = spSearchFilter.trim().toLowerCase();
         const prevQuery = prevSearchTextRef.current.trim().toLowerCase();
-        prevSearchTextRef.current = searchText;
+        prevSearchTextRef.current = spSearchFilter;
 
         if (query) {
-            const keysToExpand: Key[] = [ROOT_KEY];
-            for (let i = 0; i < filteredMfg.length; i++) {
-                const row = filteredMfg[i];
-                const mKey = mfgNodeKey(row.mfgkey);
-                keysToExpand.push(mKey);
-                const normKey = normalizeMfgKey(row.mfgkey);
-                const prodlines = rmsContext.mfgVsProdline[normKey] ?? [];
-                for (let j = 0; j < prodlines.length; j++) {
-                    const p = prodlines[j];
-                    if (String(p).toLowerCase().includes(query)) {
-                        keysToExpand.push(prodlineNodeKey(row.mfgkey, p));
-                    }
-                }
-            }
-            setExpandedKeys(Array.from(new Set(keysToExpand)));
+            setExpandedKeys([ROOT_KEY]);
         } else if (prevQuery && !query) {
             const baseKeys: Key[] = [ROOT_KEY];
             if (SelectedMfgAcronym) {
@@ -2084,7 +2068,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             }
             setExpandedKeys(Array.from(new Set(baseKeys)));
         }
-    }, [filteredMfg, SelectedMfgAcronym, SelectedMfgProdline, rmsContext.mfgVsProdline, searchText]);
+    }, [SelectedMfgAcronym, SelectedMfgProdline, spSearchFilter]);
 
     // Handle node selection in the tree
     const handleNodeSelect = useCallback((
@@ -2334,106 +2318,21 @@ const Manufacturer = (props: IManufacturerProps) => {
     }, [loadChildrenForTreeNode]);
 
     // Search using RMS_spSearchKeyword (Name="", Type="" initially) or local fallback
-    const handleKeywordSearch = useCallback(async (value: string) => {
-        const query = value.trim();
-        if (!query) {
-            setSpSearchFilter('');
-            setSpSearchMfgs(null);
-            setSearchHistory([]);
-            setExpandedKeys([ROOT_KEY]);
-            return;
-        }
-
-        // If same query is already active in SP search, cycle through local tree matches
-        if (spSearchFilter === query && spSearchMfgs !== null && treeData.length) {
-            const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
-            if (result?.foundNode) {
-                const parentKeys: Key[] = result.parentNodes?.length
-                    ? result.parentNodes.map((n) => n.key)
-                    : [ROOT_KEY];
-                const nodeKey = result.foundNode.key;
-                setExpandedKeys((prev) => Array.from(new Set([...prev, ...parentKeys, nodeKey])));
-                handleNodeSelect([nodeKey], {
-                    event: 'select',
-                    selected: true,
-                    node: result.foundNode,
-                    selectedNodes: [result.foundNode],
-                }, parentKeys);
-                setSearchHistory((prev) => [
-                    ...prev,
-                    String(nodeKey),
-                    ...(result.foundNode?.NodeEntID ? [String(result.foundNode.NodeEntID)] : []),
-                ]);
-                return;
-            }
-        }
-
-        const rows = await searchByKeyword(query, '', '');
-        const mapped = rows
-            .map((row) => {
-                const mfgName = extractMfgName(row);
-                const acr = extractMfgAcronym(row) || mfgName;
-                if (!mfgName && !acr) return null;
-                const existing = findMfg(acr);
-                return existing ?? {
-                    mfgkey: acr,
-                    mfgname: mfgName || acr,
-                    MfgURL: '',
-                    website: '',
-                    address: '',
-                    relatedmfgs: [],
-                };
-            })
-            .filter((item): item is NonNullable<typeof item> => item !== null)
-            .sort((a, b) => (a.mfgname || '').localeCompare(b.mfgname || ''));
-
-        setSpSearchFilter(query);
-        setSpSearchMfgs(mapped);
-        setSearchHistory([]);
-
-        if (mapped.length === 1) {
-            const m0 = mapped[0];
-            const m0Key = mfgNodeKey(m0.mfgkey);
-            const m0Node: ITreeNode = {
-                key: m0Key,
-                NodeType: 'Mfg',
-                treetype: 'Mfg',
-                NodeEntityname: 'Mfg',
-                NodeEntID: m0.mfgkey,
-                stepNo: 1,
-                parentEntID: ROOT_KEY,
-                Description: m0.mfgkey,
-                title: m0.mfgname,
-                children: [],
-                Name: m0.mfgname,
-                TableLabel: m0.mfgname,
-                Type: 'Mfg',
-                icon: mfgIcon,
-                HasChildren: 1,
-                isLeaf: false,
-                mfgAcronym: m0.mfgkey,
-                mfgName: m0.mfgname,
-            };
-            const { keysToExpand, targetNode, patches } = await autoExpandSingleChildChain(
-                m0Node,
-                [ROOT_KEY],
-                query
-            );
-            setTreeData((prev) => {
-                let next = updateNodeChildrenInTree(prev, ROOT_KEY, [m0Node]);
-                for (const p of patches) {
-                    next = updateNodeChildrenInTree(next, p.parentKey, p.children);
-                }
-                return next;
-            });
-            setExpandedKeys(Array.from(new Set(keysToExpand)));
-            applySelection(targetNode);
-            setCommandNode(targetNode);
-            setFormSessionId(`node-${String(targetNode.key)}`);
-        } else {
-            setExpandedKeys([ROOT_KEY]);
-        }
-    }, [applySelection, autoExpandSingleChildChain, findMfg, handleNodeSelect, mfgIcon, searchByKeyword, searchHistory, spSearchFilter, spSearchMfgs, treeData]);
+    // Search handler (matches MfgEqType.tsx)
+    const handleKeywordSearch = useCallback(() => {
+        const query = searchText.trim();
+        if (!query) return;
+        const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
+        const match = result?.foundNode ? result : FnSearchKeywordInLocalTree(query, treeData, []);
+        if (!match?.foundNode) return;
+        handleNodeSelect([match.foundNode.key], {
+            event: 'select',
+            selected: true,
+            node: match.foundNode,
+            selectedNodes: [match.foundNode],
+        });
+        setSearchHistory(result?.foundNode ? [...searchHistory, String(match.foundNode.key)] : [String(match.foundNode.key)]);
+    }, [handleNodeSelect, searchHistory, searchText, treeData]);
 
     // Handle node expansion in the tree via RMS SPs with recursive single-child auto-expand
     const handleNodeExpand = useCallback(async (expandedNodeKeys: Key[], info: IExpandedNodeInfo) => {
@@ -2831,9 +2730,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                                     setSpSearchMfgs(null);
                                 }
                             }}
-                            handleLensMouse={() => {
-                                void handleKeywordSearch(searchText);
-                            }}
+                            handleLensMouse={handleKeywordSearch}
                             filterDirty={false}
                             handleFilterMouse={() => undefined}
                         />

@@ -464,6 +464,9 @@ const TreeControl = (treeControlProps: ITreeControl) => {
     if (!selectedNodeInfo || !treeDivRef.current) return;
 
     const raf = requestAnimationFrame(() => {
+      if (selectedNodeInfo?.node?.key != null) {
+        treeRef.current?.scrollTo({ key: selectedNodeInfo.node.key });
+      }
       const container = treeDivRef.current;
       if (!container) return;
 

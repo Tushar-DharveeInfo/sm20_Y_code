@@ -22,6 +22,8 @@ interface IProfileAddFormContainerProps {
     subTreeFeatureId?: string;
     handleReloadTree?: (featureId: string, entID?: string) => void;
     onClose?: () => void;
+    showCloseButton?: boolean;
+    headerText?: string;
 }
 
 /**
@@ -621,16 +623,20 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         const groupFirstContact = 'First Contact Details';
 
         const controls: IControl[] = [
-            makeControl({
-                name: 'bid',
-                label: 'Business ID',
-                group: groupCompany,
-                sortOrder: 1,
-                displayControl: DisplayControlEnums.EditTextControl,
-                value: isUpdate ? businessId : String(businessValuesRef.current.bid || businessId || ''),
-                isRequired: 1,
-                disabled: true,
-            }),
+            ...(isUpdate
+                ? [
+                      makeControl({
+                          name: 'bid',
+                          label: 'Business ID',
+                          group: groupCompany,
+                          sortOrder: 1,
+                          displayControl: DisplayControlEnums.EditTextControl,
+                          value: businessId,
+                          isRequired: 1,
+                          disabled: true,
+                      }),
+                  ]
+                : []),
             makeControl({
                 name: 'bname',
                 label: 'Company Name',
@@ -1526,7 +1532,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     profileString={businessProfileString}
                     allowShowHeader={true}
                     allowShowSectionHeader={true}
-                    headerText={isUpdate ? 'Update Business' : 'Add Business'}
+                    allowClose={props.showCloseButton}
+                    handleClose={props.onClose}
+                    headerText={props.headerText || (isUpdate ? 'Update Business' : 'Add Business')}
                     isDisableForm={false}
                     isAutoSave={false}
                     isAddressFormRequired={true}
@@ -1544,7 +1552,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     profileString={contactProfileString}
                     allowShowHeader={true}
                     allowShowSectionHeader={true}
-                    headerText={isUpdate ? 'Update Contact' : 'Add Contact'}
+                    allowClose={props.showCloseButton}
+                    handleClose={props.onClose}
+                    headerText={props.headerText || (isUpdate ? 'Update Contact' : 'Add Contact')}
                     isDisableForm={false}
                     isAutoSave={false}
                     isAddressFormRequired={true}

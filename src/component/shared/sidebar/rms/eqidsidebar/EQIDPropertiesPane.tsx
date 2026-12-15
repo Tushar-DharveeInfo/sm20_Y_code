@@ -14,6 +14,11 @@ import { DirtyFlagImage } from '../../../basic/dirtyflagimage/DirtyFlagImage';
 import { IImage } from '../../../allinterface/basic/IImage';
 import { Save24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVariable';
+import {
+  addUpdateEQID,
+  getEQIDDetails,
+  mapEqidDetailsRowsToFullRecord,
+} from '../../../../features/rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
 
 interface IEQIDPropertiesPaneProps {
   ticket?: any;
@@ -70,6 +75,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
   const latestEditFormRecordRef = useRef<Record<string, unknown>>({});
   const initialRecordRef = useRef<IEqidDoc | null>(null);
   const [isDirty, setIsDirty] = useState<boolean>(false);
+  const [loadedEqidKey, setLoadedEqidKey] = useState<string>('');
 
   const showMessageDialog = useCallback((msg: string, title = 'Information') => {
     setDialog({
@@ -101,6 +107,9 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       (activeTicket as any)?.eqId ||
       (activeTicket as any)?.MfgEQID ||
       (activeTicket as any)?.selectedMfgEQID ||
+      (Array.isArray((activeTicket as any)?.eqidlist) && (activeTicket as any).eqidlist.length > 0
+        ? (activeTicket as any).eqidlist[0]
+        : '') ||
       ''
     ).trim().toLowerCase();
   const mfg = isNewRecord ? '' : (activeTicket?.mfg || activeTicket?.Manufacturer || '');
@@ -181,6 +190,9 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       (activeTicket as any)?.eqId ||
       (activeTicket as any)?.MfgEQID ||
       (activeTicket as any)?.selectedMfgEQID ||
+      (Array.isArray((activeTicket as any)?.eqidlist) && (activeTicket as any).eqidlist.length > 0
+        ? (activeTicket as any).eqidlist[0]
+        : '') ||
       ''
     ).trim();
     const resolvedEqid = getLastValue(rawTicketEqid);
@@ -332,6 +344,53 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     }
   }, [recordSyncKey, initialEQIDRecord]);
 
+  const initialRecordEqid = isNewRecord
+    ? ''
+    : String((initialEQIDRecord as any)?.EQID || initialEQIDRecord?.eqid || '').trim();
+
+  const expectedEqidLoadKey = initialRecordEqid
+    ? `${ticketId}__${initialRecordEqid.toUpperCase()}`
+    : '';
+  const isLoadingEqidDetails = Boolean(expectedEqidLoadKey) && loadedEqidKey !== expectedEqidLoadKey;
+
+  useEffect(() => {
+    if (!initialRecordEqid) {
+      setLoadedEqidKey('');
+      return;
+    }
+    let isActive = true;
+    const loadKey = `${ticketId}__${initialRecordEqid.toUpperCase()}`;
+    console.log('[EQIDPropertiesPane] Calling RMS_spGetEQIDDetails for EQID:', initialRecordEqid);
+
+    void getEQIDDetails(initialRecordEqid, true)
+      .then((rows) => {
+        if (!isActive || !rows || !rows.length) return;
+        const mapped = mapEqidDetailsRowsToFullRecord(rows, initialRecordEqid);
+        setCurrentRecord((prev) => {
+          const merged = {
+            ...(prev as unknown as Record<string, unknown>),
+            ...mapped,
+            EQID: String(mapped.EQID || initialRecordEqid),
+            eqid: String(mapped.eqid || initialRecordEqid),
+          } as unknown as IEqidDoc;
+          initialRecordRef.current = merged;
+          return merged;
+        });
+      })
+      .catch((err) => {
+        console.error(`EQIDPropertiesPane: RMS_spGetEQIDDetails failed for ${initialRecordEqid}:`, err);
+      })
+      .finally(() => {
+        if (isActive) {
+          setLoadedEqidKey(loadKey);
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [ticketId, initialRecordEqid]);
+
   // When cloud mfgMap finishes loading, translate any key (e.g. "0CMS") to name (e.g. "Generic CommScope")
   useEffect(() => {
     if (currentRecord?.Manufacturer && mfgCollections.mfgMap[currentRecord.Manufacturer]) {
@@ -427,12 +486,11 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       };
       delete (dataToSave as any).isNewRecord;
 
-      // Save to cloud Firestore root collection 'eqid'
-      if (firestore) {
-        await firestore.upsertDocument({
-          pathSegments: ['eqid', eqidKey],
-          data: dataToSave,
-        });
+      // Save via RMS_spAddUpdateEQID
+      const spRes = await addUpdateEQID(dataToSave);
+      if (!spRes.success) {
+        showMessageDialog(spRes.errorMsg || 'Failed to save EQID properties.');
+        return;
       }
 
       // Update local RMS context state
@@ -602,19 +660,28 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         </div>
       )}
 
-      <EQIDEditFormContainer
-        className="spa-demo-section"
-        style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
-        onInput={handleFormChange}
-        onChange={handleFormChange}
-        formKey={
-          isNewRecord
-            ? `new_${(activeTicket as any)?.key || 'record'}_${currentRecord?.Acronym || ''}`
-            : `${ticketId}_${(currentRecord as any)?.EQID || currentRecord?.eqid || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
-        }
-        eqidRecord={currentRecord as unknown as IEqidDoc}
-        onSaveEQID={handleFormValuesChange}
-      />
+      {isLoadingEqidDetails ? (
+        <div className="nz-wh-100 nz-d-flex-hv-left" style={{ flex: 1, padding: '12px' }}>
+          <Label uniqueName="eqid-properties-loading" label="Loading EQID details..." />
+        </div>
+      ) : (
+        <EQIDEditFormContainer
+          className="spa-demo-section"
+          style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}
+          onInput={handleFormChange}
+          onChange={handleFormChange}
+          formKey={
+            isNewRecord
+              ? `new_${(activeTicket as any)?.key || 'record'}_${currentRecord?.Acronym || ''}`
+              : `${ticketId}_${(currentRecord as any)?.EQID || currentRecord?.eqid || ''}_${currentRecord?.Acronym || ''}_${currentRecord?.Manufacturer || ''}`
+          }
+          eqidRecord={currentRecord as unknown as IEqidDoc}
+          onSaveEQID={(updatedEQIDRecord: IEqidDoc) => {
+            handleFormValuesChange(updatedEQIDRecord);
+            void handleSaveEQID();
+          }}
+        />
+      )}
 
       {isDirty && (
         <div style={{ padding: '6px 12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', backgroundColor: '#fff' }}>

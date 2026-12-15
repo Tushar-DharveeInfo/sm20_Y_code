@@ -6,15 +6,8 @@ import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHook
 import { EQIDEditFormContainer } from '../../../shared/sidebar/rms/rmscollection/EQIDEditFormContainer';
 import {
     getEQIDDetails,
-    setEQID,
-    extractEqid,
-    extractMfgAcronym,
-    extractMfgName,
-    extractProdLine,
-    extractEqType,
-    extractProdNo,
-    extractMfgDesc,
-    extractAttributes,
+    addUpdateEQID,
+    mapEqidDetailsRowsToFullRecord,
     type ISetEqidParams,
     type RmsRecord,
 } from '../reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
@@ -35,120 +28,16 @@ interface IDeviceDetailsFormData extends ISetEqidParams {
     [key: string]: unknown;
 }
 
-function parseSectionRow(raw: unknown): RmsRecord | null {
-    if (!raw) return null;
-    if (typeof raw === 'string') {
-        const trimmed = raw.trim();
-        if (!trimmed) return null;
-        try {
-            return parseSectionRow(JSON.parse(trimmed));
-        } catch {
-            return null;
-        }
-    }
-    if (Array.isArray(raw)) {
-        const first = raw[0];
-        return first && typeof first === 'object' ? (first as RmsRecord) : null;
-    }
-    if (typeof raw === 'object') {
-        return raw as RmsRecord;
-    }
-    return null;
-}
-
-function extractAttributesString(firstDetail: RmsRecord, deviceObj: RmsRecord): string {
-    const attrObj = parseSectionRow(firstDetail.AttrJson);
-    const direct =
-        (attrObj ? extractAttributes(attrObj) : '') ||
-        extractAttributes(deviceObj) ||
-        extractAttributes(firstDetail);
-    if (direct) return direct;
-
-    if (attrObj) {
-        const activeFlags = Object.entries(attrObj)
-            .filter(([key, val]) => {
-                const kl = key.toLowerCase();
-                if (kl === 'eqid' || kl === 'entid' || kl === 'id') return false;
-                const s = String(val ?? '').trim().toLowerCase();
-                return s === '1' || s === 'true';
-            })
-            .map(([key]) => key);
-        if (activeFlags.length > 0) {
-            return activeFlags.join(', ');
-        }
-    }
-    return '';
-}
-
 function mapDetailsRowsToDeviceForm(
     rows: RmsRecord[],
     fallbackEqid: string,
     acronymByMfgName: Record<string, string>
 ): IDeviceDetailsFormData {
-    if (!rows.length) {
-        return {
-            EntID: '',
-            eqid: fallbackEqid,
-            EQID: fallbackEqid,
-            Acronym: '',
-            Manufacturer: '',
-            Eqtype: '',
-            MfgEqtype: '',
-            MfgEQType: '',
-            MfgProdNo: '',
-            MfgProdLine: '',
-            MfgDesc: '',
-            Attributes: '',
-        };
-    }
-
-    let firstDetail = rows[0];
-    const nestedDetails = parseSectionRow(firstDetail.Details);
-    if (nestedDetails) {
-        firstDetail = nestedDetails;
-    }
-
-    const deviceObj = parseSectionRow(firstDetail.DeviceJson) ?? firstDetail;
-    const attrObj = parseSectionRow(firstDetail.AttrJson) ?? {};
-    const dimObj = parseSectionRow(firstDetail.DimJson) ?? {};
-    const pwrObj = parseSectionRow(firstDetail.PwrHeatTempJson) ?? {};
-    const rackObj = parseSectionRow(firstDetail.RackDimJson) ?? {};
-    const urlObj = parseSectionRow(firstDetail.URLJson) ?? {};
-
-    const rawEntId = deviceObj.EntID ?? deviceObj.entid ?? firstDetail.EntID ?? firstDetail.entid ?? '';
-    const eqidVal = extractEqid(deviceObj) || extractEqid(firstDetail) || fallbackEqid;
-    const mfgVal = extractMfgName(deviceObj) || extractMfgName(firstDetail);
-    const eqTypeVal = extractEqType(deviceObj) || extractEqType(firstDetail);
-    const prodLineVal = extractProdLine(deviceObj) || extractProdLine(firstDetail);
-    const prodNoVal = extractProdNo(deviceObj) || extractProdNo(firstDetail);
-    const descVal = extractMfgDesc(deviceObj) || extractMfgDesc(firstDetail);
-    const attrVal = extractAttributesString(firstDetail, deviceObj);
-    const acronymVal =
-        extractMfgAcronym(deviceObj) ||
-        extractMfgAcronym(firstDetail) ||
-        (mfgVal ? (acronymByMfgName[mfgVal.trim().toLowerCase()] ?? '') : '') ||
-        (eqidVal.length > 3 ? eqidVal.slice(0, -3) : '');
-
-    return {
-        ...urlObj,
-        ...rackObj,
-        ...pwrObj,
-        ...dimObj,
-        ...attrObj,
-        ...deviceObj,
-        EntID: rawEntId == null ? '' : String(rawEntId).trim(),
-        eqid: eqidVal,
-        EQID: eqidVal,
-        Acronym: acronymVal,
-        Manufacturer: mfgVal,
-        Eqtype: eqTypeVal,
-        MfgEqtype: eqTypeVal,
-        MfgEQType: eqTypeVal,
-        MfgProdNo: prodNoVal,
-        MfgProdLine: prodLineVal,
-        MfgDesc: descVal,
-        Attributes: attrVal,
-    };
+    return mapEqidDetailsRowsToFullRecord(
+        rows,
+        fallbackEqid,
+        acronymByMfgName
+    ) as IDeviceDetailsFormData;
 }
 
 function readSourceField(source: Record<string, unknown>, key: string, fallback: string): string {
@@ -198,7 +87,7 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
         setDialog({ isOpen: true, title, message });
     }, []);
 
-    const fetchDeviceDetails = useCallback(async (targetEqid: string, showSpinner = true) => {
+    const fetchDeviceDetails = useCallback(async (targetEqid: string, showSpinner = true, forceRefresh = false) => {
         const cleanEqid = targetEqid.trim();
         const reqId = ++requestIdRef.current;
         if (!cleanEqid) {
@@ -212,7 +101,7 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
         statusBarContextRef.current?.setIsLoading?.(true);
         statusBarContextRef.current?.setLoadingLabel?.('Loading EQID details...');
         try {
-            const rows = await getEQIDDetails(cleanEqid);
+            const rows = await getEQIDDetails(cleanEqid, forceRefresh);
             if (reqId !== requestIdRef.current) return;
             const mapped = mapDetailsRowsToDeviceForm(rows, cleanEqid, {});
             setDeviceData(mapped);
@@ -265,6 +154,18 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
             Attributes: readSourceField(source, 'Attributes', fallback.Attributes),
         };
 
+        const fullPayload: Record<string, unknown> = {
+            ...(deviceData ?? {}),
+            ...source,
+            EQID: readSourceField(source, 'EQID', fallback.EQID),
+            Manufacturer: readSourceField(source, 'Manufacturer', fallback.Manufacturer),
+            MfgProdLine: readSourceField(source, 'MfgProdLine', fallback.MfgProdLine),
+            MfgEQType: eqTypeVal,
+            MfgProdNo: readSourceField(source, 'MfgProdNo', fallback.MfgProdNo),
+            MfgDesc: readSourceField(source, 'MfgDesc', fallback.MfgDesc),
+            Attributes: readSourceField(source, 'Attributes', fallback.Attributes),
+        };
+
         if (!payload.EQID) {
             showDialog('EQID is required to save device details.', 'Validation Error');
             return;
@@ -273,7 +174,7 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
         statusBarContextRef.current?.setIsLoading?.(true);
         statusBarContextRef.current?.setLoadingLabel?.('Saving EQID details...');
         try {
-            const result = await setEQID(payload);
+            const result = await addUpdateEQID(fullPayload);
             if (!result.success) {
                 showDialog(result.errorMsg || 'Failed to save EQID details.', 'Error');
                 return;
@@ -282,16 +183,17 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
             setActiveEqid(payload.EQID);
             setDeviceData((prev) => ({
                 ...(prev ?? { EntID: '' }),
+                ...fullPayload,
                 ...payload,
                 eqid: payload.EQID,
                 Eqtype: payload.MfgEQType,
                 MfgEqtype: payload.MfgEQType,
             }));
             onSavedRef.current?.(payload);
-            await fetchDeviceDetails(payload.EQID, false);
+            await fetchDeviceDetails(payload.EQID, false, true);
             showDialog(`EQID "${payload.EQID}" saved successfully.`, 'Information');
         } catch (err) {
-            console.error('RmsEqidDevicePane: RMS_spSetEQID failed:', err);
+            console.error('RmsEqidDevicePane: RMS_spAddUpdateEQID failed:', err);
             showDialog('Failed to save EQID details. Please try again.', 'Error');
         } finally {
             statusBarContextRef.current?.setIsLoading?.(false);

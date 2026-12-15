@@ -1,11 +1,18 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Label } from '../../../shared/basic/label/Label';
 import { IControl } from '../../../shared/allinterface/settingsform/ISettingsLibForm';
 import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
 import { EQIDEditFormContainer } from '../../../shared/sidebar/rms/rmscollection/EQIDEditFormContainer';
+import {
+    addUpdateEQID,
+    getEQIDDetails,
+    mapEqidDetailsRowsToFullRecord,
+} from '../../rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
 import type { IEqidDoc, ITicketDoc } from '@n20a/libfsdb';
 import { FnFormatTicketDate } from '../../../shared/allcommon/tree/FnFormatTicketDate';
 import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { updateTicketInStore } from './TicketsDataStore';
 import './TicketDetailPane.css';
 
@@ -97,7 +104,73 @@ function buildTicketControls(isReadOnly: boolean): IControl[] {
 const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emptyMessage, isReadOnly = false, onSaveTicket }) => {
     console.log('ticket TicketDetailPane', ticket)
     const smDataContext = useSmDataContext();
+    const statusBarContext = useStatusBarContext();
+    const rmsContext = useRmsContext();
     const controls = useMemo(() => buildTicketControls(Boolean(isReadOnly)), [isReadOnly]);
+    const [fullEqidDetails, setFullEqidDetails] = useState<{
+        eqid: string;
+        data: Record<string, unknown>;
+    } | null>(null);
+    const [eqidFormVersion, setEqidFormVersion] = useState<number>(0);
+    const [loadedEqidKey, setLoadedEqidKey] = useState<string>('');
+
+    const matchingRmsEqid = useMemo(() => {
+        const tid = String(ticket?.ticketid || '').trim().toLowerCase();
+        if (!tid) return '';
+        const match = (rmsContext?.eqid ?? []).find(
+            (e: any) => String(e.ticketid || e.TicketId || '').trim().toLowerCase() === tid
+        ) as { EQID?: string; eqid?: string } | undefined;
+        return String(match?.EQID || match?.eqid || '').trim();
+    }, [ticket?.ticketid, rmsContext?.eqid]);
+
+    const ticketEqid = String(
+        ticket?.eqid ||
+            (ticket as (ITicketDoc & { EQID?: string }) | null)?.EQID ||
+            (Array.isArray(ticket?.eqidlist) && ticket.eqidlist.length > 0 ? ticket.eqidlist[0] : '') ||
+            matchingRmsEqid ||
+            ''
+    ).trim();
+
+    const expectedEqidLoadKey = ticketEqid
+        ? `${ticket?.ticketid || ''}__${ticketEqid.toUpperCase()}`
+        : '';
+    const isLoadingEqidDetails = Boolean(expectedEqidLoadKey) && loadedEqidKey !== expectedEqidLoadKey;
+
+    useEffect(() => {
+        if (!ticketEqid) {
+            setFullEqidDetails(null);
+            setLoadedEqidKey('');
+            return;
+        }
+        let isActive = true;
+        const upperEqid = ticketEqid.toUpperCase();
+        const loadKey = `${ticket?.ticketid || ''}__${upperEqid}`;
+        console.log('[TicketDetailPane] Calling RMS_spGetEQIDDetails for EQID:', ticketEqid);
+
+        void getEQIDDetails(ticketEqid, true)
+            .then((rows) => {
+                if (!isActive) return;
+                if (rows && rows.length > 0) {
+                    const mapped = mapEqidDetailsRowsToFullRecord(rows, ticketEqid);
+                    setFullEqidDetails({ eqid: upperEqid, data: mapped });
+                    setEqidFormVersion((v) => v + 1);
+                } else {
+                    setFullEqidDetails(null);
+                }
+            })
+            .catch((err) => {
+                console.error(`TicketDetailPane: RMS_spGetEQIDDetails failed for ${ticketEqid}:`, err);
+            })
+            .finally(() => {
+                if (isActive) {
+                    setLoadedEqidKey(loadKey);
+                }
+            });
+
+        return () => {
+            isActive = false;
+        };
+    }, [ticket?.ticketid, ticketEqid]);
 
     const lookups = useMemo(() => {
         if (!ticket) {
@@ -184,16 +257,52 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
     const handleSaveEqidForm = async (updatedRecord: IEqidDoc) => {
         if (!ticket?.ticketid || isReadOnly) return;
         const source = (updatedRecord ?? {}) as unknown as Record<string, unknown>;
-        const updates: Partial<ITicketDoc> = {
-            mfg: String(source.Manufacturer ?? '').trim(),
-            eqtype: String(source.Eqtype ?? source.MfgEqtype ?? '').trim(),
-            prodno: String(source.MfgProdNo ?? '').trim(),
-            eqid: String(source.EQID ?? '').trim(),
-        };
-        if (ticket.status) {
-            updates.status = ticket.status;
+        const eqid = String(source.EQID ?? source.eqid ?? '').trim();
+        if (!eqid) {
+            statusBarContext.setFetchError?.(['EQID is required to save device details.']);
+            return;
         }
-        await persistTicketUpdates(ticket.ticketid, updates);
+
+        statusBarContext.setIsLoading(true);
+        statusBarContext.setLoadingLabel('Saving EQID details...');
+        try {
+            const spRes = await addUpdateEQID({
+                ...source,
+                EQID: eqid,
+            });
+            if (!spRes.success) {
+                statusBarContext.setFetchError?.([spRes.errorMsg || 'Failed to save EQID details.']);
+                return;
+            }
+
+            const refreshedRows = await getEQIDDetails(eqid, true);
+            if (refreshedRows && refreshedRows.length > 0) {
+                const mapped = mapEqidDetailsRowsToFullRecord(refreshedRows, eqid);
+                setFullEqidDetails({ eqid: eqid.toUpperCase(), data: mapped });
+                setEqidFormVersion((v) => v + 1);
+            }
+
+            if (smDataContext?.updateDataset && Array.isArray(smDataContext.datasets?.tickets)) {
+                const updatedTickets = smDataContext.datasets.tickets.map((item) =>
+                    item.ticketid === ticket.ticketid
+                        ? {
+                              ...item,
+                              mfg: String(source.Manufacturer ?? item.mfg ?? '').trim(),
+                              eqtype: String(source.Eqtype ?? source.MfgEqtype ?? item.eqtype ?? '').trim(),
+                              prodno: String(source.MfgProdNo ?? item.prodno ?? '').trim(),
+                              eqid,
+                          }
+                        : item
+                );
+                smDataContext.updateDataset('tickets', updatedTickets);
+            }
+        } catch (err) {
+            console.error('TicketDetailPane: RMS_spAddUpdateEQID failed:', err);
+            statusBarContext.setFetchError?.(['Failed to save EQID details.']);
+        } finally {
+            statusBarContext.setIsLoading(false);
+            statusBarContext.setLoadingLabel(undefined);
+        }
     };
 
     const eqidRecord = useMemo(() => {
@@ -208,9 +317,10 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
             MfgDesc?: string;
         };
         const mfg = ticket.mfg ?? '';
-        return {
+        const baseRecord: Record<string, unknown> = {
             EntID: ticket.ticketid || '',
             EQID: ticket.eqid ?? tExtra.EQID ?? '',
+            eqid: ticket.eqid ?? tExtra.EQID ?? '',
             Acronym: '',
             Manufacturer: mfg,
             MfgProdLine: tExtra.MfgProdLine ?? tExtra.mfgprodline ?? '',
@@ -218,8 +328,20 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
             MfgEqtype: tExtra.MfgEqtype ?? tExtra.mfgeqtype ?? '',
             MfgProdNo: ticket.prodno ?? '',
             MfgDesc: tExtra.MfgDesc ?? tExtra.mfgdesc ?? '',
-        } as unknown as IEqidDoc;
-    }, [ticket]);
+        };
+
+        if (fullEqidDetails && ticketEqid && fullEqidDetails.eqid === ticketEqid.toUpperCase()) {
+            return {
+                ...baseRecord,
+                ...fullEqidDetails.data,
+                EntID: ticket.ticketid || String(fullEqidDetails.data.EntID ?? ''),
+                EQID: String(fullEqidDetails.data.EQID || ticketEqid),
+                eqid: String(fullEqidDetails.data.eqid || ticketEqid),
+            } as unknown as IEqidDoc;
+        }
+
+        return baseRecord as unknown as IEqidDoc;
+    }, [ticket, ticketEqid, fullEqidDetails]);
 
     if (!ticket) {
         return (
@@ -256,11 +378,17 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
                 handleSaveForm={handleSaveForm}
             />
             {eqidRecord && (
-                <EQIDEditFormContainer
-                    formKey={`${uniqueName}-eqid-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || 'initial'}`}
-                    eqidRecord={eqidRecord}
-                    onSaveEQID={handleSaveEqidForm}
-                />
+                isLoadingEqidDetails ? (
+                    <div style={{ padding: '12px' }}>
+                        <Label uniqueName={`${uniqueName}-eqid-loading`} label="Loading EQID details..." />
+                    </div>
+                ) : (
+                    <EQIDEditFormContainer
+                        formKey={`${uniqueName}-eqid-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || 'initial'}-${eqidFormVersion}`}
+                        eqidRecord={eqidRecord}
+                        onSaveEQID={handleSaveEqidForm}
+                    />
+                )
             )}
         </div>
     );

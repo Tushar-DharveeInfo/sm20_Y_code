@@ -530,8 +530,16 @@ const DeviceModel = (props: IDeviceModel) => {
 					})
 					: Promise.resolve(undefined);
 
-				if (eqid && _selectedTabName !== 'related') {
-					void loadRelatedEqidTree(eqid);
+				const isProductNoNode =
+					info.node.treetype === 'Product' ||
+					info.node.treetype === 'ProductNumber' ||
+					info.node.NodeType === 'Product';
+				if (_selectedTabName !== 'related') {
+					if (eqid && isProductNoNode) {
+						void loadRelatedEqidTree(eqid);
+					} else {
+						void loadRelatedEqidTree('');
+					}
 				}
 
 				const spDetails = await detailsPromise;
@@ -645,6 +653,12 @@ const DeviceModel = (props: IDeviceModel) => {
 						setIsLoadingViews(false);
 					}
 				}
+			} else {
+				setPropertyTabData([])
+				setView([])
+				if (_selectedTabName !== 'related') {
+					void loadRelatedEqidTree('')
+				}
 			}
 		} catch (error) {
 			console.error('DeviceModel: handleShowPropertyTab failed', error)
@@ -745,10 +759,11 @@ const DeviceModel = (props: IDeviceModel) => {
 				const expandedKeysData = await FnGetAutoExpandNodeKeys(cachedRelatedTree);
 				if (requestId !== relatedRequestIdRef.current || !isMountedRef.current) return;
 				setDefaultExpandedKeysRelated(expandedKeysData?.keysToExpand ?? []);
+				setDefaultSelectedKeysRelated(expandedKeysData?.nodeToSelect ? [expandedKeysData.nodeToSelect.key] : []);
 			} else {
 				setDefaultExpandedKeysRelated([]);
+				setDefaultSelectedKeysRelated(cachedRelatedTree[0] ? [cachedRelatedTree[0].key] : []);
 			}
-			setDefaultSelectedKeysRelated([]);
 			setTreeDataRelated(cachedRelatedTree);
 			setIsLoadingRelated(false);
 			if (!cachedRelatedTree.length && leftPaneSelectedTab === 'Related') {
@@ -814,10 +829,11 @@ const DeviceModel = (props: IDeviceModel) => {
 					const expandedKeysData = await FnGetAutoExpandNodeKeys(updatedTreeData);
 					if (requestId !== relatedRequestIdRef.current || !isMountedRef.current) return;
 					setDefaultExpandedKeysRelated(expandedKeysData?.keysToExpand ?? []);
+					setDefaultSelectedKeysRelated(expandedKeysData?.nodeToSelect ? [expandedKeysData.nodeToSelect.key] : []);
 				} else {
 					setDefaultExpandedKeysRelated([]);
+					setDefaultSelectedKeysRelated(updatedTreeData[0] ? [updatedTreeData[0].key] : []);
 				}
-				setDefaultSelectedKeysRelated([]);
 				setTreeDataRelated(updatedTreeData);
 			} else {
 				setTreeDataRelated([]);
@@ -860,6 +876,9 @@ const DeviceModel = (props: IDeviceModel) => {
 		} else {
 			setPropertyTabData([])
 			setView([])
+			if (!isRelatedTab) {
+				void loadRelatedEqidTree('')
+			}
 		}
 	}
 
@@ -1062,6 +1081,7 @@ const DeviceModel = (props: IDeviceModel) => {
 	const makeResultTree = async (ApiData: IDeviceEqTypeRecord[] | null, eqtype: string, prod: string, filterMfgData: IFilterMfgEntry[] | null, disableSort?: boolean) => {
 		console.log('ApiData makeResultTree', ApiData)
 		try {
+			void loadRelatedEqidTree('');
 			let filterData: IDeviceEqTypeRecord[] = []
 			filterData = ApiData
 				? FnGetSearchResults(
@@ -1936,10 +1956,10 @@ const DeviceModel = (props: IDeviceModel) => {
 
 	const effectiveLeftPaneTabs = useMemo<IActionLabelTabs>(() => ({
 		...leftPaneTabs,
-		labels: (treeDataRelated.length > 0 || isLoadingRelated)
+		labels: treeDataRelated.length > 0
 			? [...leftPaneTabs.labels, { label: 'Related', tooltip: 'Related tab' }]
 			: leftPaneTabs.labels,
-	}), [treeDataRelated.length, isLoadingRelated]);
+	}), [treeDataRelated.length]);
 
 	return (
 		<div className='nz-device-model' key={props.uniqueName} >

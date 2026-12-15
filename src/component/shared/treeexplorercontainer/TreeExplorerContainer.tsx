@@ -148,7 +148,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   } catch {
     // Handled if outside RmsProvider
   }
-  const { getBusinesses, updateBusiness } = useBusinesses()
+  const { getBusinesses } = useBusinesses()
   const getBusinessesRef = useRef(getBusinesses)
   getBusinessesRef.current = getBusinesses
   const { getProspects } = useProspects()
@@ -183,7 +183,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
   const prevFeatureIdRef = useRef<string>(undefined)
   const [expandedBusinessId, setExpandedBusinessId] = useState('')
-  const { getContacts, updateContact } = useContacts(expandedBusinessId)
+  const { getContacts } = useContacts(expandedBusinessId)
   getContactsRef.current = getContacts
   treeDataRef.current = treeData
   originalTreeDataRef.current = originalTreeData
@@ -394,7 +394,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     treeExplorerContainerProps.handleNodeSelect?.([node.key], info, expandedKeys, currentTree)
   }
 
-  const setBusinessTree = (nodes: ITreeNode[], targetIdToSelect?: string, isMenuSwitch?: boolean) => {
+  const setBusinessTree = (nodes: ITreeNode[], targetIdToSelect?: string, _isMenuSwitch?: boolean) => {
     const rawRootLabel = treeExplorerContainerProps.wrapWithRootLabel ?? 'Businesses'
     const baseLabel = rawRootLabel.replace(/\s*\(\d+\)$/, '').trim() || 'Businesses'
     const rootLabel = `${baseLabel} (${nodes.length})`
@@ -503,13 +503,13 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         ? await fetchSourceRecords(treeExplorerContainerProps.featureId).catch(() => null)
         : null;
       if (apiBusinesses?.length) {
-        writeSourceDataset(treeExplorerContainerProps.featureId, FnMapToBusinessDocs(apiBusinesses));
+        writeSourceDataset(treeExplorerContainerProps.featureId, FnMapToBusinessDocs(apiBusinesses as unknown as Record<string, unknown>[]));
       }
 
       const autoFilter = FnGetClientExplorerAutoFilter(treeExplorerContainerProps.featureId);
       const mergedForm: IDCFilterControlValues = { ...autoFilter, ...filterFormDataRef.current };
 
-      const freshBusinesses = apiBusinesses?.length ? FnMapToBusinessDocs(apiBusinesses) : [];
+      const freshBusinesses = apiBusinesses?.length ? FnMapToBusinessDocs(apiBusinesses as unknown as Record<string, unknown>[]) : [];
       const sourceBusinesses = [
         ...freshBusinesses,
         ...getSourceBusinesses(treeExplorerContainerProps.featureId),
@@ -704,7 +704,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             if (!apiRecords?.length && getContactsRef.current) {
               try {
                 const hookRecs = await getContactsRef.current();
-                if (hookRecs?.length) apiRecords = hookRecs;
+                if (hookRecs?.length) apiRecords = hookRecs as unknown as Record<string, unknown>[];
               } catch { }
             }
             const apiContacts = FnMapToContactDocs(apiRecords, actualBid);
@@ -1088,7 +1088,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         try {
           const apiBs = await getBusinessesRef.current().catch(() => null);
           if (apiBs?.length) {
-            resolvedBusinesses = FnMapToBusinessDocs(apiBs);
+            resolvedBusinesses = FnMapToBusinessDocs(apiBs as unknown as Record<string, unknown>[]);
             smDataContext.setDatasets((prev) => ({ ...prev, businesses: resolvedBusinesses }));
           }
         } catch { }
@@ -1202,7 +1202,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         try {
           const apiBs = await getBusinessesRef.current().catch(() => null);
           if (apiBs?.length) {
-            resolvedBusinesses = FnMapToBusinessDocs(apiBs);
+            resolvedBusinesses = FnMapToBusinessDocs(apiBs as unknown as Record<string, unknown>[]);
             smDataContext.setDatasets((prev) => ({ ...prev, businesses: resolvedBusinesses }));
           }
         } catch { }
@@ -1373,7 +1373,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             if (!currentBusinesses.length) {
               const apiBs = await fetchSourceRecords(treeExplorerContainerProps.featureId).catch(() => null);
               if (apiBs?.length) {
-                currentBusinesses = FnMapToBusinessDocs(apiBs);
+                currentBusinesses = FnMapToBusinessDocs(apiBs as unknown as Record<string, unknown>[]);
                 writeSourceDataset(treeExplorerContainerProps.featureId, currentBusinesses);
               }
             }
@@ -1462,7 +1462,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             if (!currentBusinesses.length) {
               const apiBusinesses = await getBusinessesRef.current().catch(() => null);
               if (apiBusinesses?.length) {
-                currentBusinesses = FnMapToBusinessDocs(apiBusinesses);
+                currentBusinesses = FnMapToBusinessDocs(apiBusinesses as unknown as Record<string, unknown>[]);
                 smDataContext.setDatasets((prev) => ({
                   ...prev,
                   businesses: currentBusinesses,
@@ -1524,7 +1524,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             if (!currentBusinesses.length) {
               const apiBusinesses = await getBusinessesRef.current().catch(() => null);
               if (apiBusinesses?.length) {
-                currentBusinesses = FnMapToBusinessDocs(apiBusinesses);
+                currentBusinesses = FnMapToBusinessDocs(apiBusinesses as unknown as Record<string, unknown>[]);
                 smDataContext.setDatasets((prev) => ({
                   ...prev,
                   businesses: currentBusinesses,
@@ -1558,7 +1558,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             return;
           }
           if (apiBusinesses?.length) {
-            const mapped = FnMapToBusinessDocs(apiBusinesses);
+            const mapped = FnMapToBusinessDocs(apiBusinesses as unknown as Record<string, unknown>[]);
             smDataContext.setDatasets((prev) => ({
               ...prev,
               businesses: mapped,
@@ -1824,7 +1824,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     if (!records?.length && getContactsRef.current) {
       try {
         const hookRecs = await getContactsRef.current()
-        if (hookRecs?.length) records = hookRecs
+        if (hookRecs?.length) records = hookRecs as unknown as Record<string, unknown>[]
       } catch { }
     }
     if (requestId !== contactsRequestRef.current) {
@@ -1872,15 +1872,14 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     )
 
     // Fetch and bind contacts data into dataset on selection without expanding the node
-    if (isBusinessNode(info.node) && !treeExplorerContainerProps.businessesOnly) 
-    {
+    if (isBusinessNode(info.node) && !treeExplorerContainerProps.businessesOnly) {
       const businessId = getBusinessNodeId(info.node)
       if (businessId) {
         let records = await fetchContactsFromApi(businessId)
         if (!records?.length && getContactsRef.current) {
           try {
             const hookRecs = await getContactsRef.current()
-            if (hookRecs?.length) records = hookRecs
+            if (hookRecs?.length) records = hookRecs as unknown as Record<string, unknown>[]
           } catch { }
         }
         if (records?.length) {

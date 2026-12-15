@@ -183,8 +183,8 @@ export function buildMfgDetailsControls(
         }),
         createMfgControl('Country', 'Country', DisplayControlEnums.TextControl, 8, {
             disabled: isDelete,
-            Value: addr.Country,
-            DefaultAPValue: addr.Country,
+            Value: addr.Country || (mode === 'add-mfg' ? 'United States' : ''),
+            DefaultAPValue: addr.Country || (mode === 'add-mfg' ? 'United States' : ''),
             DisplayGroupControl: 'Address',
             GroupName: 'Address',
             GroupNameDesc: 'Address',

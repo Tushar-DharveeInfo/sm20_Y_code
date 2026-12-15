@@ -33,6 +33,7 @@ const ApprovedTickets = lazy(() => import('../../features/tickets/approvedticket
 const McsDevelopment = lazy(() => import('../../features/rms/McsDevelopment.tsx'))
 const RmsEqid = lazy(() => import('../../features/rms/RmsEqid.tsx'))
 const Manufacturer = lazy(() => import('../../features/rms/manufacturer/Manufacturer.tsx'))
+const EditMfgRelation = lazy(() => import('../../features/rms/relate/EditMfgRelation.tsx'))
 const MfgEqType = lazy(() => import('../../features/rms/mfgeqtype/MfgEqType.tsx'))
 const EqidByMfg = lazy(() => import('../../features/rms/eqidbymfg/EqidByMfg.tsx'))
 const ReviewDeviceLibrary = lazy(() => import('../../features/rms/reviewdevicelibrary/ReviewDeviceLibrary.tsx'))
@@ -101,6 +102,7 @@ const FeaturesWithOwnLayout: string[] = [
     AboutEnums.AboutNetZoom,
 
     RmsEnums.Manufacturer,
+    RmsEnums.Relate,
     RmsEnums.MfgEqType,
     RmsEnums.EQIDByMfg,
     RmsEnums.ReviewRMSLibrary,
@@ -375,6 +377,19 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                             uniqueName={'feature-rms-manufacturer'}
                             featureId={featureContainerProps.featureId}
                             headerText={featureContainerProps.headerText ?? 'Manufacturers'}
+                        />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case RmsEnums.Relate:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <EditMfgRelation
+                            uniqueName={'feature-rms-relate'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText ?? 'Relate Manufacturers'}
                         />
                     </Suspense>
                 </ErrorBoundary>

@@ -100,8 +100,10 @@ interface ISettingsLibForm {
     measurementUnit?: string;
     container?: string;
     allowShowSectionHeader?: boolean;
+    allowClose?: boolean;
     isFormValueChangedExternal?: boolean;
     isAddressFormRequired?: boolean;
+    handleClose?: () => void;
     handleValueChange?: (value: any, name: string | undefined, isDefault?: boolean) => Promise<boolean> | void | Promise<void>;
     handleValueChangeExternal?: (values: Record<string, unknown>) => Promise<boolean> | void | Promise<void>;
     handleSaveForm?: (profileData: string, id?: string) => void;
@@ -218,7 +220,7 @@ const isAddressEqual = (a?: IAddress, b?: IAddress): boolean => {
     );
 };
 
-const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSectionHeader, isDisableForm, allowHelp, testApiJson, featureId, isAutoSave, allowTestIcon, allowShowHeader, controls, isAddressFormRequired, profileString, headerText, isFormValueChangedExternal, handleSaveForm, handleActionImageClick, handleShowMessage, handleValueChange, handleValueChangeExternal }: ISettingsLibForm) => {
+const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSectionHeader, allowClose, isDisableForm, allowHelp, testApiJson, featureId, isAutoSave, allowTestIcon, allowShowHeader, controls, isAddressFormRequired, profileString, headerText, isFormValueChangedExternal, handleSaveForm, handleActionImageClick, handleShowMessage, handleValueChange, handleValueChangeExternal, handleClose }: ISettingsLibForm) => {
     console.log('id SettingsLibForm', id)
     const [formElements, setFormElements] = useState<IFormElements>();
     const [selectedProfile, setSelectedProfile] = useState<Record<string, unknown>>();
@@ -1044,6 +1046,27 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
                             image={testApiImageData} w={'var(--node_height)'}
                             h={'var(--node_height)'}
                             handleMouse={handleActionClick} actionCode={'testapi'} />}
+                    {allowClose && handleClose && (
+                        <button
+                            type="button"
+                            aria-label="Close"
+                            onClick={handleClose}
+                            style={{
+                                background: 'none',
+                                border: 'none',
+                                fontSize: '18px',
+                                lineHeight: 1,
+                                cursor: 'pointer',
+                                color: 'var(--textprimary, #333333)',
+                                padding: '0 8px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                            }}
+                        >
+                            ✕
+                        </button>
+                    )}
                 </div>
             </div>}
             <div className={'nz-settings-lib-form-content' + (controlsToRenderExternal?.length ? " nz-setting-lib-form-external-scroll" : "")}>
