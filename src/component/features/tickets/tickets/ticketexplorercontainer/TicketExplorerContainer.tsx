@@ -16,6 +16,7 @@ import { TreeControl } from '../../../../shared/tree/treecontrol/TreeControl'
 import { TicketDetailPane } from '../../allcommon/TicketDetailPane'
 import { TicketFilterForm, type ITicketFilterValues } from './TicketFilterForm'
 import { Label } from '../../../../shared/basic/label/Label';
+import { YesNoFormContainer } from '../../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { useBusinessTickets } from '@n20a/libfsdb';
 import { isTicketDeleted } from '../../allcommon/TicketsDataStore';
 
@@ -153,6 +154,7 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
     const [selectedTicket, setSelectedTicket] = useState<ITicketDoc | null>(null)
     const [searchText, setSearchText] = useState('')
     const [searchHistory, setSearchHistory] = useState<string[]>([])
+    const [noSearchResultsOpen, setNoSearchResultsOpen] = useState(false)
     const [isShowFilterForm, setIsShowFilterForm] = useState(false)
     const [isFilterChange, setIsFilterChange] = useState(false)
     const [appliedFilter, setAppliedFilter] = useState<ITicketFilterValues>(DEFAULT_FILTER)
@@ -340,7 +342,10 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
     }
 
     const handleKeywordSearch = (value: string) => {
-        if (!treeData.length) return
+        if (!treeData.length) {
+            setNoSearchResultsOpen(true)
+            return
+        }
         const foundedNode = FnSearchKeywordInLocalTree(value, treeData, searchHistory)
         if (foundedNode?.foundNode) {
             const parentKeys = foundedNode.parentNodes?.map((node) => node.key) ?? []
@@ -358,6 +363,8 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
                 setSelectedTicket(null)
             }
             setSearchHistory((prev) => [...prev, value])
+        } else {
+            setNoSearchResultsOpen(true)
         }
     }
 
@@ -444,6 +451,13 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
                     handleActionImageClick={handleFilterActionClick}
                 />
             )}
+            <YesNoFormContainer
+                isOpen={noSearchResultsOpen}
+                uniqueName={`${ticketExplorerContainerProps.uniqueName}-search-no-results`}
+                message="Search did not produce any results!"
+                showOkButton={true}
+                handleOkButtonClick={() => setNoSearchResultsOpen(false)}
+            />
         </div>
     )
 
@@ -488,6 +502,13 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
                     {treePane}
                 </div>
             )}
+            <YesNoFormContainer
+                isOpen={noSearchResultsOpen}
+                uniqueName={`${ticketExplorerContainerProps.uniqueName}-search-no-results`}
+                message="Search did not produce any results!"
+                showOkButton={true}
+                handleOkButtonClick={() => setNoSearchResultsOpen(false)}
+            />
         </div>
     )
 }

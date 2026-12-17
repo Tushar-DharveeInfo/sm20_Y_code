@@ -11,6 +11,7 @@ import '@n20a/libavnotes/style.css';
 import { FilterKeywordControl } from '../../searchfilter/filterkeywordcontrol/FilterKeywordControl';
 import { FnConvertTimestampToDate, FnParseTimestampToISO } from '../../../appcontainer/allcommon/FnConvertTimestampToDate';
 import { FnGetSessionVariableFromStorage } from '../../allcommon/basic/FnGetSessionVariableFromStorage';
+import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormContainer';
 import { ActionImage } from '../../basic/actionimage/ActionImage';
@@ -646,7 +647,7 @@ const FqaNotes = (props: IFqaNotes) => {
 				const result = await updateNote(noteIdToUpdate, updatePayload);
 				if (result && result.success !== false) {
 					try {
-						await createActivityLogRef.current?.(`${cid || userName} of ${businessId} updated note ${noteIdToUpdate} successfully.`);
+						await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} updated note ${noteIdToUpdate} successfully.`);
 					} catch (logErr) {
 						console.error('FqaNotes: createActivityLog failed', logErr);
 					}
@@ -702,7 +703,7 @@ const FqaNotes = (props: IFqaNotes) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || noteid;
 				try {
-					await createActivityLogRef.current?.(`${cid || userName} of ${businessId} created note ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} created note ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('FqaNotes: createActivityLog failed', logErr);
 				}
@@ -778,7 +779,7 @@ const FqaNotes = (props: IFqaNotes) => {
 						try {
 							const userName = authSession?.displayName || authSession?.username || authSession?.cid || 'User';
 							await createActivityLogRef.current?.(
-								`${cid || userName} of ${businessId} removed important flag from note ${noteId} successfully.`
+								`${formatActivityActor(cid || userName, businessId, { authSession })} removed important flag from note ${noteId} successfully.`
 							);
 						} catch (logErr) {
 							console.error('FqaNotes: createActivityLog failed', logErr);
@@ -875,7 +876,7 @@ const FqaNotes = (props: IFqaNotes) => {
 						const result = await deleteNote(noteid);
 						if (result && result.success !== false) {
 							try {
-								await createActivityLogRef.current?.(`${cid} of ${businessId} deleted note ${noteid} successfully.`);
+								await createActivityLogRef.current?.(`${formatActivityActor(cid, businessId, { authSession })} deleted note ${noteid} successfully.`);
 							} catch (logErr) {
 								console.error('FqaNotes: createActivityLog failed', logErr);
 							}

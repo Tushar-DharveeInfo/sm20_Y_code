@@ -45,8 +45,7 @@ const fnFormatFeature = (record: Record<string, any>) => {
 };
 
 //converts ["a1", "a2"] to ["a1", "a2"] (array of strings)
-export const parseApStringArray = (value: string | undefined): string[] => 
-{
+export const parseApStringArray = (value: string | undefined): string[] => {
     if (!value) return [];
 
     const trimmed = value.trim();
@@ -113,6 +112,7 @@ export const loadFeatureRecords = async (): Promise<IFeatureItem[]> => {
 };
 
 export const createAuthSession = ({ user, deploymentVars, availableApps, smRoles }: ICreateAuthSessionArgs): IUserAuthSession => {
+    debugger
     return {
         id: user.id,
         username: user.username,

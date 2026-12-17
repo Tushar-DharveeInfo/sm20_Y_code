@@ -303,6 +303,14 @@ export function FnFilterRmsEqidTree(
         }
     }
 
+    filteredBusinesses.sort((a, b) =>
+        String(a.bname ?? (a as any).Name ?? a.bid ?? "").localeCompare(
+            String(b.bname ?? (b as any).Name ?? b.bid ?? ""),
+            undefined,
+            { sensitivity: "base" }
+        )
+    );
+
     // Commented out fallback business creation so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
     // for (const bid of matchingBids) {
     //     const norm = normalizeBidKey(bid);

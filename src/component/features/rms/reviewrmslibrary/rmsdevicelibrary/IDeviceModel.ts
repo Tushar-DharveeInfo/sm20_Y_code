@@ -167,6 +167,7 @@ interface IMatchScoreTreeGroup {
 interface IDeviceEqTypeRecord {
     id?: string;
     mfg?: string;
+    pl?: string;
     mty?: string;
     pno?: string;
     ma?: string;
@@ -186,6 +187,11 @@ interface IFlatTreeFormattedRow {
     ManufacturerNodeType?: string;
     ManufacturerEntID?: string;
     ManufacturerHasChildren?: boolean;
+    ProductLineName?: string;
+    ProductLineNodeType?: string;
+    ProductLineEntID?: string;
+    ProductLineParentID?: string;
+    ProductLineHasChildren?: boolean;
     EqtypeName?: string;
     EqtypeNodeType?: string;
     EqtypeEntID?: string;

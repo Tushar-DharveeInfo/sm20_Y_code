@@ -13,6 +13,7 @@ import { FilterKeywordControl } from '../../../searchfilter/filterkeywordcontrol
 import { FnParseTimestampToISO } from '../../../../appcontainer/allcommon/FnConvertTimestampToDate';
 import { FnFormatDateWithAppFormat } from '../../../../appcontainer/allcommon/FnFormatDateWithAppFormat';
 import { FnGetSessionVariableFromStorage } from '../../../allcommon/basic/FnGetSessionVariableFromStorage';
+import { formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
 import { Label } from '../../../basic/label/Label';
 import { Image } from '../../../basic/image/Image';
@@ -755,7 +756,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
             ),
           }));
           try {
-            await createActivityLogRef.current?.(`${targetCid || selectedCid || userName} of ${targetBid} updated note ${noteIdToUpdate} successfully.`);
+            await createActivityLogRef.current?.(`${formatActivityActor(targetCid || selectedCid || userName, targetBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated note ${noteIdToUpdate} successfully.`);
           } catch (logErr) {
             console.error('EQIDNotesPane: createActivityLog failed', logErr);
           }
@@ -884,7 +885,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
       if (result && result.success !== false) {
         const createdId = result.id || noteid;
         try {
-          await createActivityLogRef.current?.(`${targetCid || selectedCid || userName} of ${targetBid} created note ${createdId} successfully.`);
+          await createActivityLogRef.current?.(`${formatActivityActor(targetCid || selectedCid || userName, targetBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created note ${createdId} successfully.`);
         } catch (logErr) {
           console.error('EQIDNotesPane: createActivityLog failed', logErr);
         }
@@ -957,7 +958,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
             try {
               const userName = authSession?.displayName || authSession?.username || authSession?.cid || 'User';
               await createActivityLogRef.current?.(
-                `${selectedCid || userName} of ${selectedBid} removed important flag from note ${noteId} successfully.`
+                `${formatActivityActor(selectedCid || userName, selectedBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} removed important flag from note ${noteId} successfully.`
               );
             } catch (logErr) {
               console.error('EQIDNotesPane: createActivityLog failed', logErr);

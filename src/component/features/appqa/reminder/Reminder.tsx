@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Notes } from '@n20a/libavnotes';
 import type { INote } from '@n20a/libavnotes';
 import '@n20a/libavnotes/style.css';
+import { DateControl } from '@n20a/libform';
+import '@n20a/libform/style.css';
 import { Attach24x24, Bin24x24, Cross, Delete24x24, DeleteBin24x24, Info24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { handleContainerKeyDown } from '../../../shared/allcommon/basic/FnHandleContainerKeyDown';
@@ -17,8 +19,8 @@ import './Reminder.css';
 import { useReminders, useFileDownload, useFileDelete } from '@n20a/libfsdb';
 import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../../shared/allcommon/UploadRemoteFileHooks';
-import { ClientEnums } from '../../../constants/Feature';
-import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { useReminderMetaLabel } from '../../../shared/allcommon/dataset/ContactsDataStore';
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
 
 interface IReminder {
 	uniqueName: string;
@@ -93,6 +95,16 @@ function getFormattedDate(date: Date): string {
 	const month = String(date.getMonth() + 1).padStart(2, '0');
 	const day = String(date.getDate()).padStart(2, '0');
 	return `${year}-${month}-${day}`;
+}
+
+function getTomorrowDateString(): string {
+	const d = new Date();
+	d.setDate(d.getDate() + 1);
+	return getFormattedDate(d);
+}
+
+function getTodayDateString(): string {
+	return getFormattedDate(new Date());
 }
 
 function parseToIsoDate(dateStr: string): string {
@@ -177,6 +189,14 @@ function formatDueDateDisplay(raw: unknown): string {
 	return '';
 }
 
+function isDateInFuture(dateStr: string): boolean {
+	if (!dateStr) return false;
+	const iso = parseToIsoDate(dateStr);
+	if (!iso) return false;
+	const todayStr = getTodayDateString();
+	return iso > todayStr;
+}
+
 function mapToTodoItem(record: Record<string, unknown>, index: number, defaultBid?: string, defaultCid?: string): IReminderItem {
 	const docId = String(record.id || record.reminderid || record.docId || `reminder_${index}`);
 	const rawFileName = record.filename ? String(record.filename).trim() : undefined;
@@ -197,37 +217,10 @@ function mapToTodoItem(record: Record<string, unknown>, index: number, defaultBi
 	};
 }
 
-/**
- * Determines whether a Reminder card's bid belongs to NetZoom or VisioStencils.
- */
-function getTargetFeatureForBid(
-	item: IReminderItem,
-	businesses?: Array<{ bid?: string; btype?: string; tag?: string; bname?: string }>
-): string {
-	const textToCheck = `${item.btype || ''} ${item.whattodo || ''} ${item.filename || ''}`.toLowerCase();
-	if (
-		textToCheck.includes('visio') ||
-		textToCheck.includes('vss') ||
-		textToCheck.includes('stencil')
-	) {
-		return ClientEnums.VisioStencils;
-	}
-
-	const business = businesses?.find((b) => b.bid === item.bid);
-	if (business) {
-		const bText = `${business.tag || ''} ${business.btype || ''} ${business.bname || ''}`.toLowerCase();
-		if (bText.includes('visio') || bText.includes('enduser') || bText.includes('stencil')) {
-			return ClientEnums.VisioStencils;
-		}
-	}
-
-	return ClientEnums.NetZoom;
-}
-
 const Reminder = (reminderProps: IReminder) => {
 	const mainAppContext = useMainAppContext();
 	const statusBarContext = useStatusBarContext();
-	const smDataContext = useSmDataContext();
+	const formatReminderMetaLabel = useReminderMetaLabel();
 	const userInfo = mainAppContext.authSession;
 	const authSession = mainAppContext.authSession;
 	const userBid = String(authSession?.bid ?? userInfo?.bid ?? '').trim();
@@ -259,6 +252,27 @@ const Reminder = (reminderProps: IReminder) => {
 	const [notesKey, setNotesKey] = useState(0);
 	const [fileUploading, setFileUploading] = useState(false);
 
+	// Due Date state (must be in future, after today)
+	const [dueDate, setDueDate] = useState<string>(getTomorrowDateString());
+	const [dateError, setDateError] = useState<string>('');
+	const minFutureDate = getTomorrowDateString();
+
+	const loginIdentifiers = useMemo(() => {
+		const vals = [
+			userCid,
+			authSession?.username,
+			authSession?.email,
+			authSession?.displayName,
+			userInfo?.username,
+			userInfo?.email,
+			userInfo?.displayName,
+			noteby,
+		]
+			.map((v) => String(v ?? '').trim().toLowerCase())
+			.filter(Boolean);
+		return new Set(vals);
+	}, [userCid, authSession?.username, authSession?.email, authSession?.displayName, userInfo?.username, userInfo?.email, userInfo?.displayName, noteby]);
+
 	const scrollRef = useRef<HTMLDivElement>(null);
 
 	const [noteDetailsState, setNoteDetailsState] = useState<INote | undefined>({
@@ -280,16 +294,28 @@ const Reminder = (reminderProps: IReminder) => {
 		void getReminders();
 	}, [getReminders]);
 
-	// Sync local list with Firestore reminders hook (sorted ascending by date)
+	// Sync local list with Firestore reminders hook (filtered to login user, sorted ascending by date)
 	useEffect(() => {
 		if (Array.isArray(reminders)) {
-			const mapped = reminders.map((item, index) => mapToTodoItem(item, index, userBid, userCid));
+			const filteredRaw = loginIdentifiers.size === 0
+				? []
+				: reminders.filter((rawItem) => {
+					const rec = rawItem as unknown as Record<string, unknown>;
+					const assignedTo = String(rec.assignedto ?? rec.assignedTo ?? '').trim().toLowerCase();
+					if (assignedTo) {
+						return loginIdentifiers.has(assignedTo);
+					}
+					const addedBy = String(rec.addedby ?? '').trim().toLowerCase();
+					const recCid = String(rec.cid ?? '').trim().toLowerCase();
+					return (Boolean(addedBy) && loginIdentifiers.has(addedBy)) || (Boolean(recCid) && loginIdentifiers.has(recCid));
+				});
+			const mapped = filteredRaw.map((item, index) => mapToTodoItem(item, index, userBid, userCid));
 			const sorted = [...mapped].sort((a, b) => parseTodoDate(a) - parseTodoDate(b));
 			setReminderItems(sorted);
 		} else if (reminders === null) {
 			setReminderItems([]);
 		}
-	}, [reminders, userBid, userCid]);
+	}, [reminders, userBid, userCid, loginIdentifiers]);
 
 	// Auto-scroll to bottom of list when reminder items change
 	useEffect(() => {
@@ -351,6 +377,8 @@ const Reminder = (reminderProps: IReminder) => {
 	// Reset the editor to empty state
 	const resetEditor = useCallback(() => {
 		setSelectedItem(null);
+		setDueDate(getTomorrowDateString());
+		setDateError('');
 		setNoteDetailsState({
 			maxAudioRecordingTime: 0,
 			maxVideoRecordingTime: 0,
@@ -376,6 +404,9 @@ const Reminder = (reminderProps: IReminder) => {
 		}
 
 		setSelectedItem(item);
+		const rawDate = formatDueDateDisplay(item.duedate);
+		setDueDate(rawDate || '');
+		setDateError(!rawDate || !isDateInFuture(rawDate) ? 'Due date must be in the future (after current date)' : '');
 		const textContent = String(item.whattodo ?? '');
 		const rawFileName = String(item.filename || '').trim();
 		const hasFile = Boolean(rawFileName && !rawFileName.startsWith('sample-file-'));
@@ -456,66 +487,10 @@ const Reminder = (reminderProps: IReminder) => {
 			statusBarContext?.setLoadingLabel?.('');
 		}
 	}, [selectedItem, resetEditor, downloadSingleFile, getStoragePath, statusBarContext]);
-	const SM_TAB_PREFIX = 'SM-';
-
-	const getSmTabLabels = async (): Promise<string[]> => {
-		const currentTitle = document.title;
-		const initialLabels = currentTitle.startsWith(SM_TAB_PREFIX) ? [currentTitle] : [];
-		const labels = new Set<string>(initialLabels);
-
-		try {
-			const channel = new BroadcastChannel('sm-tab-control');
-			const requestId = `sm-tabs-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-
-			const listener = (event: MessageEvent) => {
-				if (event.data?.action !== 'response-sm-tab-label') return;
-				if (event.data?.requestId !== requestId) return;
-
-				const label = event.data?.label;
-				if (typeof label === 'string' && label.startsWith(SM_TAB_PREFIX)) {
-					labels.add(label);
-				}
-			};
-
-			channel.addEventListener('message', listener);
-			channel.postMessage({ action: 'request-sm-tab-label', requestId });
-
-			await new Promise((resolve) => setTimeout(resolve, 150));
-
-			channel.removeEventListener('message', listener);
-			channel.close();
-		} catch (error) {
-			console.warn('Failed to query SM- tab labels:', error);
-		}
-
-		return Array.from(labels);
-	};
-
-	// Clicking on a Reminder card selects the item locally and, if bid and cid are both non-empty,
-	// launches another instance of sm20 in a new browser tab with bid, cid, and auto-selected feature
-	const handleCardClick = useCallback(async (item: IReminderItem, event?: React.MouseEvent) => {
+	// Clicking on a Reminder card selects/deselects the item locally without launching a new instance
+	const handleCardClick = useCallback((item: IReminderItem) => {
 		void handleSelectTodo(item);
-
-		const bid = String(item.bid || '').trim();
-		const cid = String(item.cid || '').trim();
-
-		if (bid && cid) {
-			const targetFeature = getTargetFeatureForBid(item, smDataContext.datasets.businesses);
-			const origin = window.location.origin;
-			const pathname = window.location.pathname;
-			const params = new URLSearchParams();
-			const existingSMTabs = await getSmTabLabels();
-			const newTabLabel = `SM-${existingSMTabs.length + 1}`;
-			params.set('bid', bid);
-			params.set('cid', cid);
-			params.set('feature', targetFeature);
-			params.set('isnew', '1');
-			params.set('tablabel', newTabLabel);
-
-			const url = `${origin}${pathname}?${params.toString()}`;
-			window.open(url, '_blank', 'noopener,noreferrer');
-		}
-	}, [handleSelectTodo, smDataContext.datasets.businesses]);
+	}, [handleSelectTodo]);
 
 	// Remove file attachment inside Notes control
 	const handleDeleteAttachment = useCallback(
@@ -549,6 +524,24 @@ const Reminder = (reminderProps: IReminder) => {
 		if (!content) {
 			return;
 		}
+
+		if (!dueDate || !isDateInFuture(dueDate)) {
+			setDateError('Due date must be in the future (after current date)');
+			setNoteDetailsState((prev) =>
+				prev
+					? {
+						...prev,
+						notecontent: String(message.notecontent ?? ''),
+						notefile: message.notefile ?? prev.notefile,
+						notefileName: message.notefileName ?? prev.notefileName,
+					}
+					: prev
+			);
+			setNotesKey((prev) => prev + 1);
+			return;
+		}
+		setDateError('');
+		const isoDueDate = parseToIsoDate(dueDate) || dueDate;
 
 		const authSession = mainAppContext.authSession;
 		const userBid = String(userInfo?.bid ?? authSession?.bid ?? '').trim();
@@ -624,7 +617,7 @@ const Reminder = (reminderProps: IReminder) => {
 				btype: selectedItem.btype || 'Standard',
 				status: selectedItem.status || 'Open',
 				whattodo: content,
-				duedate: selectedItem.duedate || now,
+				duedate: isoDueDate,
 				addedby: selectedItem.addedby || userShortName,
 				filename: finalFileName,
 			};
@@ -636,6 +629,7 @@ const Reminder = (reminderProps: IReminder) => {
 						? {
 							...item,
 							whattodo: content,
+							duedate: isoDueDate,
 							filename: finalFileName,
 						}
 						: item
@@ -649,7 +643,7 @@ const Reminder = (reminderProps: IReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} updated reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('Reminder: createActivityLog failed', logErr);
 						}
@@ -673,7 +667,7 @@ const Reminder = (reminderProps: IReminder) => {
 			btype: 'Standard',
 			status: 'Open',
 			whattodo: content,
-			duedate: now,
+			duedate: isoDueDate,
 			addedby: userShortName,
 			filename: finalFilename,
 		};
@@ -685,7 +679,7 @@ const Reminder = (reminderProps: IReminder) => {
 			btype: 'Standard',
 			status: 'Open',
 			whattodo: content,
-			duedate: now,
+			duedate: isoDueDate,
 			addedby: userShortName,
 			filename: finalFilename,
 			datecreated: now,
@@ -700,7 +694,7 @@ const Reminder = (reminderProps: IReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} created reminder ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}
@@ -711,7 +705,7 @@ const Reminder = (reminderProps: IReminder) => {
 		} catch (err) {
 			console.error('Error creating reminder:', err);
 		}
-	}, [selectedItem, userInfo, authSession, userBid, userCid, noteby, createReminder, updateReminder, getReminders, uploadRemoteFile, resetEditor, bucketName, baseFolder, getStoragePath, deleteFiles, statusBarContext]);
+	}, [dueDate, selectedItem, userInfo, authSession, userBid, userCid, noteby, createReminder, updateReminder, getReminders, uploadRemoteFile, resetEditor, bucketName, baseFolder, getStoragePath, deleteFiles, statusBarContext]);
 
 	const deleteImage: IImage = {
 		uniqueName: 'reminder-delete-icon',
@@ -777,7 +771,7 @@ const Reminder = (reminderProps: IReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} deleted reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('Reminder: createActivityLog failed', logErr);
 						}
@@ -839,7 +833,7 @@ const Reminder = (reminderProps: IReminder) => {
 			const result = await updateReminder(reminderId, updatedDoc);
 			if (result && result.success !== false) {
 				try {
-					await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} closed reminder ${reminderId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} closed reminder ${reminderId} successfully.`);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}
@@ -868,7 +862,6 @@ const Reminder = (reminderProps: IReminder) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectTodo(item);
 					}}
 				>
 					<Image
@@ -941,13 +934,13 @@ const Reminder = (reminderProps: IReminder) => {
 							const message = item.whattodo ?? '';
 							const isSelected = selectedItem === item || (selectedItem?.id && item.id === selectedItem.id);
 							const isClosed = String(item.status ?? '').trim().toLowerCase() === 'close';
+							const formattedDueDate = formatDueDateDisplay(item.duedate);
 							return (
 								<div
 									className={`nz-node-list-box${isSelected ? ' nz-node-list-box-selected' : ''}`}
 									key={reminderKey}
-									onClick={(e) => handleCardClick(item, e)}
+									onClick={() => handleCardClick(item)}
 									style={{ cursor: 'pointer' }}
-									title={item.bid && item.cid ? `Click to launch SM for BID: ${item.bid}, CID: ${item.cid}` : undefined}
 								>
 									<div className="nz-reminder-card-inner">
 										<div className="nz-reminder-card-actions">
@@ -991,11 +984,16 @@ const Reminder = (reminderProps: IReminder) => {
 														uniqueName={`${reminderProps.uniqueName}-status-${index}`}
 														label={item.status || ''}
 													/>
+													{formattedDueDate ? (
+														<span className="nz-reminder-badge-duedate" title={`Due Date: ${formattedDueDate}`}>
+															Due: {formattedDueDate}
+														</span>
+													) : null}
 												</div>
 												<div className="nz-note-user">
 													<Label
 														uniqueName={`${reminderProps.uniqueName}-type-${index}`}
-														label={[item.btype, item.bid ? `bid: ${item.bid}` : '', item.cid ? `cid: ${item.cid}` : ''].filter(Boolean).join(' · ')}
+														label={formatReminderMetaLabel(item)}
 													/>
 												</div>
 											</div>
@@ -1014,39 +1012,57 @@ const Reminder = (reminderProps: IReminder) => {
 							);
 						})}
 					</div>
-					<div className="nz-notes-container">
-						{selectedItem && (
-							<button
-								type="button"
-								onClick={resetEditor}
-								style={{
-									background: 'none',
-									border: 'none',
-									color: 'var(--theme-text-color, #666)',
-									cursor: 'pointer',
-									fontSize: '12px',
-									textDecoration: 'underline',
-									padding: 0,
-									position: 'absolute',
-									marginRight: 12,
-									right: 0,
+					<div className="nz-reminder-editor-section">
+						<div className="nz-reminder-due-date-row">
+							<DateControl
+								id={`${reminderProps.uniqueName}-duedate`}
+								name="dueDate"
+								label="Due Date:"
+								value={dueDate}
+								min={minFutureDate}
+								onChange={(val) => {
+									const strVal = String(val ?? '');
+									setDueDate(strVal);
+									if (!isDateInFuture(strVal)) {
+										setDateError('Due date must be in the future (after current date)');
+									} else {
+										setDateError('');
+									}
 								}}
-							>
-								Cancel
-							</button>
-						)}
-						{noteDetailsState && (
-							<Notes
-								key={`${notesKey}-${selectedItem?.id ?? 'new'}`}
-								{...noteDetailsState}
-								allowAudio={false}
-								allowVideo={false}
-								sendTooltip={selectedItem ? 'Update Reminder' : 'Send Reminder'}
-								sendNote={sendTodo}
-								handleDelete={handleDeleteAttachment}
-								placeholderMessage="Enter a New reminder here..."
 							/>
-						)}
+
+							{selectedItem && (
+								<button
+									type="button"
+									onClick={resetEditor}
+									className="nz-reminder-cancel-edit-btn"
+									title="clear"
+								>
+									Clear
+								</button>
+							)}
+
+							{dateError && (
+								<div className="nz-reminder-date-error">
+									{dateError}
+								</div>
+							)}
+						</div>
+
+						<div className="nz-notes-container">
+							{noteDetailsState && (
+								<Notes
+									key={`${notesKey}-${selectedItem?.id ?? 'new'}`}
+									{...noteDetailsState}
+									allowAudio={false}
+									allowVideo={false}
+									sendTooltip={selectedItem ? 'Update Reminder' : 'Send Reminder'}
+									sendNote={sendTodo}
+									handleDelete={handleDeleteAttachment}
+									placeholderMessage="Enter a New reminder here..."
+								/>
+							)}
+						</div>
 					</div>
 				</div>
 			</div>

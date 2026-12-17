@@ -4,6 +4,7 @@ import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { useBusinesses, useFirestore } from '@n20a/libfsdb';
 import { FeatureQARange, RmsEnums } from '../../../constants/Feature';
 import { Label } from '../../../shared/basic/label/Label';
+import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import type { IExpandedNodeInfo, ISelectedNodeInfo, ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHierarchicalDataContainer';
 import { TreeForHierarchicalDataContainer } from '../../../shared/tree/treeforhierarchicaldatacontainer/TreeForHierarchicalDataContainer';
@@ -93,6 +94,7 @@ function resolveMatchedNodeOnRefresh(treeData: ITreeNode[], prevNode: ITreeNode)
 }
 
 export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
+    const [noSearchResultsOpen, setNoSearchResultsOpen] = useState(false);
     const {
         uniqueName = 'feature-rms-eqid-by-mfg',
         featureId = RmsEnums.EQIDByMfg,
@@ -120,6 +122,8 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
     const [searchText, setSearchText] = useState<string>('');
     const [searchHistory, setSearchHistory] = useState<string[]>([]);
     const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
+    const expandedKeysRef = useRef<Key[]>(expandedKeys);
+    expandedKeysRef.current = expandedKeys;
     const [selectedKeys, setSelectedKeys] = useState<Key[]>([]);
     const [selectedNode, setSelectedNode] = useState<ITreeNode | null>(null);
     const [selectedNodeInfo, setSelectedNodeInfo] = useState<ISelectedNodeInfo | null>(null);
@@ -189,6 +193,45 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
 
             const builtTree = buildMfgBusinessTicketTree(tickets, resolvedBusinesses);
             setTreeData(builtTree);
+
+            const expandedSet = new Set(expandedKeysRef.current.map(String));
+            const targetTickets: ITreeNode[] = [];
+            const collectExpandedTickets = (nodes: ITreeNode[], isRoot = false) => {
+                for (const n of nodes) {
+                    if (!isRoot && expandedSet.has(String(n.key)) && n.children?.length) {
+                        for (const ch of n.children) {
+                            const nt = String(ch.NodeType ?? ch.nodeType ?? ch.treetype ?? '').toLowerCase();
+                            if (nt === 'ticket') {
+                                targetTickets.push(ch);
+                            }
+                        }
+                    }
+                    if (n.children?.length) {
+                        collectExpandedTickets(n.children, false);
+                    }
+                }
+            };
+            collectExpandedTickets(builtTree, true);
+
+            if (targetTickets.length > 0) {
+                void enrichTicketNodesWithProgress(
+                    targetTickets,
+                    (tn) => TreeNodeTitle(tn, featureTreeProps, featureId, false, false)
+                ).then((enrichedTickets) => {
+                    if (reqId !== loadRequestIdRef.current) return;
+                    const enrichedByKey = new Map(enrichedTickets.map((t) => [String(t.key), t]));
+                    const patchTickets = (nodes: ITreeNode[]): ITreeNode[] =>
+                        nodes.map((n) => {
+                            const hit = enrichedByKey.get(String(n.key));
+                            if (hit) return hit;
+                            if (n.children && n.children.length > 0) {
+                                return { ...n, children: patchTickets(n.children) };
+                            }
+                            return n;
+                        });
+                    setTreeData((prev) => patchTickets(prev));
+                });
+            }
         } catch (err) {
             if (reqId !== loadRequestIdRef.current) return;
             console.error('EqidByMfg: failed to build Manufacturer tree from tickets:', err);
@@ -443,7 +486,11 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 if (secondTry.foundNode) {
                     setSearchHistory([String(secondTry.foundNode.key || secondTry.foundNode.NodeEntID)]);
                     selectFound(secondTry.foundNode, secondTry.parentNodes.map((n) => n.key));
+                } else {
+                    setNoSearchResultsOpen(true);
                 }
+            } else {
+                setNoSearchResultsOpen(true);
             }
         },
         [filteredTreeData, searchHistory, expandedKeys, handleNodeSelect]
@@ -619,6 +666,13 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                         }}
                     />
                 )}
+            <YesNoFormContainer
+                isOpen={noSearchResultsOpen}
+                uniqueName={`${props.uniqueName ?? 'eqid-by-mfg'}-search-no-results`}
+                message="Search did not produce any results!"
+                showOkButton={true}
+                handleOkButtonClick={() => setNoSearchResultsOpen(false)}
+            />
         </div>
     );
 };

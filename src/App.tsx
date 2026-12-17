@@ -66,16 +66,19 @@ function App() {
       }
 
       if (event.data?.action !== 'signout-all-tabs') return;
-      if (!document.title.startsWith('SM-')) return;
 
       window.sessionStorage.removeItem('session_variables');
-      window.close();
+      if (document.title.startsWith('SM-') || document.title.startsWith('NZ-')) {
+        window.close();
 
-      setTimeout(() => {
-        if (!window.closed) {
-          window.location.replace('about:blank');
-        }
-      }, 1000);
+        setTimeout(() => {
+          if (!window.closed) {
+            window.location.replace('about:blank');
+          }
+        }, 1000);
+      } else {
+        window.location.replace('/');
+      }
     };
 
     return () => {

@@ -1,4 +1,136 @@
-import type { IActivityDoc, CollectionName, ICollectionDocMap } from '@n20a/libfsdb';
+import type { IActivityDoc, IBusinessDoc, IContactDoc, CollectionName, ICollectionDocMap } from '@n20a/libfsdb';
+import type { IUserAuthSession } from '../../context/allinterface/IMainApp';
+import { getFullContactsCached } from '../dataset/ContactsDataStore';
+
+let cachedActivityBusinesses: IBusinessDoc[] = [];
+
+export function setCachedBusinessesForActivity(businesses: IBusinessDoc[]): void {
+    if (Array.isArray(businesses) && businesses.length > 0) {
+        cachedActivityBusinesses = businesses;
+    }
+}
+
+export interface IFormatActivityActorOptions {
+    cname?: string;
+    bname?: string;
+    businesses?: IBusinessDoc[];
+    prospects?: IBusinessDoc[];
+    contacts?: IContactDoc[];
+    authSession?: IUserAuthSession | null;
+}
+
+/**
+ * Resolves `cname` for a given `cid` (and optional `bid`).
+ */
+export function resolveActivityCname(
+    cid?: string,
+    bid?: string,
+    options?: IFormatActivityActorOptions
+): string {
+    const cleanCid = String(cid ?? '').trim();
+    if (!cleanCid) return '';
+    const explicit = String(options?.cname ?? '').trim();
+    if (explicit) return explicit;
+
+    const cidLower = cleanCid.toLowerCase();
+    const bidLower = String(bid ?? '').trim().toLowerCase();
+    const contactSources = [
+        ...(options?.contacts ?? []),
+        ...getFullContactsCached(),
+    ];
+
+    const matched =
+        (bidLower
+            ? contactSources.find((c) => {
+                  const cBid = String(c?.bid ?? '').trim().toLowerCase();
+                  const cCid = String(c?.cid ?? '').trim().toLowerCase();
+                  const cEmail = String(c?.email ?? '').trim().toLowerCase();
+                  return cBid === bidLower && (cCid === cidLower || cEmail === cidLower);
+              })
+            : undefined) ??
+        contactSources.find((c) => {
+            const cCid = String(c?.cid ?? '').trim().toLowerCase();
+            const cEmail = String(c?.email ?? '').trim().toLowerCase();
+            return cCid === cidLower || cEmail === cidLower;
+        });
+
+    if (matched) {
+        const rec = matched as unknown as Record<string, unknown>;
+        const foundName = String(matched.cname || rec.contact || rec.Name || '').trim();
+        if (foundName) return foundName;
+    }
+
+    if (options?.authSession) {
+        const authCid = String(options.authSession.cid ?? '').trim().toLowerCase();
+        const authEmail = String(options.authSession.email ?? '').trim().toLowerCase();
+        if (cidLower === authCid || cidLower === authEmail) {
+            return String(options.authSession.displayName ?? '').trim();
+        }
+    }
+
+    return '';
+}
+
+/**
+ * Resolves `bname` for a given `bid`, falling back to `bid`.
+ */
+export function resolveActivityBname(
+    bid?: string,
+    options?: IFormatActivityActorOptions
+): string {
+    const cleanBid = String(bid ?? '').trim();
+    if (!cleanBid) return '';
+    const explicit = String(options?.bname ?? '').trim();
+    if (explicit) return explicit;
+
+    const bidLower = cleanBid.toLowerCase();
+    const bizSources = [
+        ...(options?.businesses ?? []),
+        ...(options?.prospects ?? []),
+        ...cachedActivityBusinesses,
+    ];
+    const matched = bizSources.find((b) => {
+        const rec = b as unknown as Record<string, unknown>;
+        return String(b?.bid || rec?.id || '').trim().toLowerCase() === bidLower;
+    });
+    if (matched) {
+        const rec = matched as unknown as Record<string, unknown>;
+        const foundName = String(matched.bname || rec.Name || '').trim();
+        if (foundName) return foundName;
+    }
+
+    return cleanBid;
+}
+
+/**
+ * Formats an activity log `cid` as `cid (cname)` when `cname` is available.
+ */
+export function formatActivityCid(
+    cid?: string,
+    bid?: string,
+    options?: IFormatActivityActorOptions
+): string {
+    const cleanCid = String(cid ?? '').trim();
+    if (!cleanCid) return '';
+    const cname = resolveActivityCname(cleanCid, bid, options);
+    return cname ? `${cleanCid} (${cname})` : cleanCid;
+}
+
+/**
+ * Formats `<cid> of <bid>` as `<cid> (<cname>) of <bname>` for activity log messages.
+ */
+export function formatActivityActor(
+    cid?: string,
+    bid?: string,
+    options?: IFormatActivityActorOptions
+): string {
+    const cidPart = formatActivityCid(cid, bid, options);
+    const bidPart = resolveActivityBname(bid, options);
+    if (cidPart && bidPart) {
+        return `${cidPart} of ${bidPart}`;
+    }
+    return cidPart || bidPart;
+}
 
 interface IFnLogActivityParams {
     bid: string;

@@ -1,5 +1,9 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useFirestore } from '@n20a/libfsdb';
 import type { IContactDoc, IFirestoreContextValue } from '@n20a/libfsdb';
 import { FnMapToContactDoc } from './FnMapToContactDoc';
+import { useMainAppContext } from '../../context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../context/hooks/SmDataHooks';
 
 export const CONTACT_SELECT_KEYS: string[] = [
     'bid',
@@ -252,4 +256,154 @@ export async function loadAllContacts(
 
     inFlightContactsPromise = doLoad();
     return inFlightContactsPromise;
+}
+
+export interface IReminderMetaSource {
+    btype?: string;
+    bid?: string;
+    cid?: string;
+}
+
+export interface IReminderNameResolvers {
+    formatReminderMetaLabel: (item: IReminderMetaSource) => string;
+    resolveBusinessName: (bid?: string) => string;
+}
+
+/**
+ * Resolves business names (bname) and contact names (cname) for reminder/todo cards.
+ */
+export function useReminderNameResolvers(): IReminderNameResolvers {
+    const mainAppContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
+    const firestore = useFirestore();
+    const [contactsVersion, setContactsVersion] = useState(0);
+
+    useEffect(() => {
+        if (!smDataContext.isBusinessesLoaded) {
+            smDataContext.loadBusinessesOnce?.();
+        }
+    }, [smDataContext.isBusinessesLoaded, smDataContext.loadBusinessesOnce]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const fallbackBids = (smDataContext.datasets?.businesses ?? [])
+            .map((b) => String(b.bid || (b as unknown as Record<string, unknown>).id || '').trim())
+            .filter(Boolean);
+
+        void loadAllContacts(firestore, false, fallbackBids).then((fetchedContacts) => {
+            if (cancelled || !fetchedContacts || fetchedContacts.length === 0) return;
+            if (smDataContext.setDatasets) {
+                smDataContext.setDatasets((prev) => {
+                    const existing = prev.contacts ?? [];
+                    const merged = mergeContactsIntoDataset(existing, fetchedContacts);
+                    if (merged.length === existing.length) return prev;
+                    return { ...prev, contacts: merged };
+                });
+            }
+            setContactsVersion((v) => v + 1);
+        });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [firestore, smDataContext.datasets?.businesses, smDataContext.setDatasets]);
+
+    const businessNameMap = useMemo(() => {
+        const map = new Map<string, string>();
+        const sources = [
+            ...(smDataContext.datasets?.businesses ?? []),
+            ...(smDataContext.datasets?.prospects ?? []),
+        ];
+        for (const b of sources) {
+            const rec = b as unknown as Record<string, unknown>;
+            const bid = String(b.bid || rec.id || '').trim().toLowerCase();
+            const bname = String(b.bname || rec.Name || '').trim();
+            if (bid && bname && !map.has(bid)) {
+                map.set(bid, bname);
+            }
+        }
+        return map;
+    }, [smDataContext.datasets?.businesses, smDataContext.datasets?.prospects]);
+
+    const contactNameMap = useMemo(() => {
+        const map = new Map<string, string>();
+        const sources = [
+            ...getFullContactsCached(),
+            ...(smDataContext.datasets?.contacts ?? []),
+        ];
+        for (const c of sources) {
+            const rec = c as unknown as Record<string, unknown>;
+            const cname = String(c.cname || rec.contact || rec.Name || '').trim();
+            if (!cname) continue;
+
+            const bid = String(c.bid || '').trim().toLowerCase();
+            const cid = String(c.cid || '').trim().toLowerCase();
+            const email = String(c.email || '').trim().toLowerCase();
+
+            if (bid && cid && !map.has(`${bid}::${cid}`)) {
+                map.set(`${bid}::${cid}`, cname);
+            }
+            if (bid && email && !map.has(`${bid}::${email}`)) {
+                map.set(`${bid}::${email}`, cname);
+            }
+            if (cid && !map.has(cid)) {
+                map.set(cid, cname);
+            }
+            if (email && !map.has(email)) {
+                map.set(email, cname);
+            }
+        }
+
+        const authSession = mainAppContext.authSession;
+        const authName = String(authSession?.displayName || '').trim();
+        if (authName) {
+            const authCid = String(authSession?.cid || '').trim().toLowerCase();
+            const authEmail = String(authSession?.email || '').trim().toLowerCase();
+            if (authCid && !map.has(authCid)) {
+                map.set(authCid, authName);
+            }
+            if (authEmail && !map.has(authEmail)) {
+                map.set(authEmail, authName);
+            }
+        }
+
+        return map;
+    }, [smDataContext.datasets?.contacts, mainAppContext.authSession, contactsVersion]);
+
+    const resolveBusinessName = useCallback(
+        (bid?: string): string => {
+            const bidLower = String(bid ?? '').trim().toLowerCase();
+            return bidLower ? businessNameMap.get(bidLower) || '' : '';
+        },
+        [businessNameMap]
+    );
+
+    const formatReminderMetaLabel = useCallback(
+        (item: IReminderMetaSource): string => {
+            const btype = String(item.btype ?? '').trim();
+            const bid = String(item.bid ?? '').trim();
+            const cid = String(item.cid ?? '').trim();
+
+            const bidLower = bid.toLowerCase();
+            const cidLower = cid.toLowerCase();
+
+            const bname = resolveBusinessName(bid);
+            const businessDisplay = bname || bid;
+
+            const cname = cidLower
+                ? (bidLower ? contactNameMap.get(`${bidLower}::${cidLower}`) : '') || contactNameMap.get(cidLower) || ''
+                : '';
+            const cidDisplay = cid ? (cname ? `cid: ${cid} (${cname})` : `cid: ${cid}`) : '';
+
+            return [btype, businessDisplay, cidDisplay].filter(Boolean).join(' · ');
+        },
+        [resolveBusinessName, contactNameMap]
+    );
+
+    return { formatReminderMetaLabel, resolveBusinessName };
+}
+
+export function useReminderMetaLabel(): (item: IReminderMetaSource) => string {
+    const { formatReminderMetaLabel } = useReminderNameResolvers();
+    return formatReminderMetaLabel;
 }

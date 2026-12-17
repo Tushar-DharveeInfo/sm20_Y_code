@@ -36,6 +36,7 @@ import {
 import { isTicketInProcess, isTicketClosed, isTicketCompleted, hasTicketEqid } from '../../rms/allcommon/FnFilterRmsEqidTree';
 import { isTicketInProgressOrPending } from '../../rms/eqidbymfg/EqidByMfgTree';
 import { RmsEqidDevicePane } from '../../rms/allcommon/RmsEqidDevicePane';
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
 import './TicketCardsPane.css';
 
 interface ITicketCardsPaneProps {
@@ -971,8 +972,14 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 // 3. Put activity log
                 try {
                     const logCid = selectedTicket?.cid || (mainAppContext?.authSession as any)?.cid || 'User';
+                    const actor = formatActivityActor(logCid, bid || 'business', {
+                        businesses: smDataContext?.datasets?.businesses,
+                        prospects: smDataContext?.datasets?.prospects,
+                        contacts: smDataContext?.datasets?.contacts,
+                        authSession: mainAppContext?.authSession,
+                    });
                     await mainAppContext?.createActivityLog?.(
-                        `${logCid} of ${bid || 'business'} updated ticket ${ticketId} successfully.`
+                        `${actor} updated ticket ${ticketId} successfully.`
                     );
                 } catch (logErr) {
                     console.error('TicketCardsPane: createActivityLog failed', logErr);
@@ -1110,7 +1117,13 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
 
                 // 4. Put activity log
                 const logCid = ticket.cid || (mainAppContext?.authSession as any)?.cid || 'User';
-                const logMsg = `${logCid} of ${bid || 'business'} split ticket ${ticket.ticketid} to create ${newTicketId}.`;
+                const actor = formatActivityActor(logCid, bid || 'business', {
+                    businesses: smDataContext?.datasets?.businesses,
+                    prospects: smDataContext?.datasets?.prospects,
+                    contacts: smDataContext?.datasets?.contacts,
+                    authSession: mainAppContext?.authSession,
+                });
+                const logMsg = `${actor} split ticket ${ticket.ticketid} to create ${newTicketId}.`;
                 try {
                     await mainAppContext?.createActivityLog?.(logMsg);
                 } catch (logErr) {
@@ -1265,8 +1278,14 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 // 4. Log activity
                 try {
                     const logCid = ticket.cid || (mainAppContext?.authSession as any)?.cid || 'User';
+                    const actor = formatActivityActor(logCid, bid || 'business', {
+                        businesses: smDataContext?.datasets?.businesses,
+                        prospects: smDataContext?.datasets?.prospects,
+                        contacts: smDataContext?.datasets?.contacts,
+                        authSession: mainAppContext?.authSession,
+                    });
                     await mainAppContext?.createActivityLog?.(
-                        `${logCid} of ${bid || 'business'} deleted ticket ${ticketId} successfully.`
+                        `${actor} deleted ticket ${ticketId} successfully.`
                     );
                 } catch (logErr) {
                     console.error('TicketCardsPane: createActivityLog failed', logErr);
@@ -1478,6 +1497,21 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                             <RmsEqidDevicePane
                                 uniqueName={`${uniqueName}-device-details`}
                                 eqid={activeSelectedEqid}
+                                onSaved={() => {
+                                    const targetFeatureId = String(featureId || '');
+                                    const currentBid = scope.bid
+                                        ? String(scope.bid).trim()
+                                        : (selectedTicket?.bid ? String(selectedTicket.bid).trim() : undefined);
+                                    const currentCid = scope.nodeType === 'Contact' && scope.cid
+                                        ? String(scope.cid).trim()
+                                        : undefined;
+                                    commonVariableContext.setReloadTreeFor({
+                                        featureId: targetFeatureId,
+                                        entId: currentCid || currentBid || '',
+                                        dropNodeEntId: currentBid,
+                                        timestamp: Date.now(),
+                                    });
+                                }}
                             />
                         </SplitterPanel>
                     </Splitter>

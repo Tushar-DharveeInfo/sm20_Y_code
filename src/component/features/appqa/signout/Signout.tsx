@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getRuntimeConfig, signOut } from "@n20a/libauth";
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer.tsx';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
 import { useSessionContext } from '../../../shared/context/hooks/SessionHooks';
 interface ISignout {
   uniqueName: string;//unique identifier for the control
@@ -57,7 +58,10 @@ function Signout(signoutprops: ISignout) {
       if (!mainAppContext.authSession) {
         return null;
       }
-      const message = `${mainAppContext.authSession.cid} of ${mainAppContext.authSession.bid} logged out  successfully.`;
+      const actor = formatActivityActor(mainAppContext.authSession.cid, mainAppContext.authSession.bid, {
+        authSession: mainAppContext.authSession,
+      });
+      const message = `${actor} logged out  successfully.`;
       await mainAppContext.createActivityLog(message);
 
       if (openSessions?.length) {
@@ -80,7 +84,7 @@ function Signout(signoutprops: ISignout) {
       // Sign out all browser tabs whose label begins with "SM-"
       try {
         console.log('Broadcasting signout command to all SM- tabs');
-        const channel = new BroadcastChannel('nz-tab-control');
+        const channel = new BroadcastChannel('sm-tab-control');
 
         // Send the message multiple times with longer intervals to ensure delivery
         for (let i = 0; i < 10; i++) {
@@ -110,8 +114,8 @@ function Signout(signoutprops: ISignout) {
 
       // Close or navigate current tab after giving broadcasts time to reach other tabs
       setTimeout(() => {
-        if (document.title.startsWith('NZ-')) {
-          console.log('Current tab is NZ- tab, attempting to close');
+        if (document.title.startsWith('SM-') || document.title.startsWith('NZ-')) {
+          console.log('Current tab is SM- tab, attempting to close');
           window.close();
 
           // Fallback if this is the last tab and can't be closed
@@ -122,7 +126,7 @@ function Signout(signoutprops: ISignout) {
             }
           }, 500);
         } else {
-          console.log('Current tab is not NZ- tab, navigating to home');
+          console.log('Current tab is not SM- tab, navigating to home');
           window.location.replace('/');
         }
       }, 700);

@@ -609,7 +609,7 @@ export interface IRmsUrlItem {
     isDeleted: number;
 }
 
-export function parseUrlJsonArray(raw: unknown): IRmsUrlItem[] {
+export function parseJsonArray(raw: unknown): Record<string, unknown>[] {
     if (!raw) return [];
     let list: unknown[] = [];
     if (typeof raw === 'string') {
@@ -627,13 +627,15 @@ export function parseUrlJsonArray(raw: unknown): IRmsUrlItem[] {
     } else if (typeof raw === 'object') {
         list = [raw];
     }
-    return list
-        .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-        .map((item) => ({
-            URL: toStr(pickFieldCI(item, 'URL', 'url')),
-            Remarks: toStr(pickFieldCI(item, 'Remarks', 'remarks')),
-            isDeleted: toBit(pickFieldCI(item, 'isDeleted', 'isdeleted')),
-        }));
+    return list.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'));
+}
+
+export function parseUrlJsonArray(raw: unknown): IRmsUrlItem[] {
+    return parseJsonArray(raw).map((item) => ({
+        URL: toStr(pickFieldCI(item, 'URL', 'url')),
+        Remarks: toStr(pickFieldCI(item, 'Remarks', 'remarks')),
+        isDeleted: toBit(pickFieldCI(item, 'isDeleted', 'isdeleted')),
+    }));
 }
 
 /**
@@ -678,6 +680,8 @@ export function buildRmsEqidFromRecord(
             MfgDesc: toStr(pickFieldCI(basicSrc, 'MfgDesc') ?? pickFieldCI(source, 'MfgDesc')),
         },
         URL: parseUrlJsonArray(source.URL ?? source.URLJson),
+        Shape: parseJsonArray(source.Shape ?? source.ShapeJson) as unknown as IRmsEqid['Shape'],
+        Connector: parseJsonArray(source.Connector ?? source.ConnectorJson) as unknown as IRmsEqid['Connector'],
         Dimensions: {
             DimUnits: toStr(pickFieldCI(dimSrc, 'DimUnits') ?? pickFieldCI(source, 'DimUnits'), 'Inch'),
             Ht: toNum(pickFieldCI(dimSrc, 'Ht') ?? pickFieldCI(source, 'Ht'), 0),
@@ -925,6 +929,7 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
     const tempSrc = (parseJsonSection(record.Temperature) ?? record) as Record<string, unknown>;
     const rackSrc = (parseJsonSection(record.Rack) ?? record) as Record<string, unknown>;
     const progSrc = (parseJsonSection(record.Progress) ?? record) as Record<string, unknown>;
+    const otherSrc = (parseJsonSection(record.Other) ?? parseJsonSection(record.OtherJson) ?? progSrc) as Record<string, unknown>;
 
     const eqid = toStr(record.EQID ?? record.eqid);
     const mfgEqType = toStr(
@@ -1047,6 +1052,19 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
         LoginOwner: toStr(progSrc.LoginOwner ?? record.LoginOwner),
     };
 
+    const otherJson = {
+        Archived: toBit(otherSrc.Archived ?? record.Archived),
+        Source: toStr(otherSrc.Source ?? record.Source),
+        DeviceAttribute: encodeDeviceAttributeBitmask(otherSrc.DeviceAttribute ?? record.DeviceAttribute),
+        isIntel: toBit(otherSrc.isIntel ?? record.isIntel),
+        isFacility: toBit(otherSrc.isFacility ?? record.isFacility),
+        isIT: toBit(otherSrc.isIT ?? record.isIT),
+        PrivateDevice: toBit(otherSrc.PrivateDevice ?? record.PrivateDevice),
+        LoginOwner: toStr(otherSrc.LoginOwner ?? record.LoginOwner),
+    };
+
+    const shapeJson = parseJsonArray(record.Shape ?? record.ShapeJson);
+    const connectorJson = parseJsonArray(record.Connector ?? record.ConnectorJson);
     const urlJson = parseUrlJsonArray(record.URL ?? record.URLJson);
 
     const res = await rmsdbapiService.executeStoredProcedure(
@@ -1061,6 +1079,9 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
             TemperatureJson: JSON.stringify(temperatureJson),
             RackJson: JSON.stringify(rackJson),
             ProgressJson: JSON.stringify(progressJson),
+            OtherJson: JSON.stringify(otherJson),
+            ShapeJson: JSON.stringify(shapeJson),
+            ConnectorJson: JSON.stringify(connectorJson),
             URLJson: JSON.stringify(urlJson),
         },
         { ID: 'BIGINT', ErrorMsg: 'nvarchar' }

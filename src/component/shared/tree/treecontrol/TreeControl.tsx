@@ -463,41 +463,45 @@ const TreeControl = (treeControlProps: ITreeControl) => {
   useEffect(() => {
     if (!selectedNodeInfo || !treeDivRef.current) return;
 
-    const raf = requestAnimationFrame(() => {
-      if (selectedNodeInfo?.node?.key != null) {
-        treeRef.current?.scrollTo({ key: selectedNodeInfo.node.key });
-      }
-      const container = treeDivRef.current;
-      if (!container) return;
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (selectedNodeInfo?.node?.key != null) {
+          treeRef.current?.scrollTo({ key: selectedNodeInfo.node.key });
+        }
+        const container = treeDivRef.current;
+        if (!container) return;
 
-      const nodeEl = container.querySelector(
-        ".rc-tree-node-selected"
-      ) as HTMLElement | null;
+        const nodeEl = container.querySelector(
+          ".rc-tree-node-selected"
+        ) as HTMLElement | null;
 
-      const containerEl = container.querySelector(
-        ".rc-tree-list-holder-inner"
-      ) as HTMLElement | null;
+        const containerEl = container.querySelector(
+          ".rc-tree-list-holder-inner"
+        ) as HTMLElement | null;
 
-      if (!nodeEl || !containerEl) return;
+        if (!nodeEl || !containerEl) return;
 
-      const nodeRect = nodeEl.getBoundingClientRect();
-      const containerRect = containerEl.getBoundingClientRect();
+        const nodeRect = nodeEl.getBoundingClientRect();
+        const containerRect = containerEl.getBoundingClientRect();
 
-      const isAbove = nodeRect.top < containerRect.top;
-      const isBelow = nodeRect.bottom > containerRect.bottom;
+        const isAbove = nodeRect.top < containerRect.top;
+        const isBelow = nodeRect.bottom > containerRect.bottom;
 
-      if (isAbove || isBelow) {
-        nodeEl.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }
+        if (isAbove || isBelow) {
+          nodeEl.scrollIntoView({
+            behavior: "smooth",
+            block: "center",
+          });
+        }
+      });
     });
 
     return () => {
-      cancelAnimationFrame(raf);
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [selectedNodeInfo]);
+  }, [selectedNodeInfo, treeControlProps.treeData]);
 
   const handleNodeDoubleClick = useCallback((
     e: React.MouseEvent<HTMLSpanElement>,

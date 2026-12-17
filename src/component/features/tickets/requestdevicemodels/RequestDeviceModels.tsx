@@ -20,6 +20,7 @@ import { ActionImage } from '../../../shared/basic/actionimage/ActionImage';
 import { IImage } from '../../../shared/allinterface/basic/IImage';
 import { Delete24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
 export interface IRequestShapeFormData {
     searchText: string;
     AndOr: "AND" | "OR";
@@ -270,7 +271,13 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
                 });
 
                 try {
-                    await createActivityLogRef.current?.(`${cid || noteby} of ${bid} created ticket ${createdTicketId} successfully.`);
+                    const actor = formatActivityActor(cid || noteby, bid, {
+                        businesses: smDataContext?.datasets?.businesses,
+                        prospects: smDataContext?.datasets?.prospects,
+                        contacts: smDataContext?.datasets?.contacts,
+                        authSession,
+                    });
+                    await createActivityLogRef.current?.(`${actor} created ticket ${createdTicketId} successfully.`);
                 } catch (logErr) {
                     console.error('RequestDeviceModels: createActivityLog failed', logErr);
                 }

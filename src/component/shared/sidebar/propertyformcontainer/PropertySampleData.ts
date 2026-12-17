@@ -246,8 +246,12 @@ const buildEditTextPropertyFormFromRecord = (
     const tableName = options?.tableName || `_${entityName}`;
     const tableLabel = options?.tableLabel || entityName;
     const keys = Object.keys(record);
+    const visibleKeys = keys.filter((key) => {
+        const lowerKey = key.toLowerCase();
+        return lowerKey !== "bid" && lowerKey !== "cid";
+    });
 
-    const properties = keys.map((key, index) => {
+    const properties = visibleKeys.map((key, index) => {
         const val = record[key];
         const lowerKey = key.toLowerCase();
 

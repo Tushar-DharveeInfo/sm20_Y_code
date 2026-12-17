@@ -298,7 +298,7 @@ export function FnGetPlainEmailSignatureHtml(
 ): string {
     const auth = context?.authSession;
     const name = customProps?.name || auth?.displayName || auth?.username || 'Mgs Yadav';
-    const title = customProps?.title || auth?.role || auth?.toolboxRole || 'Product Designer';
+    const title = customProps?.title || (auth as any)?.title || auth?.toolboxRole || auth?.role || 'Product Designer';
     const company = customProps?.company || auth?.tenantNickname || 'NetZoom, Inc.';
     const email = customProps?.email || auth?.email || 'mgsy@NetZoom.com';
     const phone = customProps?.phone || auth?.phoneNumber || '+1 630 281 6464';
@@ -382,13 +382,9 @@ export async function FnResolveEmailTemplate(
         }
     }
 
-    // Finally resolve #Signature#
-    // When resolving #Signature#, simply call PlainEmailSignature and replace #Signature#, with result string
-    const signatureRegex = /#signature#,?/gi;
-    if (signatureRegex.test(result)) {
-        const signatureHtml = FnGetPlainEmailSignatureHtml(context);
-        result = result.replace(signatureRegex, signatureHtml);
-    }
+    // Finally resolve [##Signature##] / [#Signature#] / #Signature#
+    const signatureRegex = /(?:\[##?signature##?\]|#signature#),?/gi;
+    result = result.replace(signatureRegex, () => FnGetPlainEmailSignatureHtml(context));
 
     return result;
 }

@@ -10,6 +10,7 @@ interface ITicketCardProps {
     uniqueName: string;
     ticket: ITicketDoc;
     contact: IContactDoc | undefined;
+    businessName?: string;
     purchasedSkus: string[];
     isSelected: boolean;
     onSelect: (ticket: ITicketDoc) => void;
@@ -61,6 +62,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     uniqueName,
     ticket,
     contact,
+    businessName,
     purchasedSkus,
     isSelected,
     onSelect,
@@ -272,15 +274,20 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     }
 
     fields.push({
-        Name: 'bid',
-        Value: ticket.bid || '—',
+        Name: 'bname',
+        Value: businessName || ticket.bid || '—',
         Group: 'bid-cid-row',
         Row: 'inline',
     });
 
+    const cname = String(contact?.cname || '').trim();
+    const cidDisplay = ticket.cid
+        ? (cname ? `${ticket.cid} (${cname})` : ticket.cid)
+        : '—';
+
     fields.push({
         Name: 'cid',
-        Value: ticket.cid || '—',
+        Value: cidDisplay,
         Group: 'bid-cid-row',
         Row: 'inline',
     });

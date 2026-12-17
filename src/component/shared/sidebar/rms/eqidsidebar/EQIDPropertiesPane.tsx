@@ -6,7 +6,7 @@ import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks
 import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useStatusBarContext } from '../../../context/hooks/StatusBarHooks';
-import { FnLogActivity } from '../../../allcommon/basic/FnLogActivity';
+import { FnLogActivity, formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
 import { Label } from '../../../basic/label/Label';
 import { YesNoFormContainer } from '../../../basic/yesnoformcontainer/YesNoFormContainer';
 import { useMfgCollections } from './MfgCollectionsService';
@@ -571,8 +571,13 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       }
 
       // Write forensic activity log
-      const bidPart = targetBid ? ` of ${targetBid}` : '';
-      const message = `${userCid}${bidPart} updated EQID record for EQID "${eqidKey}" successfully.`;
+      const actor = formatActivityActor(userCid, targetBid, {
+        businesses: smDataContext?.datasets?.businesses,
+        prospects: smDataContext?.datasets?.prospects,
+        contacts: smDataContext?.datasets?.contacts,
+        authSession,
+      });
+      const message = `${actor} updated EQID record for EQID "${eqidKey}" successfully.`;
       try {
         await FnLogActivity({
           bid: targetBid,

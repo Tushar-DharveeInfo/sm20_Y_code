@@ -7,6 +7,7 @@ import { useFileDownload } from '@n20a/libfsdb'
 import { useLoadRemoteJson } from '../../../shared/allcommon/LoadRemoteJsonHooks.ts'
 import { Label } from '../../../shared/basic/label/Label.tsx'
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks.ts'
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity.ts'
 
 interface IDownloadFeature {
 	uniqueName: string; // uniqueName for the control and required
@@ -185,7 +186,12 @@ const filteredRecords = records;
 			await writable.close()
 
       // after successful download, log activity for the download
-      const activityMessage = `${mainContext.authSession?.username} of ${mainContext.authSession?.bid} of downloaded "${localFileName}" to selected folder.`
+      const actor = formatActivityActor(
+        mainContext.authSession?.cid || mainContext.authSession?.username,
+        mainContext.authSession?.bid,
+        { authSession: mainContext.authSession }
+      );
+      const activityMessage = `${actor} downloaded "${localFileName}" to selected folder.`
       mainContext.createActivityLog(activityMessage)
       
       // After download, notify the user that the file has been downloaded successfully

@@ -7,6 +7,7 @@ import type { IActionLabel } from '../../../shared/allinterface/basic/IActionLab
 import { EditTextXControl } from '@n20a/libform';
 import type { ITicketDoc, IContactDoc } from '@n20a/libfsdb';
 import { isTicketDeleted } from '../allcommon/TicketsDataStore';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
 import './TicketCardList.css';
 
 interface ITicketCardListProps {
@@ -48,12 +49,39 @@ const TicketCardList: React.FC<ITicketCardListProps> = ({
     onSelectOverlayTab,
 }) => {
     const [filterText, setFilterText] = useState('');
+    const smDataContext = useSmDataContext();
 
-    // Map for O(1) contact lookup by bid+cid
+    // Map for O(1) business name lookup by lowercase bid
+    const businessNameMap = useMemo(() => {
+        const map = new Map<string, string>();
+        const sources = [
+            ...(smDataContext.datasets?.businesses ?? []),
+            ...(smDataContext.datasets?.prospects ?? []),
+        ];
+        for (const b of sources) {
+            const rec = b as unknown as Record<string, unknown>;
+            const bid = String(b.bid || rec.id || '').trim().toLowerCase();
+            const bname = String(b.bname || rec.Name || '').trim();
+            if (bid && bname && !map.has(bid)) {
+                map.set(bid, bname);
+            }
+        }
+        return map;
+    }, [smDataContext.datasets?.businesses, smDataContext.datasets?.prospects]);
+
+    // Map for O(1) contact lookup by bid+cid (and email/case-insensitive fallbacks)
     const contactMap = useMemo(() => {
         const map = new Map<string, IContactDoc>();
         contacts.forEach((c) => {
-            map.set(`${c.bid}__${c.cid}`, c);
+            const bidLower = String(c.bid ?? '').trim().toLowerCase();
+            const cidLower = String(c.cid ?? '').trim().toLowerCase();
+            const emailLower = String(c.email ?? '').trim().toLowerCase();
+            if (bidLower && cidLower) map.set(`${bidLower}__${cidLower}`, c);
+            if (bidLower && emailLower && !map.has(`${bidLower}__${emailLower}`)) {
+                map.set(`${bidLower}__${emailLower}`, c);
+            }
+            if (cidLower && !map.has(cidLower)) map.set(cidLower, c);
+            if (emailLower && !map.has(emailLower)) map.set(emailLower, c);
         });
         return map;
     }, [contacts]);
@@ -176,15 +204,19 @@ const TicketCardList: React.FC<ITicketCardListProps> = ({
                     </div>
                 ) : (
                     filtered.map((ticket, index) => {
-                        const contact = contactMap.get(
-                            `${ticket.bid}__${ticket.cid}`
-                        );
+                        const bidLower = String(ticket.bid ?? '').trim().toLowerCase();
+                        const cidLower = String(ticket.cid ?? '').trim().toLowerCase();
+                        const contact =
+                            contactMap.get(`${bidLower}__${cidLower}`) ??
+                            contactMap.get(cidLower);
+                        const businessName = bidLower ? businessNameMap.get(bidLower) : undefined;
                         return (
                             <TicketCard
                                 key={ticket.ticketid + index || `${uniqueName}-card-${index}`}
                                 uniqueName={`${uniqueName}-ticket-card-${ticket.ticketid || index}`}
                                 ticket={ticket}
                                 contact={contact}
+                                businessName={businessName}
                                 purchasedSkus={purchasedSkus}
                                 isSelected={ticket.ticketid === selectedTicketId}
                                 onSelect={onSelectTicket}

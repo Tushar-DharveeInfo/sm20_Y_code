@@ -11,6 +11,7 @@ import { useSessionContext } from '../shared/context/hooks/SessionHooks'
 import { ISession } from '../shared/context/allinterface/ISession'
 import { FnGetSessionVariableFromStorage } from '../shared/allcommon/basic/FnGetSessionVariableFromStorage'
 import { useMainAppContext } from '../shared/context/hooks/MainAppHooks'
+import { formatActivityCid } from '../shared/allcommon/basic/FnLogActivity'
 import { useSmDataContext } from '../shared/context/hooks/SmDataHooks'
 import { MainMenu } from '../shared/menu/mainmenu/MainMenu'
 
@@ -325,7 +326,11 @@ const AppContainer = (appContainerProps: IAppContainer) => {
         if (!authSession?.bid || !authSession?.cid) return;
 
         loginLoggedRef.current = true;
-        const message = `${authSession.cid} logged in successfully.`;
+        const actor = formatActivityCid(authSession.cid, authSession.bid, {
+            authSession,
+            contacts: smDataContext?.datasets?.contacts,
+        });
+        const message = `${actor} logged in successfully.`;
         void mainAppContext.createActivityLog(message);
     }, [mainAppContext.authSession, mainAppContext.createActivityLog])
 

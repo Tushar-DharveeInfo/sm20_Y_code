@@ -18,6 +18,8 @@ import { useSmDataContext } from '../../context/hooks/SmDataHooks';
 import { useReminders, useFileDownload, useFileDelete } from '@n20a/libfsdb';
 import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../allcommon/UploadRemoteFileHooks';
+import { useReminderNameResolvers } from '../../allcommon/dataset/ContactsDataStore';
+import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { ClientEnums } from '../../../constants/Feature';
 import './AddReminder.css';
@@ -266,6 +268,7 @@ const AddReminder = (props: IAddReminder) => {
 	const mainAppContext = useMainAppContext();
 	const statusBarContext = useStatusBarContext();
 	const smDataContext = useSmDataContext();
+	const { formatReminderMetaLabel, resolveBusinessName } = useReminderNameResolvers();
 	const userInfo = mainAppContext.authSession;
 	const authSession = mainAppContext.authSession;
 	const userBid = String(authSession?.bid ?? userInfo?.bid ?? '').trim();
@@ -679,7 +682,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -729,7 +732,7 @@ const AddReminder = (props: IAddReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('AddReminder: createActivityLog failed', logErr);
 				}
@@ -789,7 +792,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${selectedCid || noteby} of ${selectedBid || userBid} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -860,14 +863,15 @@ const AddReminder = (props: IAddReminder) => {
 	};
 
 	const targetSummary = useMemo(() => {
+		const bnameDisplay = selectedBid ? (resolveBusinessName(selectedBid) || selectedBid) : '';
 		if (selectedBid && selectedCid) {
-			return `Showing Reminder for Business: ${selectedBid} · Contact: ${selectedCid}`;
+			return `Showing Reminder for Business: ${bnameDisplay} · Contact: ${selectedCid}`;
 		}
 		if (selectedBid) {
-			return `Showing Reminder for Business: ${selectedBid}`;
+			return `Showing Reminder for Business: ${bnameDisplay}`;
 		}
 		return '';
-	}, [selectedBid, selectedCid]);
+	}, [selectedBid, selectedCid, resolveBusinessName]);
 
 	return (
 		<div
@@ -943,7 +947,7 @@ const AddReminder = (props: IAddReminder) => {
 										<div className="nz-note-user">
 											<Label
 												uniqueName={`${props.uniqueName}-type-${index}`}
-												label={[item.btype, item.bid ? `bid: ${item.bid}` : '', item.cid ? `cid: ${item.cid}` : ''].filter(Boolean).join(' · ')}
+												label={formatReminderMetaLabel(item)}
 											/>
 										</div>
 									</div>

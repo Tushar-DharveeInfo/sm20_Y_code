@@ -31,6 +31,7 @@ import { IFeatureTree, ITreeForFlatDataContainer } from '../allinterface/tree/IT
 import { FilterFormContainer } from '../searchfilter/filterformcontainer/FilterFormContainer.tsx'
 import { SearchControl } from '../searchfilter/searchcontrol/SearchControl.tsx'
 import { TreeControl } from '../tree/treecontrol/TreeControl.tsx'
+import { YesNoFormContainer } from '../basic/yesnoformcontainer/YesNoFormContainer.tsx'
 import { useBusinesses, useContacts, useFirestore, useProspects } from '@n20a/libfsdb'
 import { useCommonVariableContext } from '../context/hooks/CommonVariableHooks.ts'
 import { useMainAppContext } from '../context/hooks/MainAppHooks.ts'
@@ -138,6 +139,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   const [searchHistory, setSearchHistory] = useState<string[]>([])
   const [isShowFilterForm, setIsShowFilterForm] = useState(false)
   const [isFilterChange, setIsFilterChange] = useState(false)
+  const [noSearchResultsOpen, setNoSearchResultsOpen] = useState(false)
   const [filterFormData, setFilterFormData] = useState<IDCFilterControlValues>({})
   const filterFormDataRef = useRef<IDCFilterControlValues>({})
   const isFilterChangeRef = useRef(false)
@@ -1064,25 +1066,33 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         const nextExpandedKeys = ['root-businesses', targetBusinessId];
         setTreeData(updatedTreeData);
         setOriginalTreeData(updatedOriginalData);
+        treeDataRef.current = updatedTreeData;
+        originalTreeDataRef.current = updatedOriginalData;
         setDefaultExpandedKeys(nextExpandedKeys);
 
         const targetCidClean = cleanTargetId.toLowerCase();
         let nodeToSelect: ITreeNode | undefined;
 
-        if (!isBusinessTarget) {
+        if (isBusinessTarget) {
+          const updatedBizNodes = updatedTreeData[0]?.children ?? businessNodes;
+          nodeToSelect = updatedBizNodes.find((n) => {
+            const bKey = String(n.NodeEntID ?? n.key ?? (n as any).bid ?? '').trim().toLowerCase();
+            return bKey === targetBusinessId.toLowerCase();
+          });
+        } else {
           nodeToSelect = uniqueContactNodes.find((cn) => {
             const nodeKey = String(cn.key ?? cn.NodeEntID ?? (cn as any).cid ?? '').trim().toLowerCase();
             return nodeKey === targetCidClean;
           });
-        }
-
-        if (!nodeToSelect && uniqueContactNodes.length > 0) {
-          nodeToSelect = uniqueContactNodes[0];
+          if (!nodeToSelect && uniqueContactNodes.length > 0) {
+            nodeToSelect = uniqueContactNodes[0];
+          }
         }
 
         if (!nodeToSelect) {
           // Fallback to selecting the Business node if no contacts exist
-          nodeToSelect = businessNodes.find(
+          const updatedBizNodes = updatedTreeData[0]?.children ?? businessNodes;
+          nodeToSelect = updatedBizNodes.find(
             (n) => n.NodeEntID === targetBusinessId || n.key === targetBusinessId || (n as any).bid === targetBusinessId
           );
         }
@@ -1739,7 +1749,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     records: Record<string, unknown>[] | null,
     autoSelectFirstChild: boolean = true
   ) => {
-    if (!featureTreeProps || !treeContainerFlatDataProps || isRmsEqidFeature(treeExplorerContainerProps.featureId)) {
+    if (isRmsEqidFeature(treeExplorerContainerProps.featureId)) {
       return
     }
     const apiContacts = FnMapToContactDocs(records, businessId);
@@ -1850,6 +1860,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     const nextExpandedKeys = accordionExpandedKeys(updatedTreeData, businessId);
     setTreeData(updatedTreeData);
     setOriginalTreeData(updatedOriginalData);
+    treeDataRef.current = updatedTreeData;
+    originalTreeDataRef.current = updatedOriginalData;
     setDefaultExpandedKeys(nextExpandedKeys);
     if (autoSelectFirstChild && uniqueContactNodes.length > 0) {
       selectNode(uniqueContactNodes[0], nextExpandedKeys, updatedTreeData, 'select');
@@ -2105,6 +2117,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       setDefaultExpandedKeys(parentKeys)
       selectNode(foundedNode.foundNode, parentKeys, treeData, 'found-select')
       setSearchHistory((prev) => [...prev, value])
+    } else {
+      setNoSearchResultsOpen(true)
     }
   }
 
@@ -2188,6 +2202,13 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           handleFilterFormChange={handleFilterFormChange}
         />
       )}
+      <YesNoFormContainer
+        isOpen={noSearchResultsOpen}
+        uniqueName={`${treeExplorerContainerProps.uniqueName}-search-no-results`}
+        message="Search did not produce any results!"
+        showOkButton={true}
+        handleOkButtonClick={() => setNoSearchResultsOpen(false)}
+      />
     </div>
   )
 }

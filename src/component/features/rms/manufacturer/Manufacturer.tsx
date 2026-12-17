@@ -2324,7 +2324,15 @@ const Manufacturer = (props: IManufacturerProps) => {
         if (!query) return;
         const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
         const match = result?.foundNode ? result : FnSearchKeywordInLocalTree(query, treeData, []);
-        if (!match?.foundNode) return;
+        if (!match?.foundNode) {
+            setConfirmDialog({
+                isOpen: true,
+                title: 'Information',
+                message: 'Search did not produce any results!',
+                showOkButton: true,
+            });
+            return;
+        }
         handleNodeSelect([match.foundNode.key], {
             event: 'select',
             selected: true,

@@ -20,7 +20,8 @@ import { useSmDataContext } from "../../../shared/context/hooks/SmDataHooks";
 import type { IBusinessDoc, IContactDoc } from "@n20a/libfsdb";
 import { FnResolvedHtmlVariable } from "../allcommon/FnResolvedHtmlVariable";
 import { FnResolveEmailTemplate } from "../../../shared/allcommon/FnGetEmailVars";
-import { useFileDownload } from "@n20a/libfsdb";
+import { useFileDownload, useFirestore } from "@n20a/libfsdb";
+import { getFullContactsCached, loadAllContacts, mergeContactsIntoDataset } from "../../../shared/allcommon/dataset/ContactsDataStore";
 import { Attach24x24, Close24x24, Send24x24 } from "@n20a/libicon";
 import prettier from 'prettier/standalone';
 // @ts-ignore
@@ -199,6 +200,8 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
     const [selectedTemplateName, setSelectedTemplateName] = useState<string>("");
     const [htmlContent, setHtmlContent] = useState<string>("");
     const [formattedHtml, setFormattedHtml] = useState<string>("");
+    const isUserEditingRef = useRef<boolean>(false);
+    const firestore = useFirestore();
     const [loadingHtml, setLoadingHtml] = useState<boolean>(false);
     const dialogRef = useRef<HTMLDialogElement>(null);
     const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -215,8 +218,35 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
         setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
     };
 
-    // 1. Use Prettier in the browser to fix indentation and clean up syntax
+    // Ensure businesses and contacts are available for resolving signature company name & user Title
     useEffect(() => {
+        if (!smDataContext?.isBusinessesLoaded) {
+            smDataContext?.loadBusinessesOnce?.();
+        }
+        let cancelled = false;
+        const fallbackBids = (smDataContext?.datasets?.businesses ?? [])
+            .map((b) => String(b.bid || (b as unknown as Record<string, unknown>).id || "").trim())
+            .filter(Boolean);
+        void loadAllContacts(firestore, false, fallbackBids).then((fetchedContacts) => {
+            if (cancelled || !fetchedContacts || fetchedContacts.length === 0) return;
+            smDataContext?.setDatasets?.((prev) => {
+                const existing = prev.contacts ?? [];
+                const merged = mergeContactsIntoDataset(existing, fetchedContacts);
+                if (merged.length === existing.length) return prev;
+                return { ...prev, contacts: merged };
+            });
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [firestore, smDataContext?.isBusinessesLoaded, smDataContext?.loadBusinessesOnce, smDataContext?.datasets?.businesses, smDataContext?.setDatasets]);
+
+    // 1. Use Prettier in the browser to fix indentation and clean up syntax (skip when user is typing)
+    useEffect(() => {
+        if (isUserEditingRef.current) {
+            isUserEditingRef.current = false;
+            return;
+        }
         if (!htmlContent) {
             setFormattedHtml("");
             return;
@@ -225,7 +255,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
             .format(htmlContent, {
                 parser: "html",
                 plugins: [parserHtml],
-                printWidth: 60, // Wraps long code blocks gracefully onto new lines
+                printWidth: 120,
                 tabWidth: 2,
             })
             .then((cleanHtml: string) => setFormattedHtml(cleanHtml.trim()))
@@ -353,7 +383,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
 
             // If business node was checked, add its child contacts
             const nodeType = String(node.NodeType ?? nodeRec.treetype ?? "").toLowerCase();
-            if (nodeType === "business" || nodeRec.bid) {
+            if (nodeType === "business") {
                 const bid = String(nodeRec.bid ?? node.NodeEntID ?? node.key ?? "").trim();
                 if (bid) {
                     const busContacts = allKnownContacts.filter(
@@ -366,11 +396,11 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
             }
         }
 
-        // 2. From checkedContactKeys
+        // 2. From checkedContactKeys (contact keys only)
         for (const key of checkedContactKeys) {
             const strKey = String(key).trim().toLowerCase();
             const found = allKnownContacts.find(
-                (c) => String(c.cid).toLowerCase() === strKey || String(c.bid).toLowerCase() === strKey
+                (c) => String(c.cid).toLowerCase() === strKey
             );
             if (found?.email) {
                 addContact(found.cname || found.contact, found.email, found.cid);
@@ -575,6 +605,50 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                 // If datasource is missing then do not try to resolve variables;
                 // Otherwise fn will produce value for vars used in email template.
                 // Finally resolve #Signature# using PlainEmailSignature.
+                const userBidLower = String(authSession?.bid ?? "").trim().toLowerCase();
+                const userCidLower = String(authSession?.cid ?? "").trim().toLowerCase();
+                const userEmailLower = String(authSession?.email ?? "").trim().toLowerCase();
+
+                const businessSources = [
+                    ...(smDataContext?.datasets?.businesses ?? []),
+                    ...(smDataContext?.datasets?.prospects ?? []),
+                ];
+                const matchedOurBusiness = userBidLower
+                    ? businessSources.find((b) => String(b.bid || (b as unknown as Record<string, unknown>).id || "").trim().toLowerCase() === userBidLower)
+                    : undefined;
+                const ourCompanyName = String(
+                    matchedOurBusiness?.bname ||
+                    (matchedOurBusiness as unknown as Record<string, unknown> | undefined)?.Name ||
+                    ""
+                ).trim();
+
+                const allKnownContacts = [
+                    ...getFullContactsCached(),
+                    ...(smDataContext?.datasets?.contacts ?? []),
+                ];
+                const matchedUserContact =
+                    allKnownContacts.find((c) => {
+                        const cBid = String(c.bid || "").trim().toLowerCase();
+                        const cCid = String(c.cid || "").trim().toLowerCase();
+                        const cEmail = String(c.email || "").trim().toLowerCase();
+                        const bidMatches = !userBidLower || !cBid || cBid === userBidLower;
+                        return bidMatches && ((userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower));
+                    }) ??
+                    allKnownContacts.find((c) => {
+                        const cCid = String(c.cid || "").trim().toLowerCase();
+                        const cEmail = String(c.email || "").trim().toLowerCase();
+                        return (userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower);
+                    });
+
+                const contactRec = matchedUserContact as unknown as Record<string, unknown> | undefined;
+                const userTitle = String(
+                    contactRec?.title ??
+                    matchedUserContact?.ctitle ??
+                    contactRec?.Title ??
+                    contactRec?.jobtitle ??
+                    (authSession as unknown as Record<string, unknown> | undefined)?.title ??
+                    ""
+                ).trim();
 
                 const resolvedContent = await FnResolveEmailTemplate(
                     content,
@@ -583,8 +657,13 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                         authSession,
                         contacts: checkedContacts,
                         contact: checkedContacts?.[0],
+                        signatureProps: {
+                            ...(ourCompanyName ? { company: ourCompanyName } : {}),
+                            ...(userTitle ? { title: userTitle } : {}),
+                        },
                     }
                 );
+                isUserEditingRef.current = false;
                 setHtmlContent(resolvedContent);
             } else {
                 // API not working in HTML if no response
@@ -1079,27 +1158,53 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                                     <div className="nz-html-editor-loading">Loading template...</div>
                                 ) : (
                                     <>
-                                        <div className="nz-html-editor-body" style={{ flex: 1, overflow: "auto" }}>
-                                            {formattedHtml ? (
-                                                <Highlight theme={themes.vsDark} code={formattedHtml} language="html">
+                                        <div
+                                            className="nz-html-editor-body"
+                                            style={{
+                                                flex: 1,
+                                                minWidth: 0,
+                                                minHeight: 0,
+                                                overflow: "auto",
+                                                backgroundColor: "#1e1e1e",
+                                            }}
+                                        >
+                                            <div
+                                                style={{
+                                                    position: "relative",
+                                                    minWidth: "100%",
+                                                    width: "max-content",
+                                                    minHeight: "100%",
+                                                }}
+                                            >
+                                                <Highlight theme={themes.vsDark} code={formattedHtml || " "} language="html">
                                                     {({ className, style, tokens, getLineProps, getTokenProps }) => (
                                                         <pre
                                                             className={className}
                                                             style={{
                                                                 ...style,
-                                                                padding: '16px',
-                                                                borderRadius: '8px',
-                                                                overflowX: 'auto',
-                                                                fontSize: '14px',
-                                                                lineHeight: '1.5',
+                                                                padding: "16px 16px 16px 48px",
+                                                                fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                                                                fontSize: "14px",
+                                                                lineHeight: "1.5",
                                                                 margin: 0,
-                                                                minHeight: '100%',
-                                                                boxSizing: 'border-box',
+                                                                minHeight: "100%",
+                                                                boxSizing: "border-box",
+                                                                whiteSpace: "pre",
+                                                                pointerEvents: "none",
                                                             }}
                                                         >
                                                             {tokens.map((line, i) => (
-                                                                <div key={i} {...getLineProps({ line })}>
-                                                                    <span style={{ display: 'inline-block', width: '25px', opacity: 0.4, userSelect: 'none' }}>
+                                                                <div key={i} {...getLineProps({ line })} style={{ position: "relative" }}>
+                                                                    <span
+                                                                        style={{
+                                                                            position: "absolute",
+                                                                            left: "-36px",
+                                                                            width: "28px",
+                                                                            textAlign: "right",
+                                                                            opacity: 0.4,
+                                                                            userSelect: "none",
+                                                                        }}
+                                                                    >
                                                                         {i + 1}
                                                                     </span>
                                                                     {line.map((token, key) => (
@@ -1110,11 +1215,39 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                                                         </pre>
                                                     )}
                                                 </Highlight>
-                                            ) : (
-                                                <p style={{ padding: "10px", color: "var(--textsecondary, #777)" }}>
-                                                    Formatting code...
-                                                </p>
-                                            )}
+                                                <textarea
+                                                    value={formattedHtml}
+                                                    onChange={(e) => {
+                                                        isUserEditingRef.current = true;
+                                                        const nextVal = e.target.value;
+                                                        setFormattedHtml(nextVal);
+                                                        setHtmlContent(nextVal);
+                                                    }}
+                                                    spellCheck={false}
+                                                    wrap="off"
+                                                    aria-label="HTML template editor"
+                                                    style={{
+                                                        position: "absolute",
+                                                        top: 0,
+                                                        left: 0,
+                                                        width: "100%",
+                                                        height: "100%",
+                                                        padding: "16px 16px 16px 48px",
+                                                        fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                                                        fontSize: "14px",
+                                                        lineHeight: "1.5",
+                                                        background: "transparent",
+                                                        color: "transparent",
+                                                        caretColor: "#ffffff",
+                                                        border: "none",
+                                                        outline: "none",
+                                                        resize: "none",
+                                                        whiteSpace: "pre",
+                                                        overflow: "hidden",
+                                                        boxSizing: "border-box",
+                                                    }}
+                                                />
+                                            </div>
                                         </div>
                                         <div className="nz-html-editor-action-strip">
                                             <div

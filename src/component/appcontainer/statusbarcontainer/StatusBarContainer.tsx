@@ -17,9 +17,9 @@ import { FnGetAppDateFormat } from '../../shared/allcommon/basic/FnGetAppDateFor
 import { FnSortStatusBarCards } from '../allcommon/FnSortStatusBarCards';
 import { FnParseJsonSafely } from '../allcommon/FnParseJsonSafely';
 import { FnGetLoggedInStatusMessage } from '../allcommon/FnGetLoggedInStatusMessage';
+import { formatActivityCid } from '../../shared/allcommon/basic/FnLogActivity';
 import { IUserAuthSession } from '../../shared/context/allinterface/IMainApp';
 import { IStatusBarContainer } from '../componentswrappercontainer/ComponentsWrapperContainer';
-import { FALLBACK_USERS } from '../../features/appqa/impersonate/impersonateuser/ImpersonateUser';
 
 // Builds markdown content for error and log sections in status bar cards.
 const generateErrorMarkdown = (errors: IErrorData[]): string => {
@@ -67,6 +67,31 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
     const [statusBarCards, setStatusBarCards] = useState<Record<string, any>[]>([]);
     const [isStatusBarOpen, setIsStatusBarOpen] = useState<boolean>(false);
     const [isConfirmOpen, setIsConfirmOpen] = useState<boolean>(false);
+    const isConfirmOpenRef = useRef<boolean>(false);
+    isConfirmOpenRef.current = isConfirmOpen;
+
+    const isUnauthorizedOrTokenExpiredText = (text: string): boolean => {
+        const lower = String(text ?? "").toLowerCase();
+        return (
+            lower.includes("invalid or expired token") ||
+            lower.includes("token is expired") ||
+            lower.includes("token expired") ||
+            lower.includes("unauthorized") ||
+            /\b401\b/.test(lower)
+        );
+    };
+
+    const triggerTokenExpiredPopup = useCallback((message?: string) => {
+        if (isConfirmOpenRef.current) return;
+        isConfirmOpenRef.current = true;
+        setConfirmMessage(
+            message?.trim()
+                ? `${message.trim()}. Click OK to reload the page.`
+                : "Your session has expired (Unauthorized / token expired). Click OK to reload the page."
+        );
+        setShowOkButton(true);
+        setIsConfirmOpen(true);
+    }, []);
     const [showOkButton, setShowOkButton] = useState<boolean>(false);
     const [confirmMessage, setConfirmMessage] = useState<string>("");
     const [isShowFullTitle, setIsShowFullTitle] = useState<boolean>(false);
@@ -124,27 +149,42 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
     const handleQuitImpersonate = useCallback(() => {
         if (!authSession) return;
 
-        let loginBid = authSession.bid;
-        let loginCid = authSession.cid;
-        if (authSession.email && Array.isArray(FALLBACK_USERS)) {
-            const match = FALLBACK_USERS.find(
-                (u) => u.email.toLowerCase() === authSession.email?.toLowerCase()
-            );
-            if (match) {
-                loginBid = match.bid;
-                loginCid = match.cid;
-            }
-        }
+        const loginBid = authSession.bid;
+        const loginCid = authSession.cid;
+
+        const actor = formatActivityCid(
+            authSession.cid || authSession.email || authSession.displayName || 'User',
+            authSession.bid,
+            { authSession }
+        );
+        const targetEmail = String(
+            authSession.ImpersonatedDetails?.ImpersonatedEmail ??
+            authSession.ImpersonatedEmail ??
+            ''
+        ).trim();
+        const targetName = String(
+            authSession.ImpersonatedDetails?.ImpersonatedUser ??
+            authSession.ImpersonatedUser ??
+            ''
+        ).trim();
+        const targetLabel =
+            targetName && targetEmail && targetName !== targetEmail
+                ? `${targetName} (${targetEmail})`
+                : (targetEmail || targetName || 'user');
 
         const restoredSession: IUserAuthSession = {
             ...authSession,
             ImpersonatedUser: authSession.displayName || authSession.username,
             ImpersonatedEmail: authSession.email ?? '',
+            ImpersonatedDetails: null,
             bid: loginBid,
             cid: loginCid,
         };
 
         mainAppContext.setAuthSession(restoredSession);
+        void mainAppContext.createActivityLog?.(
+            `${actor} stopped impersonating ${targetLabel}.`
+        );
     }, [authSession, mainAppContext]);
 
 
@@ -505,31 +545,19 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
                 (item) =>
                     item.errCode?.toString() === "16" ||
                     item.errCode?.toString() === "401" ||
-                    String(item.errString ?? "").toLowerCase().includes("invalid or expired token")
+                    isUnauthorizedOrTokenExpiredText(String(item.errString ?? ""))
             );
             if (isSessionTimeout) {
-                if (isConfirmOpen)
-                    return;
-                const msg = isSessionTimeout.errString?.trim() || "Invalid or expired token";
-                setConfirmMessage(`${msg}. Click OK to reload the page.`);
-                setShowOkButton(true);
-                setIsConfirmOpen(true);
+                triggerTokenExpiredPopup(isSessionTimeout.errString?.trim() || "Invalid or expired token");
                 return;
             }
             const statusBarContent = generateErrorMarkdown(FetchDataError);
             addErrorCard("DataError", buildCardContent("DataError", statusBarContent));
         }
         else if (FetchError?.length) {
-            const tokenError = FetchError.find((err) => {
-                const lower = String(err ?? "").toLowerCase();
-                return lower.includes("invalid or expired token") || (lower.includes("401") && lower.includes("token"));
-            });
+            const tokenError = FetchError.find((err) => isUnauthorizedOrTokenExpiredText(String(err ?? "")));
             if (tokenError) {
-                if (isConfirmOpen)
-                    return;
-                setConfirmMessage("Your session has expired (Invalid or expired token). Click OK to reload the page.");
-                setShowOkButton(true);
-                setIsConfirmOpen(true);
+                triggerTokenExpiredPopup("Your session has expired (Invalid or expired token)");
                 return;
             }
             // Formats network error list as markdown bullet points.
@@ -542,7 +570,52 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
             const statusBarContent = generateNetworkErrorMarkdown(FetchError);
             addErrorCard("FetchError", buildCardContent("FetchError", statusBarContent));
         }
-    }, [FetchDataError, FetchError])
+    }, [FetchDataError, FetchError, triggerTokenExpiredPopup])
+
+    // Intercepts global fetch calls to catch 401 Unauthorized / expired-token responses anywhere in the app.
+    useEffect(() => {
+        if (typeof window === "undefined" || typeof window.fetch !== "function") return;
+        const originalFetch = window.fetch.bind(window);
+        window.fetch = async (...args: Parameters<typeof fetch>) => {
+            const response = await originalFetch(...args);
+            if (response.status === 401) {
+                let detail = "Your session has expired (401 Unauthorized)";
+                try {
+                    const bodyText = await response.clone().text();
+                    if (bodyText) {
+                        try {
+                            const parsed = JSON.parse(bodyText) as Record<string, unknown>;
+                            const errMsg =
+                                parsed?.error ??
+                                parsed?.message ??
+                                (parsed?.result as Record<string, unknown> | undefined)?.error;
+                            if (typeof errMsg === "string" && errMsg.trim()) {
+                                detail = errMsg.trim();
+                            }
+                        } catch {
+                            // Ignore non-JSON bodies
+                        }
+                    }
+                } catch {
+                    // Ignore clone/text errors
+                }
+                triggerTokenExpiredPopup(detail);
+            } else if (!response.ok) {
+                try {
+                    const bodyText = await response.clone().text();
+                    if (bodyText && isUnauthorizedOrTokenExpiredText(bodyText)) {
+                        triggerTokenExpiredPopup("Your session has expired (Invalid or expired token)");
+                    }
+                } catch {
+                    // Ignore clone/text errors
+                }
+            }
+            return response;
+        };
+        return () => {
+            window.fetch = originalFetch;
+        };
+    }, [triggerTokenExpiredPopup]);
 
     // Formats and appends test API results into status bar cards.
     useEffect(() => {

@@ -9,6 +9,7 @@ import { FnBuildMyProfileString } from '../../allcommon/FnBuildMyProfileProfileS
 import { IContactDoc, useContacts } from '@n20a/libfsdb'
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer'
 import { FnHideShowSaveIconForForm } from '../../../shared/allcommon/basic/FnHideShowSaveIconForForm'
+import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity'
 
 interface IMyProfile {
     uniqueName: string;//uniqueName for the control and required
@@ -176,7 +177,12 @@ const MyProfile = (myProfileProps: IMyProfile) => {
 
             if (result && result.success !== false) {
                 try {
-                    await mainAppContext.createActivityLog?.(`${cid} of ${bid} updated profile successfully.`);
+                    const actor = formatActivityActor(cid, bid, {
+                        cname: contactUpdates.cname,
+                        contacts,
+                        authSession: mainAppContext.authSession,
+                    });
+                    await mainAppContext.createActivityLog?.(`${actor} updated profile successfully.`);
                 } catch (logErr) {
                     console.error("MyProfile: createActivityLog failed", logErr);
                 }

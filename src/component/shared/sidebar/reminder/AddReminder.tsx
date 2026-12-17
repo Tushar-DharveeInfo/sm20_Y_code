@@ -18,8 +18,9 @@ import { useSmDataContext } from '../../context/hooks/SmDataHooks';
 import { useReminders, useFileDownload, useFileDelete } from '@n20a/libfsdb';
 import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../allcommon/UploadRemoteFileHooks';
+import { useReminderNameResolvers } from '../../allcommon/dataset/ContactsDataStore';
+import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
-import { ClientEnums } from '../../../constants/Feature';
 import './AddReminder.css';
 import '../../../features/appqa/reminder/Reminder.css';
 import '../notes/FqaNotes.css';
@@ -239,34 +240,11 @@ function mapToTodoItem(record: Record<string, unknown>, index: number, defaultBi
 	};
 }
 
-function getTargetFeatureForBid(
-	item: IReminderItem,
-	businesses?: Array<{ bid?: string; btype?: string; tag?: string; bname?: string }>
-): string {
-	const textToCheck = `${item.btype || ''} ${item.whattodo || ''} ${item.filename || ''}`.toLowerCase();
-	if (
-		textToCheck.includes('visio') ||
-		textToCheck.includes('vss') ||
-		textToCheck.includes('stencil')
-	) {
-		return ClientEnums.VisioStencils;
-	}
-
-	const business = businesses?.find((b) => b.bid === item.bid);
-	if (business) {
-		const bText = `${business.tag || ''} ${business.btype || ''} ${business.bname || ''}`.toLowerCase();
-		if (bText.includes('visio') || bText.includes('enduser') || bText.includes('stencil')) {
-			return ClientEnums.VisioStencils;
-		}
-	}
-
-	return ClientEnums.NetZoom;
-}
-
 const AddReminder = (props: IAddReminder) => {
 	const mainAppContext = useMainAppContext();
 	const statusBarContext = useStatusBarContext();
 	const smDataContext = useSmDataContext();
+	const { formatReminderMetaLabel, resolveBusinessName } = useReminderNameResolvers();
 	const userInfo = mainAppContext.authSession;
 	const authSession = mainAppContext.authSession;
 	const userBid = String(authSession?.bid ?? userInfo?.bid ?? '').trim();
@@ -443,6 +421,7 @@ const AddReminder = (props: IAddReminder) => {
 		} else {
 			setDueDate('');
 		}
+		setDateError(!rawDate || !isDateInFuture(rawDate) ? 'Due date must be in the future (after current date)' : '');
 
 		const textContent = String(item.whattodo ?? '');
 		const rawFileName = String(item.filename || '').trim();
@@ -522,26 +501,9 @@ const AddReminder = (props: IAddReminder) => {
 		}
 	}, [selectedItem, resetEditor, downloadSingleFile, getStoragePath, statusBarContext]);
 
-	const handleCardClick = useCallback(async (item: IReminderItem, event?: React.MouseEvent) => {
+	const handleCardClick = useCallback((item: IReminderItem) => {
 		void handleSelectTodo(item);
-
-		const bid = String(item.bid || '').trim();
-		const cid = String(item.cid || '').trim();
-
-		if (bid && cid) {
-			const targetFeature = getTargetFeatureForBid(item, smDataContext.datasets.businesses);
-			const origin = window.location.origin;
-			const pathname = window.location.pathname;
-			const params = new URLSearchParams();
-			params.set('bid', bid);
-			params.set('cid', cid);
-			params.set('feature', targetFeature);
-			params.set('isnew', '1');
-
-			const url = `${origin}${pathname}?${params.toString()}`;
-			window.open(url, '_blank', 'noopener,noreferrer');
-		}
-	}, [handleSelectTodo, smDataContext.datasets.businesses]);
+	}, [handleSelectTodo]);
 
 	const handleDeleteAttachment = useCallback(
 		(objectType: 'file' | 'audio' | 'video', _objectData?: Blob | File) => {
@@ -577,6 +539,17 @@ const AddReminder = (props: IAddReminder) => {
 		// Validate future due date
 		if (!dueDate || !isDateInFuture(dueDate)) {
 			setDateError('Due date must be in the future (after current date)');
+			setNoteDetailsState((prev) =>
+				prev
+					? {
+						...prev,
+						notecontent: String(message.notecontent ?? ''),
+						notefile: message.notefile ?? prev.notefile,
+						notefileName: message.notefileName ?? prev.notefileName,
+					}
+					: prev
+			);
+			setNotesKey((prev) => prev + 1);
 			return;
 		}
 		setDateError('');
@@ -680,7 +653,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -731,7 +704,7 @@ const AddReminder = (props: IAddReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('AddReminder: createActivityLog failed', logErr);
 				}
@@ -791,7 +764,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${selectedCid || noteby} of ${selectedBid || userBid} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -824,7 +797,6 @@ const AddReminder = (props: IAddReminder) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectTodo(item);
 					}}
 				>
 					<Image
@@ -862,14 +834,15 @@ const AddReminder = (props: IAddReminder) => {
 	};
 
 	const targetSummary = useMemo(() => {
+		const bnameDisplay = selectedBid ? (resolveBusinessName(selectedBid) || selectedBid) : '';
 		if (selectedBid && selectedCid) {
-			return `Showing Reminder for Business: ${selectedBid} · Contact: ${selectedCid}`;
+			return `Showing Reminder for Business: ${bnameDisplay} · Contact: ${selectedCid}`;
 		}
 		if (selectedBid) {
-			return `Showing Reminder for Business: ${selectedBid}`;
+			return `Showing Reminder for Business: ${bnameDisplay}`;
 		}
 		return '';
-	}, [selectedBid, selectedCid]);
+	}, [selectedBid, selectedCid, resolveBusinessName]);
 
 	return (
 		<div
@@ -912,9 +885,8 @@ const AddReminder = (props: IAddReminder) => {
 								<div
 									className={`nz-node-list-box${isSelected ? ' nz-node-list-box-selected' : ''}`}
 									key={reminderKey}
-									onClick={(e) => handleCardClick(item, e)}
+									onClick={() => handleCardClick(item)}
 									style={{ cursor: 'pointer' }}
-									title={item.bid && item.cid ? `Click to launch SM for BID: ${item.bid}, CID: ${item.cid}` : undefined}
 								>
 									<div className="nz-node-list-delete">
 										<div
@@ -945,7 +917,7 @@ const AddReminder = (props: IAddReminder) => {
 										<div className="nz-note-user">
 											<Label
 												uniqueName={`${props.uniqueName}-type-${index}`}
-												label={[item.btype, item.bid ? `bid: ${item.bid}` : '', item.cid ? `cid: ${item.cid}` : ''].filter(Boolean).join(' · ')}
+												label={formatReminderMetaLabel(item)}
 											/>
 										</div>
 									</div>

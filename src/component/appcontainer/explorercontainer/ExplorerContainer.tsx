@@ -12,6 +12,7 @@ import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeH
 import { useSessionContext } from '../../shared/context/hooks/SessionHooks'
 import { useStatusBarContext } from '../../shared/context/hooks/StatusBarHooks'
 import { useFirestore } from '@n20a/libfsdb'
+import { formatActivityCid, resolveActivityBname } from '../../shared/allcommon/basic/FnLogActivity'
 import { ISession } from '../../shared/context/allinterface/ISession'
 import { IFeatureItem } from '../../shared/context/allinterface/IMainApp'
 import { IMenuItem } from '../../shared/allinterface/menu/IMainMenu'
@@ -409,9 +410,17 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         cid?: string
     ): Promise<void> => {
         try {
+            const actorOpts = {
+                businesses: smDataContext?.datasets?.businesses,
+                prospects: smDataContext?.datasets?.prospects,
+                contacts: smDataContext?.datasets?.contacts,
+                authSession: mainAppContext.authSession,
+            };
+            const bnameDisplay = resolveActivityBname(bid, actorOpts);
+            const cidDisplay = formatActivityCid(cid, bid, actorOpts);
             const message = nodeType === 'contact'
-                ? `Status changed to [${action}] for contact: ${cid ?? ''} of business: ${bid}`
-                : `Status changed to [${action}] for business: ${bid}`;
+                ? `Status changed to [${action}] for contact: ${cidDisplay} of business: ${bnameDisplay}`
+                : `Status changed to [${action}] for business: ${bnameDisplay}`;
             await mainAppContext.createActivityLog?.(message);
         } catch (err) {
             console.warn('createStatusChangeLog failed:', err);
@@ -453,20 +462,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 allowedKeys: string[]
             ) => {
                 let docId = cId;
-                try {
-                    const qRes = await firestore.queryDocuments({
-                        pathSegments: ['businesses', bId, 'contacts'],
-                        filters: [{ field: 'cid', op: '==', value: cId }],
-                        limit: 1,
-                    });
-                    const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
-                    const resolvedId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
-                    if (resolvedId) {
-                        docId = resolvedId;
-                    }
-                } catch {
-                    // Fall back to cId if lookup fails
-                }
+
                 return firestore.updateDocument({
                     pathSegments: ['businesses', bId, 'contacts', docId],
                     data,

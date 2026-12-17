@@ -1,6 +1,7 @@
 
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBusinesses, useProspects } from "@n20a/libfsdb";
+import { setCachedBusinessesForActivity } from "../../allcommon/basic/FnLogActivity";
 import { IAppContextWrapper } from "../allinterface/IAppContextWrapper";
 import { IExplorerSelection, ISmData, ISmDatasetCache } from "../allinterface/ISmData";
 import type { CollectionName, ICollectionDocMap, IContactDoc } from "@n20a/libfsdb";
@@ -180,9 +181,11 @@ function SmDataProvider({ children }: IAppContextWrapper) {
         if (loading || !businesses) {
             return;
         }
+        const mappedBusinesses = FnMapToBusinessDocs(businesses);
+        setCachedBusinessesForActivity(mappedBusinesses);
         setDatasets((prev) => ({
             ...prev,
-            businesses: FnMapToBusinessDocs(businesses),
+            businesses: mappedBusinesses,
         }));
         setIsBusinessesLoaded(true);
     }, [businesses, loading, error]);

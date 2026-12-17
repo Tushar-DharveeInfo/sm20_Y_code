@@ -5,6 +5,7 @@ import { EditTextXControl } from '@n20a/libform';
 import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVariable';
 import { useMainAppContext } from '../../../../shared/context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../../shared/context/hooks/SmDataHooks';
+import { formatActivityCid } from '../../../../shared/allcommon/basic/FnLogActivity';
 import { CardLayout, ICardLayoutField } from '../../../../shared/cardlayout/CardLayout';
 import { getNZUsers } from '../../../../shared/NZUsers';
 
@@ -14,16 +15,10 @@ export interface IUserRecord {
     bid: string;
     cid: string;
     email: string;
+    role?: string;
 }
 
-//getNZUsers endpoint provides a list of all users for the tenant: netzoom, used as a fallback for impersonation.
-
-export const FALLBACK_USERS: IUserRecord[] = [
-    { bid: "bid_102", cid: "cid_bid_102_1", email: "chris@netzoom.com" },
-    { bid: "bid_103", cid: "cid_bid_103_1", email: "jayashree@netzoom.com" },
-    { bid: "bid_104", cid: "cid_bid_104_1", email: "jayashri@netzoom.com" },
-    { bid: "bid_105", cid: "cid_bid_105_1", email: "mgsy1@netzoom.com" }
-];
+//getNZUsers endpoint provides a list of all users for the tenant: netzoom.
 
 interface IAppqaImpersonateProps {
     uniqueName?: string;
@@ -73,12 +68,14 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
     const effectiveBid = loginBid;
     const effectiveCid = loginCid;
 
-    // Get candidate users from getNZUsers (real tenant users), fallback to FALLBACK_USERS.
+    // Get candidate users from getNZUsers (real tenant users).
     // getNZUsers() is async, so it's fetched in an effect rather than computed in useMemo.
-    const [usersSource, setUsersSource] = useState<IUserRecord[]>(FALLBACK_USERS);
+    const [usersSource, setUsersSource] = useState<IUserRecord[]>([]);
+    const [loading, setLoading] = useState<boolean>(true);
 
     useEffect(() => {
         let isCancelled = false;
+        setLoading(true);
 
         getNZUsers()
             .then((nzUsers) => {
@@ -87,17 +84,32 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
                 // auth user fields), so derive stable synthetic ones from uid for keying/display.
                 const fromNZUsers: IUserRecord[] = nzUsers
                     .filter((u) => Boolean(u.email))
-                    .map((u) => ({
-                        bid: `nz_${u.uid}`,
-                        cid: `nz_${u.uid}`,
-                        email: String(u.email),
-                    }));
-                setUsersSource(fromNZUsers.length > 0 ? fromNZUsers : FALLBACK_USERS);
+                    .map((u) => {
+                        const rec = u as unknown as Record<string, unknown>;
+                        const role = String(
+                            u.toolboxRole ??
+                            (u.customClaims as Record<string, unknown> | undefined)?.role ??
+                            rec.role ??
+                            ''
+                        ).trim();
+                        return {
+                            bid: `nz_${u.uid}`,
+                            cid: `nz_${u.uid}`,
+                            email: String(u.email),
+                            role,
+                        };
+                    });
+                setUsersSource(fromNZUsers);
             })
             .catch((error) => {
-                console.error('Failed to fetch NZ users, falling back to FALLBACK_USERS:', error);
+                console.error('Failed to fetch NZ users:', error);
                 if (!isCancelled) {
-                    setUsersSource(FALLBACK_USERS);
+                    setUsersSource([]);
+                }
+            })
+            .finally(() => {
+                if (!isCancelled) {
+                    setLoading(false);
                 }
             });
 
@@ -106,14 +118,20 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
         };
     }, []);
 
-    // Filter out the logged-in user from candidate users
-    const { filteredUsers, excludedCount } = useMemo(() => {
+    // Filter out the logged-in user and admin users from candidate users
+    const { filteredUsers, excludedCount, excludedAdminCount } = useMemo(() => {
         let count = 0;
+        let adminCount = 0;
         const list = usersSource.filter((user) => {
             const uEmail = String(user.email ?? '').toLowerCase().trim();
             const uBid = String(user.bid ?? '').toLowerCase().trim();
             const uCid = String(user.cid ?? '').toLowerCase().trim();
+            const uRole = String(user.role ?? '').toLowerCase().trim();
 
+            if (uRole === 'admin') {
+                adminCount++;
+                return false;
+            }
             if (effectiveEmail && uEmail === effectiveEmail) {
                 count++;
                 return false;
@@ -124,7 +142,7 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
             }
             return true;
         });
-        return { filteredUsers: list, excludedCount: count };
+        return { filteredUsers: list, excludedCount: count, excludedAdminCount: adminCount };
     }, [usersSource, effectiveEmail, effectiveBid, effectiveCid]);
 
     // Apply search/filter text from LibForm EditTextXControl
@@ -148,6 +166,10 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
     }, [filteredUsers, filterText, businessMap]);
 
     const handleImpersonateUser = (user: IUserRecord) => {
+        if (String(user.role ?? '').toLowerCase().trim() === 'admin') {
+            props.handleShowUserMessage?.('Admin users cannot be impersonated.');
+            return;
+        }
         const displayName = formatNameFromEmail(user.email);
         const ImpersonatedUser = formatNameFromEmail(user.email);
 
@@ -178,6 +200,15 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
 
         // Update authSession — triggers app-wide re-render
         mainAppContext.setAuthSession(impersonatedSession);
+
+        const actor = formatActivityCid(
+            authSession?.cid || authSession?.email || authSession?.displayName || 'User',
+            authSession?.bid,
+            { authSession, contacts: smDataContext?.datasets?.contacts }
+        );
+        void mainAppContext.createActivityLog?.(
+            `${actor} started impersonating ${displayName} (${user.email}).`
+        );
 
         props.handleShowUserMessage?.(
             `Impersonating ${displayName} (${user.email})`
@@ -255,8 +286,13 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
                         {props.headerText || 'Impersonate'}
                     </h2>
                     <span className="nz-impersonate-header-badge">
-                        {displayedUsers.length} {displayedUsers.length === 1 ? 'user' : 'users'}
+                        {loading ? 'Loading...' : `${displayedUsers.length} ${displayedUsers.length === 1 ? 'user' : 'users'}`}
                     </span>
+                    {!loading && excludedAdminCount > 0 && (
+                        <span style={{ fontSize: '12px', opacity: 0.7 }}>
+                            ({excludedAdminCount} admin {excludedAdminCount === 1 ? 'user' : 'users'} excluded)
+                        </span>
+                    )}
                 </div>
             </div>
 
@@ -287,13 +323,18 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
 
             {/* Body - Grid of User Cards using CardLayout */}
             <div className="nz-impersonate-body">
-                {displayedUsers.length === 0 ? (
+                {loading ? (
+                    <div className="nz-impersonate-empty">
+                        <User24x24 size="36px" fill="none" strokeWidth={1} />
+                        <span>Loading users...</span>
+                    </div>
+                ) : displayedUsers.length === 0 ? (
                     <div className="nz-impersonate-empty">
                         <User24x24 size="36px" fill="none" strokeWidth={1} />
                         <span>
                             {filterText
                                 ? `No users matching "${filterText}"`
-                                : 'No users available to impersonate'}
+                                : 'No non-admin users available to impersonate'}
                         </span>
                     </div>
                 ) : (

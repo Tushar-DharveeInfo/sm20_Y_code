@@ -11,7 +11,7 @@ import { useMainAppContext } from "../../../context/hooks/MainAppHooks";
 import { useSmDataContext } from "../../../context/hooks/SmDataHooks";
 import { useStatusBarContext } from "../../../context/hooks/StatusBarHooks";
 import { useFirestore, useActivities } from "@n20a/libfsdb";
-import { FnLogActivity } from "../../../allcommon/basic/FnLogActivity";
+import { FnLogActivity, formatActivityActor } from "../../../allcommon/basic/FnLogActivity";
 import type { ITreeNode } from "../../../allinterface/tree/ITreeControl";
 
 export interface IEQIDOneToManyContainerProps {
@@ -280,8 +280,13 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
             ? `"${recordName}" (${recordId})`
             : `"${recordName || recordId || "record"}"`;
 
-        const bidPart = targetBid ? ` of ${targetBid}` : "";
-        const message = `${userCid}${bidPart} ${action} ${menuConfig.tableLabel} record ${recordIdentifier} for EQID ${effectiveEqid} successfully.`;
+        const actor = formatActivityActor(userCid, targetBid, {
+          businesses: smDataContext?.datasets?.businesses,
+          prospects: smDataContext?.datasets?.prospects,
+          contacts: smDataContext?.datasets?.contacts,
+          authSession,
+        });
+        const message = `${actor} ${action} ${menuConfig.tableLabel} record ${recordIdentifier} for EQID ${effectiveEqid} successfully.`;
 
         await FnLogActivity({
           bid: targetBid,

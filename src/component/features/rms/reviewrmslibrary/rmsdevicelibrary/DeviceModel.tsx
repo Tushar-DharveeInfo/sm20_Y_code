@@ -89,8 +89,11 @@ const getShapeViewMeta = (shapeIdOrShort: string): { shortName: string; label: s
 	if (!trimmed) return { shortName: 'F', label: 'Front' };
 	const upper = trimmed.toUpperCase();
 	if (SHAPE_VIEW_MAP[upper]) return SHAPE_VIEW_MAP[upper];
-	const suffix = upper.slice(-1);
-	return SHAPE_VIEW_MAP[suffix] ?? { shortName: suffix, label: suffix };
+	if (!/\s/.test(trimmed)) {
+		const suffix = upper.slice(-1);
+		if (SHAPE_VIEW_MAP[suffix]) return SHAPE_VIEW_MAP[suffix];
+	}
+	return { shortName: trimmed, label: trimmed };
 };
 
 /* True when DeviceModel is searching the local NetZoom device or cable library. */
@@ -720,6 +723,7 @@ const DeviceModel = (props: IDeviceModel) => {
 
 		const resolvedEqid = extractEqid(deviceObj) || extractEqid(firstDetail) || relEqid;
 		const mfg = extractMfgName(deviceObj) || extractMfgName(firstDetail) || 'Unknown';
+		const pl = extractProdLine(deviceObj) || extractProdLine(firstDetail);
 		const mty = extractEqType(deviceObj) || extractEqType(firstDetail) || 'Equipment';
 		const pno = extractProdNo(deviceObj) || extractProdNo(firstDetail) || resolvedEqid;
 		const md = extractMfgDesc(deviceObj) || extractMfgDesc(firstDetail);
@@ -729,6 +733,7 @@ const DeviceModel = (props: IDeviceModel) => {
 		return {
 			id: resolvedEqid,
 			mfg,
+			pl,
 			mty,
 			pno,
 			md,
@@ -971,15 +976,27 @@ const DeviceModel = (props: IDeviceModel) => {
 					}
 				}
 				if (nodeObj) {
+					const prodLine = String(nodeObj.pl ?? '').trim();
+					const eqTypeParentId = prodLine ? `${nodeObj.mfg}##${prodLine}` : `${nodeObj.mfg}`;
+					const eqTypeEntId = prodLine ? `${nodeObj.mfg}##${prodLine}##${nodeObj.mty}` : `${nodeObj.mfg}##${nodeObj.mty}`;
 					formattedData.push({
 						ManufacturerName: nodeObj.mfg,
 						ManufacturerNodeType: "Manufacturer",
 						ManufacturerEntID: `${nodeObj.mfg}`,
-						ManufacturerHasChildren: nodeObj.mty ? true : false,
+						ManufacturerHasChildren: Boolean(prodLine || nodeObj.mty),
+						...(prodLine
+							? {
+								ProductLineName: prodLine,
+								ProductLineNodeType: "EqType",
+								ProductLineEntID: `${nodeObj.mfg}##${prodLine}`,
+								ProductLineParentID: `${nodeObj.mfg}`,
+								ProductLineHasChildren: nodeObj.mty ? true : false,
+							}
+							: {}),
 						EqtypeName: nodeObj.mty,
 						EqtypeNodeType: nodeObj.ty,
-						EqtypeEntID: `${nodeObj.mfg}##${nodeObj.mty}`,
-						EqtypeParentID: `${nodeObj.mfg}`,
+						EqtypeEntID: eqTypeEntId,
+						EqtypeParentID: eqTypeParentId,
 						EqtypeHasChildren: nodeObj.pno ? true : false,
 						EqtypeDeviceEntId: nodeObj.entid,
 						ProductEntID: nodeObj.id,
@@ -989,7 +1006,7 @@ const DeviceModel = (props: IDeviceModel) => {
 						ProductDescription: nodeObj.md,
 						ProductAttrib: nodeObj.Attrib,
 						ProductDetailsJson: nodeObj.details,
-						ProductParentID: `${nodeObj.mfg}##${nodeObj.mty}`,
+						ProductParentID: eqTypeEntId,
 						ProductNodeType: "Product",
 						ProductHasChildren: true,
 						ProductDeviceEntId: nodeObj.entid,
@@ -1148,13 +1165,15 @@ const DeviceModel = (props: IDeviceModel) => {
 	const mapRmsProdNoRowsToRecords = (
 		rows: RmsRecord[],
 		fallbackMfg: string,
-		fallbackEqType: string
+		fallbackEqType: string,
+		fallbackProdLine?: string
 	): IDeviceEqTypeRecord[] =>
 		rows.map((row) => {
 			const eqid = extractEqid(row);
 			return {
 				id: eqid,
 				mfg: extractMfgName(row) || fallbackMfg,
+				pl: extractProdLine(row) || fallbackProdLine || '',
 				mty: extractEqType(row) || fallbackEqType,
 				pno: extractProdNo(row),
 				md: extractMfgDesc(row),
@@ -1172,11 +1191,11 @@ const DeviceModel = (props: IDeviceModel) => {
 				const rowEqid = extractEqid(eqRow);
 				const rowMty = extractEqType(eqRow);
 				if (rowEqid) {
-					return mapRmsProdNoRowsToRecords([eqRow], mfg, rowMty);
+					return mapRmsProdNoRowsToRecords([eqRow], mfg, rowMty, plName);
 				}
 				if (rowMty) {
 					const prodRows = await getMfgProdNo(mfg, plName, rowMty);
-					return mapRmsProdNoRowsToRecords(prodRows, mfg, rowMty);
+					return mapRmsProdNoRowsToRecords(prodRows, mfg, rowMty, plName);
 				}
 				return [];
 			})
@@ -1483,7 +1502,7 @@ const DeviceModel = (props: IDeviceModel) => {
 			if (mfg && !records.length) {
 				if (prodLineFromProfile && eqtype) {
 					const prodRows = await getMfgProdNo(mfg, prodLineFromProfile, eqtype);
-					records = mapRmsProdNoRowsToRecords(prodRows, mfg, eqtype);
+					records = mapRmsProdNoRowsToRecords(prodRows, mfg, eqtype, prodLineFromProfile);
 				} else if (prodLineFromProfile) {
 					records = await fetchRecordsForProdLine(mfg, prodLineFromProfile);
 				} else {
@@ -1565,7 +1584,7 @@ const DeviceModel = (props: IDeviceModel) => {
 		propfileData: IDeviceModelProfileString
 	) => {
 		const prodRows = await getMfgProdNo(mfgName, prodLineVal, eqTypeVal);
-		const mappedRecords = mapRmsProdNoRowsToRecords(prodRows, mfgName, eqTypeVal);
+		const mappedRecords = mapRmsProdNoRowsToRecords(prodRows, mfgName, eqTypeVal, prodLineVal);
 		eqTypeApiDataRef.current = mappedRecords;
 
 		const pnoNames = Array.from(new Set(mappedRecords.map((r) => r.pno ?? '').filter(Boolean))).sort((a, b) => a.localeCompare(b));

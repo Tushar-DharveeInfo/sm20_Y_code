@@ -31,15 +31,28 @@ const FnGetLoggedInStatusMessage = (
     const subscriberProduct = FnGetSubscriberProduct(authSession);
     // const bid = String(authSession?.bid ?? "").trim();
     // const cid = String(authSession?.cid ?? "").trim();
-    const isImpersonating = Boolean(authSession?.email &&
-        authSession?.ImpersonatedEmail.toLowerCase() !== authSession?.email.toLowerCase()
+    const isImpersonating = Boolean(
+        authSession?.email &&
+        authSession?.ImpersonatedEmail &&
+        authSession.ImpersonatedEmail.toLowerCase() !== authSession.email.toLowerCase()
     );
+    const impersonatedTarget = String(
+        authSession?.ImpersonatedDetails?.ImpersonatedEmail ??
+        authSession?.ImpersonatedDetails?.email ??
+        authSession?.ImpersonatedEmail ??
+        authSession?.ImpersonatedDetails?.ImpersonatedUser ??
+        authSession?.ImpersonatedUser ??
+        ""
+    ).trim();
+    const impersonationSuffix = isImpersonating && impersonatedTarget
+        ? ` but impersonating as: ${impersonatedTarget}`
+        : "";
 
     let identity = "You are logged in as a guest";
     if (displayName && subscriberProduct) {
-        identity = `You are logged in as ${authSession?.email}`;
+        identity = `You are logged in as ${authSession?.email}${impersonationSuffix}`;
     } else if (displayName) {
-        identity = `You are logged in as ${authSession?.email} ${isImpersonating ? ` but impersonating as: ${authSession?.ImpersonatedDetails?.email}` : ''}`;
+        identity = `You are logged in as ${authSession?.email}${impersonationSuffix}`;
     } else if (!authSession) {
         identity = "You are logged in as a guest user";
     }

@@ -17,6 +17,8 @@ import '../../../../features/appqa/reminder/Reminder.css';
 import { useReminders, useFileDownload, useFileDelete } from '@n20a/libfsdb';
 import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../../allcommon/UploadRemoteFileHooks';
+import { useReminderMetaLabel } from '../../../allcommon/dataset/ContactsDataStore';
+import { formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
@@ -162,6 +164,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 	const mainAppContext = useMainAppContext();
 	const statusBarContext = useStatusBarContext();
 	const smDataContext = useSmDataContext();
+	const formatReminderMetaLabel = useReminderMetaLabel();
 	const selectedNodeContext = useSelectedNodeContext();
 	const userInfo = mainAppContext.authSession;
 	const authSession = mainAppContext.authSession;
@@ -586,7 +589,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('FqaEqidReminder: createActivityLog failed', logErr);
 						}
@@ -638,7 +641,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${effectiveCid || noteby} of ${effectiveBid} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('FqaEqidReminder: createActivityLog failed', logErr);
 				}
@@ -715,7 +718,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('FqaEqidReminder: createActivityLog failed', logErr);
 						}
@@ -769,7 +772,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 			const result = await updateReminder(reminderId, updatedDoc);
 			if (result && result.success !== false) {
 				try {
-					await createActivityLogRef.current?.(`${userCid || noteby} of ${userBid} closed reminder ${reminderId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} closed reminder ${reminderId} successfully.`);
 				} catch (logErr) {
 					console.error('FqaEqidReminder: createActivityLog failed', logErr);
 				}
@@ -796,7 +799,6 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectTodo(item);
 					}}
 				>
 					<Image
@@ -876,7 +878,6 @@ const EQIDReminder = (props: IEQIDReminder) => {
 									key={reminderKey}
 									onClick={(e) => handleCardClick(item, e)}
 									style={{ cursor: 'pointer' }}
-									title={item.bid && item.cid ? `Click to launch SM for BID: ${item.bid}, CID: ${item.cid}` : undefined}
 								>
 									<div className="nz-reminder-card-inner">
 										<div className="nz-reminder-card-actions">
@@ -926,7 +927,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 												<div className="nz-note-user">
 													<Label
 														uniqueName={`${uniqueName}-type-${index}`}
-														label={[item.btype, item.bid ? `bid: ${item.bid}` : '', item.cid ? `cid: ${item.cid}` : ''].filter(Boolean).join(' · ')}
+														label={formatReminderMetaLabel(item)}
 													/>
 												</div>
 											</div>
