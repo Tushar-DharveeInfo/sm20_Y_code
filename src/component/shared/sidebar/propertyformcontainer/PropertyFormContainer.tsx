@@ -23,7 +23,7 @@ import { useCommonVariableContext } from '../../context/hooks/CommonVariableHook
 import { FnParseJsonSafely } from '../../../appcontainer/allcommon/FnParseJsonSafely'
 import { FnCheckPermissionToEditName, IFeaturePermission } from '../../allcommon/FnCheckPermissionToEditName'
 import { handleFormControlsBubbleKeyDown, handleFormControlsKeyDown } from '../../allcommon/basic/FnHandleContainerKeyDown'
-import { useActivities, useBusinesses, useContacts } from '@n20a/libfsdb'
+import { useActivities, useBusinesses, useContacts, useFirestore } from '@n20a/libfsdb'
 import { useSmDataContext } from '../../context/hooks/SmDataHooks'
 import { useMainAppContext } from '../../context/hooks/MainAppHooks'
 import { FnLogActivity } from '../../allcommon/basic/FnLogActivity'
@@ -317,9 +317,63 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         );
     }, [selectedNode?.bid, selectedNode?.parentEntID, selectedNode?.NodeEntID, selectedNode?.key]);
 
+    const firestore = useFirestore();
     const { updateBusiness } = useBusinesses();
     const { updateContact, deleteContact } = useContacts(effectiveBid);
     const { createActivity } = useActivities(effectiveBid);
+
+    const resolveContactDocId = async (parentBid: string, contactId: string): Promise<string | null> => {
+        try {
+            const qRes = await firestore.queryDocuments({
+                pathSegments: ['businesses', parentBid, 'contacts'],
+                filters: [{ field: 'cid', op: '==', value: contactId }],
+                limit: 1,
+            });
+            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+            const realDocId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+            return realDocId || null;
+        } catch {
+            return null;
+        }
+    };
+
+    const updateContactWithFallback = async (
+        parentBid: string,
+        contactId: string,
+        fsdbPayload: Record<string, unknown>
+    ) => {
+        try {
+            const res = await updateContact(contactId, fsdbPayload);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.updateDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+                data: fsdbPayload,
+                allowedKeys: Object.keys(fsdbPayload),
+            });
+        }
+        return { success: false, error: 'Failed to update contact' };
+    };
+
+    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
+        try {
+            const res = await deleteContact(contactId);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.deleteDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+            });
+        }
+        return { success: false, error: 'Failed to delete contact' };
+    };
 
     const entityType = String(
         selectedNode?.NodeEntityname ||
@@ -469,7 +523,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
             if (contactId) {
                 try {
-                    const upRes = await updateContact(contactId, fsdbPayload);
+                    const upRes = await updateContactWithFallback(parentBid, contactId, fsdbPayload);
                     if (upRes && !upRes.success) {
                         statusBarContext.setFetchError([upRes.error ?? "Failed to update contact"]);
                         return;
@@ -483,7 +537,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
             if (deleteContact && contactId) {
                 try {
-                    const delRes = await deleteContact(contactId);
+                    const delRes = await deleteContactWithFallback(parentBid, contactId);
                     if (delRes && !delRes.success) {
                         statusBarContext.setFetchError([delRes.error ?? "Failed to delete contact"]);
                         return;
@@ -726,7 +780,60 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             );
             const allAddressControls = [...classAddressControls, ...pgAddressControls];
 
-            const entityType = String(
+            const resolveContactDocId = async (parentBid: string, contactId: string): Promise<string | null> => {
+        try {
+            const qRes = await firestore.queryDocuments({
+                pathSegments: ['businesses', parentBid, 'contacts'],
+                filters: [{ field: 'cid', op: '==', value: contactId }],
+                limit: 1,
+            });
+            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+            const realDocId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+            return realDocId || null;
+        } catch {
+            return null;
+        }
+    };
+
+    const updateContactWithFallback = async (
+        parentBid: string,
+        contactId: string,
+        fsdbPayload: Record<string, unknown>
+    ) => {
+        try {
+            const res = await updateContact(contactId, fsdbPayload);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.updateDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+                data: fsdbPayload,
+                allowedKeys: Object.keys(fsdbPayload),
+            });
+        }
+        return { success: false, error: 'Failed to update contact' };
+    };
+
+    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
+        try {
+            const res = await deleteContact(contactId);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.deleteDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+            });
+        }
+        return { success: false, error: 'Failed to delete contact' };
+    };
+
+    const entityType = String(
                 selectedNodeKey.entityName || selectedNodeKey.type || selectedNodeKey.nodeType || selectedNode?.NodeType || selectedNode?.treetype || ""
             ).toLowerCase();
             const isBusinessOrContact = entityType.includes("business") || entityType.includes("contact");
@@ -1093,7 +1200,60 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             else if (val === "false") updates[key] = false;
         }
 
-        const entityType = String(
+        const resolveContactDocId = async (parentBid: string, contactId: string): Promise<string | null> => {
+        try {
+            const qRes = await firestore.queryDocuments({
+                pathSegments: ['businesses', parentBid, 'contacts'],
+                filters: [{ field: 'cid', op: '==', value: contactId }],
+                limit: 1,
+            });
+            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+            const realDocId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+            return realDocId || null;
+        } catch {
+            return null;
+        }
+    };
+
+    const updateContactWithFallback = async (
+        parentBid: string,
+        contactId: string,
+        fsdbPayload: Record<string, unknown>
+    ) => {
+        try {
+            const res = await updateContact(contactId, fsdbPayload);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.updateDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+                data: fsdbPayload,
+                allowedKeys: Object.keys(fsdbPayload),
+            });
+        }
+        return { success: false, error: 'Failed to update contact' };
+    };
+
+    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
+        try {
+            const res = await deleteContact(contactId);
+            if (!res || res.success) return res;
+        } catch {
+            // Fall through to docId lookup when contact document was created with an auto-generated ID
+        }
+        const realDocId = await resolveContactDocId(parentBid, contactId);
+        if (realDocId && realDocId !== contactId) {
+            return firestore.deleteDocument({
+                pathSegments: ['businesses', parentBid, 'contacts', realDocId],
+            });
+        }
+        return { success: false, error: 'Failed to delete contact' };
+    };
+
+    const entityType = String(
             selectedNode?.NodeEntityname ||
             selectedNode?.NodeType ||
             selectedNode?.treetype ||
@@ -1149,10 +1309,10 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 // Build strictly filtered payload containing only allowed Firestore subcollection fields
                 const fsdbPayload = buildFirestoreContactPayload(contactId, parentBid, mergedRecord);
 
-                // 1. Call firestore hook from @n20a/libfsdb
+                // 1. Call firestore hook from @n20a/libfsdb (with fallback for auto-ID contact docs)
                 if (contactId) {
                     try {
-                        const res = await updateContact(contactId, fsdbPayload);
+                        const res = await updateContactWithFallback(parentBid, contactId, fsdbPayload);
                         if (res && !res.success) {
                             console.error("updateContact failed:", res.error);
                             statusBarContext.setFetchError([res.error ?? "Failed to update contact"]);

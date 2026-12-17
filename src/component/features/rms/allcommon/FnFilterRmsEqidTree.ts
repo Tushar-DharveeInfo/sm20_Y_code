@@ -8,6 +8,7 @@ import { FnMapBusinessesToTreeNodes } from "../../../shared/allcommon/tree/FnMap
 import { RmsEnums } from "../../../constants/Feature";
 import { getFullTicketsCached, isTicketDeleted } from "../../tickets/allcommon/TicketsDataStore";
 import { normalizeBidKey } from "../../tickets/allcommon/FnFilterTicketTree";
+import { getProgressForEQIDs } from "../reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi";
 
 export interface IFnFilterRmsEqidTreeResult {
     /** The matching EQID records after applying the filter */
@@ -43,11 +44,29 @@ export function cleanId(value: unknown): string {
     return String(value ?? "").trim().toLowerCase();
 }
 
+export function isTicketClosed(status?: unknown): boolean {
+    if (!status) return false;
+    const s = cleanId(status).replace(/[-_]/g, " ");
+    return s === "close" || s === "closed" || s.startsWith("close");
+}
+
+export function isTicketCompleted(status?: unknown): boolean {
+    if (!status) return false;
+    return cleanId(status).replace(/[-_\s]+/g, "") === "completed";
+}
+
+export function hasTicketEqid(ticket?: ITicketDoc | null): boolean {
+    if (!ticket) return false;
+    const rawEqid = String(ticket.eqid ?? (ticket as ITicketDoc & { EQID?: unknown }).EQID ?? "").trim();
+    if (rawEqid) return true;
+    return Array.isArray(ticket.eqidlist) && ticket.eqidlist.some((x) => String(x ?? "").trim() !== "");
+}
+
 /**
- * Checks whether a ticket status matches Approved Tickets / In Process statuses.
+ * Checks whether a ticket status matches Approved Tickets / In Process statuses (excluding closed).
  */
 export function isTicketInProcess(status?: string): boolean {
-    if (!status) return false;
+    if (!status || isTicketClosed(status)) return false;
     const s = cleanId(status).replace(/[-_]/g, " ");
     const clean = s.replace(/\s+/g, "");
     return (
@@ -56,14 +75,68 @@ export function isTicketInProcess(status?: string): boolean {
         s === "released" ||
         s === "approved" ||
         s === "accepted" ||
-        s === "close" ||
-        s === "closed" ||
-        s.startsWith("close") ||
         s === "resolved" ||
         s === "pending" ||
         s === "need info" ||
         s === "completed"
     );
+}
+
+export async function enrichTicketNodesWithProgress(
+    ticketNodes: ITreeNode[],
+    renderTitle?: (node: ITreeNode) => ITreeNode["title"]
+): Promise<ITreeNode[]> {
+    if (!ticketNodes.length) return ticketNodes;
+
+    const extractEqid = (n: ITreeNode): string => {
+        const rec = n as unknown as Record<string, unknown>;
+        const raw = String(rec.eqid ?? rec.EQID ?? "").trim();
+        if (raw) return raw;
+        if (Array.isArray(rec.eqidlist) && rec.eqidlist.length > 0) {
+            return String(rec.eqidlist[0] ?? "").trim();
+        }
+        return "";
+    };
+
+    const eqidList = Array.from(
+        new Set(ticketNodes.map(extractEqid).filter(Boolean))
+    );
+    if (eqidList.length === 0) {
+        return renderTitle
+            ? ticketNodes.map((n) => ({ ...n, title: renderTitle(n) }))
+            : ticketNodes;
+    }
+
+    const progressRows = await getProgressForEQIDs(eqidList).catch(() => []);
+    const progressByEqid = new Map<string, Record<string, unknown>>();
+    for (const row of progressRows) {
+        const r = row as Record<string, unknown>;
+        const key = String(r.EQID ?? r.eqid ?? "").trim().toUpperCase();
+        if (key && !progressByEqid.has(key)) {
+            progressByEqid.set(key, r);
+        }
+    }
+
+    return ticketNodes.map((node) => {
+        const eqid = extractEqid(node).toUpperCase();
+        const prog = eqid ? progressByEqid.get(eqid) : undefined;
+        const dataReady = prog ? (prog.DataReady ?? prog.dataReady) : (node as unknown as Record<string, unknown>).DataReady;
+        const shapeReady = prog ? (prog.ShapeReady ?? prog.shapeReady) : (node as unknown as Record<string, unknown>).ShapeReady;
+        const released = prog ? (prog.isReleased ?? prog.IsReleased) : (node as unknown as Record<string, unknown>).isReleased;
+
+        const updated: ITreeNode = prog
+            ? ({
+                  ...node,
+                  DataReady: dataReady,
+                  ShapeReady: shapeReady,
+                  isReleased: released,
+              } as ITreeNode)
+            : node;
+        if (renderTitle) {
+            return { ...updated, title: renderTitle(updated) };
+        }
+        return updated;
+    });
 }
 
 /**
@@ -124,14 +197,11 @@ export function FnFilterRmsEqidTree(
             continue;
         }
         const tid = cleanId(t.ticketid || (t as any).TicketId || (t as any).id);
-        // Commented out EQID table filter so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
-        // if (!tid || !eqidTicketIds.has(tid)) {
-        //     continue;
-        // }
-        if (!tid) {
+        const status = t.status || (t as any).Status;
+        if (!tid || (!isTicketCompleted(status) && !hasTicketEqid(t))) {
             continue;
         }
-        if (!isTicketInProcess(t.status || (t as any).Status)) {
+        if (!isTicketInProcess(status)) {
             continue;
         }
         if (!seenTicketIds.has(tid)) {

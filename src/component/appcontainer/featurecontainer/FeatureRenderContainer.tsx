@@ -229,7 +229,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                             isAdmin={mainContext.authSession?.authrole == 'admin'}
                             toolboxRole={mainContext.authSession?.toolboxRole as IClientIdentityProps['toolboxRole']}
                             getAuthToken={getAuthToken}
-                            selectedtenantshortname={mainContext.authSession?.tenantNickname!}
+                            selectedtenantshortname={mainContext.authSession?.tenantNickname ?? ''}
                         />
                     </Suspense>
                 </ErrorBoundary>
@@ -241,7 +241,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
         case ClientEnums.VisioStencils:
         case ClientEnums.SSIAndOtherServices:
         case ClientEnums.Reseller:
-
         case ProspectEnums.Prospect:
         case ProspectEnums.Followup:
         case ProspectEnums.Recent:
@@ -436,28 +435,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                         />
                     </Suspense>
                 </ErrorBoundary>
-            );
-
-        case RmsEnums.ReviewRMSLibrary:
-        case "424":
-            return (
-                <div
-                    className="nz-wh-100 nz-d-flex-hv-center"
-                    style={{
-                        width: '100%',
-                        height: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                    }}
-                >
-                    <Label
-                        uniqueName="feature-review-rms-library-info"
-                        label="Y will provide details"
-                        fontSize="16px"
-                        fontWeight="bold"
-                    />
-                </div>
             );
 
         // case FAQEnums.Services:

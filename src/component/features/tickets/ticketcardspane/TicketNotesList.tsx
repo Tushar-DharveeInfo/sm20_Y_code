@@ -15,11 +15,13 @@ import { useFileDownload } from '@n20a/libfsdb';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 
+type ITicketNoteItem = ITicketNoteDoc & { notes?: string };
+
 interface ITicketNotesListProps {
     uniqueName: string;
     ticketId: string | null;
     ticket?: ITicketDoc | null;
-    ticketnotes: ITicketNoteDoc[];
+    ticketnotes: ITicketNoteItem[];
     currentUserName?: string;
     onAddNote?: (note: ITicketNoteDoc) => void;
 }
@@ -35,7 +37,7 @@ function getCleanFileName(rawName: string): string {
 }
 
 /** Sort notes oldest → newest (A-Z by datecreated) — latest at bottom. */
-function sortNotesOldestFirst(notes: ITicketNoteDoc[]): ITicketNoteDoc[] {
+function sortNotesOldestFirst(notes: ITicketNoteItem[]): ITicketNoteItem[] {
     return [...notes].sort((a, b) => {
         const ta = a.datecreated ? new Date(a.datecreated).getTime() : 0;
         const tb = b.datecreated ? new Date(b.datecreated).getTime() : 0;
@@ -52,8 +54,8 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
     onAddNote,
 }) => {
     const [filterText, setFilterText] = useState('');
-    const [localNotes, setLocalNotes] = useState<ITicketNoteDoc[]>([]);
-    const [editingItem, setEditingItem] = useState<ITicketNoteDoc | null>(null);
+    const [localNotes, setLocalNotes] = useState<ITicketNoteItem[]>([]);
+    const [editingItem, setEditingItem] = useState<ITicketNoteItem | null>(null);
     const [refreshToken, setRefreshToken] = useState<number>(0);
     const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -177,7 +179,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
 
 
 
-    const handleSelectCardToEdit = useCallback((item: ITicketNoteDoc) => {
+    const handleSelectCardToEdit = useCallback((item: ITicketNoteItem) => {
         setEditingItem(item);
         const cleanName = getCleanFileName(item.filename || '');
         setNoteDetails({
@@ -196,7 +198,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
 
     // Download attached file from cloud storage or fallback to local generation
     const handleDownloadFile = useCallback(
-        async (item: ITicketNoteDoc, e?: React.MouseEvent) => {
+        async (item: ITicketNoteItem, e?: React.MouseEvent) => {
             e?.stopPropagation?.();
             const rawFileName = String(item.filename || '').trim();
             const cleanName = getCleanFileName(rawFileName) || `note_${item.ticketid}_attachment.txt`;
@@ -267,7 +269,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                 return;
             }
 
-            const newDoc: ITicketNoteDoc = {
+            const newDoc = {
                 bid: ticket?.bid ?? '',
                 cid: ticket?.cid ?? '',
                 ticketid: ticketId,
@@ -276,7 +278,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                 notes: noteText,
                 filename: message.notefileName || undefined,
                 datecreated: new Date().toISOString(),
-            };
+            } as unknown as ITicketNoteItem;
 
             setLocalNotes((prev) => [...prev, newDoc]);
             onAddNote?.(newDoc);
@@ -457,7 +459,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                                                 </div>
                                             )}
                                             <div className="nz-nodes-text">
-                                                <Label uniqueName={`notes-${index}`} label={item.notes} />
+                                                <Label uniqueName={`notes-${index}`} label={item.notes ?? ''} />
                                             </div>
                                         </div>
                                     </div>

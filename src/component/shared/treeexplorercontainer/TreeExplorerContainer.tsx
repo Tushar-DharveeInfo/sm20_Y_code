@@ -36,8 +36,9 @@ import { useCommonVariableContext } from '../context/hooks/CommonVariableHooks.t
 import { useMainAppContext } from '../context/hooks/MainAppHooks.ts'
 import { kebabMenuEnums, ProspectEnums, SettingEnums, RmsEnums } from '../../constants/Feature.ts'
 import { useStatusBarContext } from '../context/hooks/StatusBarHooks.ts'
-import { useRmsContext } from '../context/hooks/RmsHooks.ts'
-import { FnFilterRmsEqidTree, FnBuildRmsEqidTree } from '../../features/rms/allcommon/FnFilterRmsEqidTree.ts'
+import { useOptionalRmsContext } from '../context/hooks/RmsHooks.ts'
+import { FnFilterRmsEqidTree, FnBuildRmsEqidTree, enrichTicketNodesWithProgress } from '../../features/rms/allcommon/FnFilterRmsEqidTree.ts'
+import { TreeNodeTitle } from '../tree/treenodetitle/TreeNodeTitle.tsx'
 import {
   isTicketsFeature,
   FnFilterTicketTree,
@@ -140,14 +141,10 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   const [filterFormData, setFilterFormData] = useState<IDCFilterControlValues>({})
   const filterFormDataRef = useRef<IDCFilterControlValues>({})
   const isFilterChangeRef = useRef(false)
+  const enrichedRmsBusinessesRef = useRef<Set<string>>(new Set())
   const firestore = useFirestore()
   const statusBarContext = useStatusBarContext()
-  let rmsContext: ReturnType<typeof useRmsContext> | undefined;
-  try {
-    rmsContext = useRmsContext();
-  } catch {
-    // Handled if outside RmsProvider
-  }
+  const rmsContext = useOptionalRmsContext();
   const { getBusinesses } = useBusinesses()
   const getBusinessesRef = useRef(getBusinesses)
   getBusinessesRef.current = getBusinesses
@@ -278,15 +275,44 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           }
         }
 
+        const updateContactDocByCid = async (
+          bId: string,
+          cId: string,
+          data: Record<string, unknown>,
+          allowedKeys: string[]
+        ) => {
+          let docId = cId;
+          try {
+            const qRes = await firestore.queryDocuments({
+              pathSegments: ['businesses', bId, 'contacts'],
+              filters: [{ field: 'cid', op: '==', value: cId }],
+              limit: 1,
+            });
+            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+            const resolvedId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+            if (resolvedId) {
+              docId = resolvedId;
+            }
+          } catch {
+            // Fall back to cId if lookup fails
+          }
+          return firestore.updateDocument({
+            pathSegments: ['businesses', bId, 'contacts', docId],
+            data,
+            allowedKeys,
+          });
+        };
+
         if (isUnapproved) {
           targetNode.verified = false;
           targetNode.IsAuthorized = false;
           if (isContact) {
-            void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
-              data: { verified: false, monitor: false },
-              allowedKeys: ['verified', 'monitor'],
-            }).catch((err) => console.warn('firestore updateDocument contact unapproved error:', err));
+            void updateContactDocByCid(
+              parentBid,
+              cid,
+              { verified: false, monitor: false },
+              ['verified', 'monitor']
+            ).catch((err) => console.warn('firestore updateDocument contact unapproved error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, verified: false, monitor: false } : c
@@ -310,11 +336,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           targetNode.NodeState = 'Blocked';
           targetNode.Description = 'Blocked';
           if (isContact) {
-            void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
-              data: { status: 'Blocked' },
-              allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument contact Blocked error:', err));
+            void updateContactDocByCid(
+              parentBid,
+              cid,
+              { status: 'Blocked' },
+              ['status']
+            ).catch((err) => console.warn('firestore updateDocument contact Blocked error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'Blocked' } : c
@@ -338,11 +365,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           targetNode.NodeState = 'deleted';
           targetNode.Description = 'deleted';
           if (isContact) {
-            void firestore.updateDocument({
-              pathSegments: ['businesses', parentBid, 'contacts', cid],
-              data: { status: 'deleted' },
-              allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument contact deleted error:', err));
+            void updateContactDocByCid(
+              parentBid,
+              cid,
+              { status: 'deleted' },
+              ['status']
+            ).catch((err) => console.warn('firestore updateDocument contact deleted error:', err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
                 String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'deleted' } : c
@@ -690,6 +718,31 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
             const nodeToSelect = matchedTicketNode ?? targetBusinessNode;
             selectNode(nodeToSelect, nextExpanded, treeNodes, 'select');
+            if (ticketChildren.length > 0) {
+              const activeFeatureProps = featureProps ?? buildFeatureTreeProps(!!treeExplorerContainerProps.allowCheckbox);
+              const activeFeatureId = treeExplorerContainerProps.featureId ?? '';
+              void enrichTicketNodesWithProgress(
+                ticketChildren,
+                (tn) => TreeNodeTitle(tn, activeFeatureProps, activeFeatureId, false, !activeFeatureProps.hideCopyIcon, undefined, handleKebabMenuSelect)
+              ).then((enrichedChildren) => {
+                const patchChildren = (nodes: ITreeNode[]): ITreeNode[] =>
+                  nodes.map((n) => {
+                    if (n.key === targetBusinessNode.key) {
+                      return { ...n, children: enrichedChildren };
+                    }
+                    if (n.children && n.children.length > 0) {
+                      return { ...n, children: patchChildren(n.children) };
+                    }
+                    return n;
+                  });
+                const nextTree = patchChildren(treeDataRef.current ?? []);
+                const nextOrig = patchChildren(originalTreeDataRef.current ?? []);
+                setTreeData(nextTree);
+                setOriginalTreeData(nextOrig);
+                treeDataRef.current = nextTree;
+                originalTreeDataRef.current = nextOrig;
+              });
+            }
             return treeNodes;
           }
 
@@ -1138,6 +1191,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       setOriginalTreeData(treeNodes);
       treeDataRef.current = treeNodes;
       originalTreeDataRef.current = treeNodes;
+      enrichedRmsBusinessesRef.current.clear();
       contactsRequestRef.current += 1;
       setExpandedBusinessId('');
 
@@ -1227,6 +1281,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       setOriginalTreeData(treeNodes);
       treeDataRef.current = treeNodes;
       originalTreeDataRef.current = treeNodes;
+      enrichedRmsBusinessesRef.current.clear();
       contactsRequestRef.current += 1;
       setExpandedBusinessId('');
 
@@ -1260,7 +1315,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           const normKey = bKey.replace(/^bid[_-]?/i, '');
           return bKey === prevBid.toLowerCase() || (normPrevBid && normKey === normPrevBid);
         });
-        if (foundBusiness) {
+        if (foundBusiness && !(isRmsEqid && isMenuSwitch)) {
           expandedKeysToSet = ['root-businesses', foundBusiness.key];
           if (prevCid) {
             const foundContact = foundBusiness.children?.find((cn) => {
@@ -1284,6 +1339,33 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       setDefaultExpandedKeys(expandedKeysToSet);
       if (targetNodeToSelect) {
         selectNode(targetNodeToSelect, expandedKeysToSet, treeNodes, isMenuSwitch ? 'select' : 'auto-select');
+      }
+      if (isRmsEqid && expandedKeysToSet.length > 1) {
+        const expandedBusKey = expandedKeysToSet[1];
+        const expandedBus = (treeNodes[0]?.children ?? []).find((bn) => bn.key === expandedBusKey);
+        if (expandedBus?.children?.length) {
+          void enrichTicketNodesWithProgress(
+            expandedBus.children,
+            (tn) => TreeNodeTitle(tn, featureProps, featureId, false, !featureProps.hideCopyIcon, undefined, handleKebabMenuSelect)
+          ).then((enrichedChildren) => {
+            const patchChildren = (nodes: ITreeNode[]): ITreeNode[] =>
+              nodes.map((n) => {
+                if (n.key === expandedBusKey) {
+                  return { ...n, children: enrichedChildren };
+                }
+                if (n.children && n.children.length > 0) {
+                  return { ...n, children: patchChildren(n.children) };
+                }
+                return n;
+              });
+            const nextTree = patchChildren(treeDataRef.current ?? []);
+            const nextOrig = patchChildren(originalTreeDataRef.current ?? []);
+            setTreeData(nextTree);
+            setOriginalTreeData(nextOrig);
+            treeDataRef.current = nextTree;
+            originalTreeDataRef.current = nextOrig;
+          });
+        }
       }
       return;
     }
@@ -1589,6 +1671,45 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   ])
 
   useEffect(() => {
+    if (!isRmsEqidFeature(treeExplorerContainerProps.featureId)) return;
+    if (!treeData?.length || !defaultExpandedKeys?.length) return;
+    const expandedSet = new Set(defaultExpandedKeys.map(String));
+    const businessNodes = treeData[0]?.children ?? [];
+    const activeFeatureProps = featureTreeProps ?? buildFeatureTreeProps(!!treeExplorerContainerProps.allowCheckbox);
+    const activeFeatureId = treeContainerFlatDataProps?.featureId ?? treeExplorerContainerProps.featureId ?? '';
+
+    for (const bNode of businessNodes) {
+      const bKey = String(bNode.key);
+      if (!expandedSet.has(bKey)) continue;
+      if (enrichedRmsBusinessesRef.current.has(bKey)) continue;
+      if (!bNode.children?.length) continue;
+
+      enrichedRmsBusinessesRef.current.add(bKey);
+      void enrichTicketNodesWithProgress(
+        bNode.children,
+        (tn) => TreeNodeTitle(tn, activeFeatureProps, activeFeatureId, false, !activeFeatureProps.hideCopyIcon, undefined, handleKebabMenuSelect)
+      ).then((enrichedChildren) => {
+        const patchChildren = (nodes: ITreeNode[]): ITreeNode[] =>
+          nodes.map((n) => {
+            if (String(n.key) === bKey) {
+              return { ...n, children: enrichedChildren };
+            }
+            if (n.children && n.children.length > 0) {
+              return { ...n, children: patchChildren(n.children) };
+            }
+            return n;
+          });
+        const nextTree = patchChildren(treeDataRef.current ?? []);
+        const nextOrig = patchChildren(originalTreeDataRef.current ?? []);
+        setTreeData(nextTree);
+        setOriginalTreeData(nextOrig);
+        treeDataRef.current = nextTree;
+        originalTreeDataRef.current = nextOrig;
+      });
+    }
+  }, [defaultExpandedKeys, treeData, treeExplorerContainerProps.featureId]);
+
+  useEffect(() => {
     if (!commonVariableContext.reloadTreeFor) return;
     const { featureId, entId, dropNodeEntId } = commonVariableContext.reloadTreeFor;
     if (featureId && String(featureId) !== String(treeExplorerContainerProps.featureId)) return;
@@ -1811,8 +1932,34 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       : nodeFromTree?.children;
 
     if (isRmsEqid) {
-      // [RMS] EQID By Ticket: Business -> Ticket -> EQID children are already built by FnBuildRmsEqidTree;
-      // do not overwrite them with Contacts on expand.
+      // [RMS] EQID By Ticket: fetch ProgressForEQIDs for this business's ticket nodes and attach DataReady/ShapeReady/isReleased
+      if (existingChildren && existingChildren.length > 0) {
+        const activeFeatureProps = featureTreeProps ?? buildFeatureTreeProps(!!treeExplorerContainerProps.allowCheckbox);
+        const activeFeatureId = treeContainerFlatDataProps?.featureId ?? treeExplorerContainerProps.featureId ?? '';
+        const enrichedChildren = await enrichTicketNodesWithProgress(
+          existingChildren,
+          (tn) => TreeNodeTitle(tn, activeFeatureProps, activeFeatureId, false, !activeFeatureProps.hideCopyIcon, undefined, handleKebabMenuSelect)
+        );
+        if (requestId !== contactsRequestRef.current) {
+          return;
+        }
+        const patchBusinessChildren = (nodes: ITreeNode[]): ITreeNode[] =>
+          nodes.map((n) => {
+            if (n.key === businessId || n.NodeEntID === businessId || (n as any).bid === businessId) {
+              return { ...n, children: enrichedChildren };
+            }
+            if (n.children && n.children.length > 0) {
+              return { ...n, children: patchBusinessChildren(n.children) };
+            }
+            return n;
+          });
+        const nextTree = patchBusinessChildren(treeDataRef.current ?? []);
+        const nextOrig = patchBusinessChildren(originalTreeDataRef.current ?? []);
+        setTreeData(nextTree);
+        setOriginalTreeData(nextOrig);
+        treeDataRef.current = nextTree;
+        originalTreeDataRef.current = nextOrig;
+      }
       return
     }
 

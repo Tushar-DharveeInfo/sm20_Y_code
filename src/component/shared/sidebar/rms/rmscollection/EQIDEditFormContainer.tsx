@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { EqidRmsEditForm, type IRmsEqid } from '@n20a/libform';
 import type { IEqidDoc } from '@n20a/libfsdb';
+import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import {
     getAllMfg,
     getEQIDDetails,
@@ -61,6 +62,37 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
     onInput,
     onChange,
 }) => {
+    const mainAppContext = useMainAppContext();
+    const loginUserName = String(
+        mainAppContext?.authSession?.displayName ||
+        mainAppContext?.authSession?.username ||
+        mainAppContext?.authSession?.email ||
+        ''
+    ).trim();
+
+    const withDefaultApprovers = useCallback(
+        (rec: IRmsEqid): IRmsEqid => {
+            if (!loginUserName) return rec;
+            const prog = (rec.Progress ?? {}) as unknown as Record<string, unknown>;
+            const approvedBy = String(prog.ApprovedBy ?? '').trim();
+            const dataApprovedBy = String(prog.DataApprovedBy ?? '').trim();
+            const shapeApprovedBy = String(prog.ShapeApprovedBy ?? '').trim();
+            if (approvedBy && dataApprovedBy && shapeApprovedBy) {
+                return rec;
+            }
+            return {
+                ...rec,
+                Progress: {
+                    ...rec.Progress,
+                    ApprovedBy: approvedBy || loginUserName,
+                    DataApprovedBy: dataApprovedBy || loginUserName,
+                    ShapeApprovedBy: shapeApprovedBy || loginUserName,
+                },
+            };
+        },
+        [loginUserName]
+    );
+
     const [mfgDropdownOptions, setMfgDropdownOptions] = useState<string[]>([]);
     const [acronymByMfgName, setAcronymByMfgName] = useState<Record<string, string>>({});
     const [mfgNameByAcronym, setMfgNameByAcronym] = useState<Record<string, string>>({});
@@ -435,14 +467,14 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 const display =
                     (acrKey && displayByAcronym[acrKey]) ||
                     formatMfgDisplay(acrKey, cachedMfg);
-                return {
+                return withDefaultApprovers({
                     ...cachedDetails,
                     EQID: cleanEqid || cachedDetails.EQID,
                     Basic: {
                         ...cachedDetails.Basic,
                         ...(display ? { Acronym: display, Manufacturer: display } : {}),
                     },
-                };
+                });
             }
 
             const prefix = cleanEqid.length > 3 ? cleanEqid.slice(0, -3).toUpperCase() : '';
@@ -467,7 +499,7 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
             const matchedProdNo = matchedRow ? extractProdNo(matchedRow) : '';
             const matchedDesc = matchedRow ? extractMfgDesc(matchedRow) : '';
 
-            return {
+            return withDefaultApprovers({
                 ...resolvedEqidRecord,
                 EQID: cleanEqid,
                 Basic: {
@@ -479,14 +511,13 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                     ...(matchedProdNo ? { MfgProdNo: matchedProdNo } : {}),
                     ...(matchedDesc ? { MfgDesc: matchedDesc } : {}),
                 },
-            };
+            });
         },
-        [resolvedEqidRecord, acronymByMfgName, mfgNameByAcronym, displayByAcronym, ensureAllocatedEqidsLoaded]
+        [resolvedEqidRecord, acronymByMfgName, mfgNameByAcronym, displayByAcronym, ensureAllocatedEqidsLoaded, withDefaultApprovers]
     );
 
     const handleSaveEQID = useCallback(
         (updatedRecord: IRmsEqid) => {
-            debugger
             const parsedMfg = parseMfgDisplay(String(updatedRecord?.Basic?.Manufacturer || ''));
             const parsedAcr = parseMfgDisplay(String(updatedRecord?.Basic?.Acronym || ''));
             const acr = (parsedAcr.acronym || parsedMfg.acronym || parsedAcr.mfgName || '').trim();
@@ -524,10 +555,15 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
         [mfgNameByAcronym, onSaveEQID]
     );
 
+    const initialRecordWithApprovers = useMemo(
+        () => withDefaultApprovers(resolvedEqidRecord),
+        [resolvedEqidRecord, withDefaultApprovers]
+    );
+
     const formElement = (
         <EqidRmsEditForm
             key={formKey}
-            EQIDRecord={resolvedEqidRecord}
+            EQIDRecord={initialRecordWithApprovers}
             getEQIDRecord={getEQIDRecord}
             getAcronym={getAcronym}
             getMfg={getMfg}

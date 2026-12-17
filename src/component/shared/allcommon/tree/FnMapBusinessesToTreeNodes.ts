@@ -3,6 +3,7 @@ import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { IFeatureTree } from "../../allinterface/tree/ITreeForFlatDataContainer";
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { SettingEnums } from "../../../constants/Feature";
+import { FnIsClientMenuFeature, FnIsProspectMenuFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 /**
  * Maps business records to ITreeNode[].
@@ -32,6 +33,12 @@ const FnMapBusinessesToTreeNodes = (
             seenBids.add(cleanBid);
             uniqueBusinesses.push(b);
         }
+    }
+
+    if (FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId)) {
+        uniqueBusinesses.sort((a, b) =>
+            String(a.bname ?? a.bid ?? "").localeCompare(String(b.bname ?? b.bid ?? ""), undefined, { sensitivity: "base" })
+        );
     }
 
     return uniqueBusinesses.map((business) => {

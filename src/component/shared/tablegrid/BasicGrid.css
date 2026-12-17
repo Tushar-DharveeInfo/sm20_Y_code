@@ -15,7 +15,7 @@
 }
 
 .nz-edit-delete-icon {
-    padding: 3px;
+    /* padding: 3px; */
     display: flex;
 }
 
@@ -50,7 +50,7 @@
 .nz-grid-container-div .nz-copy-to-clipboard-only {
     position: absolute;
     top: 4px;
-    left: 22px !important;
+    left: 15px;
     z-index: 1;
 }
 
@@ -66,6 +66,19 @@
 }
 
 .ag-theme-alpine {
+    --ag-background-color: var(--bgexplorer);
+    --ag-odd-row-background-color: var(--bgexplorer);
+    --ag-header-background-color: var(--bgexplorer);
+    --ag-row-hover-color: var(--hover);
+    --ag-selected-row-background-color: transparent;
+    --ag-row-border-width: 0px;
+    --ag-header-height: var(--node_height);
+    --ag-pagination-panel-height: var(--node_height);
+    --ag-foreground-color: var(--textprimary);
+    --ag-secondary-foreground-color: var(--textsecondary);
+    --ag-font-family: var(--fontfamily);
+    --ag-font-size: var(--default_font_size);
+    --ag-cell-horizontal-padding: 7px;
     font-family: var(--fontfamily) !important;
     font-weight: 400;
     font-size: var(--default_font_size) !important;
@@ -145,22 +158,33 @@
 .ag-theme-alpine .ag-paging-panel {
     background-color: var(--bgfeaturepane1) !important;
     color: var(--textsecondary) !important;
-}
-
-.ag-theme-alpine .ag-paging-panel {
     height: var(--node_height) !important;
+    overflow: hidden !important;
 }
 
 .ag-paging-panel {
     justify-content: left !important;
 }
 
-.ag-paging-panel>* {
+.ag-paging-panel-content {
+    width: 100%;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    justify-content: left !important;
+    overflow: hidden;
+}
+
+.ag-paging-panel>*,
+.ag-paging-panel-content>* {
     white-space: nowrap;
     flex-shrink: 0;
     /* Prevent shrinking icons/text */
     line-height: 24px;
     height: 24px;
+}
+
+.ag-paging-panel-content>* {
+    margin: 0 6px !important;
 }
 
 /* Prioritize important sections */
@@ -171,6 +195,8 @@
 }
 
 .ag-paging-panel .ag-paging-row-summary-panel {
+    display: inline-flex !important;
+    align-items: center;
     flex-shrink: 5;
     white-space: nowrap;
 }
@@ -212,7 +238,6 @@
 
 .ag-theme-alpine .ag-header,
 .ag-theme-alpine .ag-header-row {
-    /* background-color: var(--bgfeaturepane1); */
     color: var(--textsecondary) !important;
 }
 
@@ -283,8 +308,6 @@
 .ag-body-viewport,
 .ag-center-cols-viewport,
 .ag-floating-bottom-viewport,
-.ag-body-horizontal-scroll-viewport,
-.ag-body-vertical-scroll-viewport,
 .ag-virtual-list-viewport,
 .ag-sticky-top-viewport,
 .ag-sticky-bottom-viewport {
@@ -304,7 +327,7 @@
     min-height: 0;
     min-width: 0;
     display: flex;
-    position: relative;
+    /* position: relative; */
 }
 
 .ag-hidden {
@@ -316,7 +339,12 @@
 }
 
 .ag-body-vertical-scroll-viewport {
-    overflow-y: scroll;
+    position: relative;
+    height: 100%;
+    min-width: 0px;
+    flex: 1 1 auto;
+    overflow-y: scroll !important;
+    overflow-x: hidden !important;
 }
 
 .ag-header-container,
@@ -324,6 +352,7 @@
 .ag-body-container,
 .ag-pinned-right-cols-container,
 .ag-center-cols-container,
+.ag-grid-scrolling-container,
 .ag-pinned-left-cols-container,
 .ag-floating-bottom-container,
 .ag-body-horizontal-scroll-container,
@@ -374,6 +403,12 @@
 }
 
 .ag-body-horizontal-scroll-viewport {
+    position: relative;
+    height: 100%;
+    min-width: 0px;
+    flex: 1 1 auto;
+    overflow-x: scroll !important;
+    overflow-y: hidden !important;
     background-color: var(--bgexplorer);
 }
 
@@ -411,10 +446,6 @@
     text-align: center;
 }
 
-/* .ag-theme-alpine .ag-row { */
-/* background-color: var(--bgexplorer) !important;
-    color: var(--textprimary) !important; */
-/* } */
 
 .ag-theme-alpine .ag-row {
     border: 0 !important;
@@ -468,6 +499,8 @@
     font-weight: 400;
 }
 
+.ag-theme-alpine .ag-row.ag-row-hover,
+.ag-theme-alpine .ag-row:hover,
 .ag-row.ag-row-focus:focus,
 .ag-row.ag-row-focus:hover,
 .ag-row.ag-row-no-focus:focus,
@@ -475,25 +508,34 @@
     background-color: var(--hover) !important;
 }
 
-.ag-row-selected:before {
-    background: var(--bgfeaturepane1) !important;
-    filter: brightness(90%);
+.ag-theme-alpine .ag-row.ag-row-hover .ag-grid-pinned-left-cells::before,
+.ag-theme-alpine .ag-row.ag-row-hover .ag-grid-scrolling-cells::before,
+.ag-theme-alpine .ag-row.ag-row-hover .ag-grid-pinned-right-cells::before {
+    background-color: var(--hover) !important;
 }
 
+.ag-theme-alpine .ag-row.ag-row-focus:focus .ag-grid-pinned-left-cells::before,
+.ag-theme-alpine .ag-row.ag-row-focus:focus .ag-grid-scrolling-cells::before,
+.ag-theme-alpine .ag-row.ag-row-focus:focus .ag-grid-pinned-right-cells::before,
+.ag-theme-alpine .ag-row.ag-row-focus:focus-within .ag-grid-pinned-left-cells::before,
+.ag-theme-alpine .ag-row.ag-row-focus:focus-within .ag-grid-scrolling-cells::before,
+.ag-theme-alpine .ag-row.ag-row-focus:focus-within .ag-grid-pinned-right-cells::before {
+    background-color: var(--selection) !important;
+}
+
+.ag-theme-alpine .ag-row-hover .nz-index-cell,
+.ag-theme-alpine .ag-row-focus:focus .nz-index-cell,
+.ag-theme-alpine .ag-row-focus:focus-within .nz-index-cell {
+    background-color: transparent !important;
+}
+
+.ag-row-selected:before,
 .ag-row-selected::before {
-    content: "";
-    background-color: var(--ag-selected-row-background-color);
-    display: block;
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    background: transparent !important;
+    filter: none !important;
 }
 
 .nz-index-cell {
-    /* background-color: rgba(var(--secondaryrgb), 0.6);
-    color: var(--textsecondary); */
     background-color: var(--bgexplorer);
     color: var(--textsecondary) !important;
     justify-content: center;
@@ -503,10 +545,6 @@
     display: none !important;
 }
 
-/* old css */
-/* .nz-grid-container-div .ag-row-focus .nz-session-task-hide {
-    display: block !important;
-} */
 
 .nz-grid-container-div .ag-row-focus .nz-session-task-hide {
     display: block !important;
@@ -614,7 +652,11 @@
 
 .ag-theme-alpine .ag-center-cols-viewport {
     overflow-x: hidden !important;
-    background-color: var(--bgexplorer);
+    /* background-color: var(--bgexplorer); */
+}
+
+.ag-theme-alpine .ag-grid-scrolling-container {
+    background-color: var(--bgfeaturepane1);
 }
 
 .ag-row-focus:before,
@@ -697,9 +739,6 @@
     overflow: visible;
 }
 
-/* .ag-cell .ag-cell-wrapper {
-    overflow: hidden;
-} */
 
 .ag-popup .ag-popup-editor {
     background: var(--bgexplorer);
@@ -732,12 +771,14 @@
     box-shadow: none;
 }
 
-.ag-center-cols-container .ag-row-focus {
+.ag-center-cols-container .ag-row-focus,
+.ag-grid-scrolling-container .ag-row-focus {
     background-color: var(--selection) !important;
     color: var(--selection-text) !important;
 }
 
-.ag-center-cols-container .ag-row-focus .ag-cell div {
+.ag-center-cols-container .ag-row-focus .ag-cell div,
+.ag-grid-scrolling-container .ag-row-focus .ag-cell div {
     color: var(--selection-text) !important;
 }
 
@@ -799,7 +840,8 @@
 .ag-body,
 .ag-body-viewport,
 .ag-center-cols-viewport,
-.ag-center-cols-container>div {
+.ag-center-cols-container>div,
+.ag-grid-scrolling-container>div {
     background-color: inherit !important;
     color: inherit !important;
 }
@@ -825,8 +867,22 @@
     background-color: var(--bgexplorer);
 }
 
+.ag-theme-alpine .ag-header-row {
+    border-bottom: 0px solid var(--borderandscrollbar) !important;
+}
+
+.ag-theme-alpine .ag-header-cell-last-left-pinned {
+    border-right: 0px solid var(--borderandscrollbar) !important;
+}
+
+.nz-copy-to-clipboard-div {
+    position: relative;
+    z-index: 5;
+}
+
 .nz-copy-download-icon-container {
     position: absolute;
+    z-index: 5;
 }
 
 .nz-copy-download-icon-container .nz-option-toggle-control {
@@ -925,6 +981,17 @@
 .nz-OnetoOne-Grid .ag-center-cols-container,
 .nz-OnetoOne-Grid .ag-root-wrapper-body.ag-layout-normal {
     height: 100% !important;
+}
+
+.nz-ag-container.nz-pagination-hidden .ag-grid-scrolling-container {
+    min-height: 0;
+}
+
+.nz-ag-container.nz-pagination-hidden .ag-body-horizontal-scroll {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 2;
 }
 
 .nz-name-cell {

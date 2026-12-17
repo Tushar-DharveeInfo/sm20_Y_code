@@ -32,7 +32,7 @@ import { ProfileAddFormContainer } from '../../shared/sidebar/propertyformcontai
 import { FeatureRenderContainer } from '../featurecontainer/FeatureRenderContainer'
 import { YesNoFormContainer } from '../../shared/basic/yesnoformcontainer/YesNoFormContainer'
 import { useMainAppContext } from '../../shared/context/hooks/MainAppHooks'
-import RequestDeviceModelsContainer, { RequestDeviceModels } from '../../features/tickets/requestdevicemodels/RequestDeviceModels'
+import RequestDeviceModelsContainer from '../../features/tickets/requestdevicemodels/RequestDeviceModels'
 
 
 interface IExplorerContainer {
@@ -63,7 +63,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     const [isShowSidebar, setIsShowSidebar] = useState<boolean>(false);
     const [featureQAData, setFeatureQAData] = useState<IFeatureItem[]>();
     const [isSidebar, setIsSidebar] = useState<string | undefined>("sidebarClose");
-    const [defaultCheckedKeys, setDefaultCheckedKeys] = useState<Key[]>([]);
+    const [, setDefaultCheckedKeys] = useState<Key[]>([]);
     const [manuallyNodeSelected, setManuallyNodeSelected] = useState<boolean>(false);
     const [confirmMessage, setConfirmMessage] = useState<string>("");
     const [isConfirmOpen, setIsConfirmOpen] = useState<boolean>(false);
@@ -115,7 +115,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 label: business.bname,
                 actionCode: business.bid,
                 tooltip: business.bname,
-                profileString: JSON.stringify([{ Enabled: business.verified ?? true, Public: true, AddEdit: false }]),
+                profileString: JSON.stringify([{ Enabled: business.bverified ?? true, Public: true, AddEdit: false }]),
                 subGroupName: "SAASInstance",
                 isInUse: true,
             }))
@@ -144,7 +144,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         setDefaultCheckedKeys([])
         setIsShowSidebar(false);
         setIsSidebar('sidebarClose');
-        const MSCTree = [RmsEnums.McsDevelopment, TicketsEnums.ApprovedTickets, TicketsEnums.RequestsReceived] as string[]
+        const MSCTree = [TicketsEnums.ApprovedTickets, TicketsEnums.RequestsReceived] as string[]
         if (explorerContainerProps.featureId && MSCTree.includes(explorerContainerProps.featureId)) {
             setExplorerToRender("MCS");
             //     else if (explorerContainerProps.featureId === SettingsEnums.Instance) {
@@ -235,7 +235,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     }, []);
 
     // Handles tree selection, session updates, and contextual layout/sidebar state.
-    const handleNodeSelect = useCallback(async (_selectedKeys: Key[], info: ISelectedNodeInfo, _expandedKeys: Key[], newTreeData?: ITreeNode[], isShowSidebar?: boolean) => {
+    const handleNodeSelect = useCallback(async (_selectedKeys: Key[], info: ISelectedNodeInfo, _expandedKeys: Key[], newTreeData?: ITreeNode[], _isShowSidebar?: boolean) => {
         setAddTicketRequest(null);
 
         if (!explorerContainerProps.subTreeFeatureId) {
@@ -252,16 +252,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 return info;
             });
         }
-        // Open sidebar when this feature has QA tabs in smFeatures.
-        const hasSidebarQa = (explorerContainerProps.featureData ?? []).some((item) => {
-            const qaId = Number(item._Feature);
-            return (
-                String(item.MenuID) === String(explorerContainerProps.featureId)
-                && Number.isFinite(qaId)
-                && qaId > FeatureQARange.MIN
-                && qaId < FeatureQARange.MAX
-            );
-        });
         // Open sidebar on a user click, not on the tree's first auto-select.
         // const isAutoSelection =
         //     info.event === "auto-select"
@@ -456,14 +446,43 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 }
             }
 
+            const updateContactDocByCid = async (
+                bId: string,
+                cId: string,
+                data: Record<string, unknown>,
+                allowedKeys: string[]
+            ) => {
+                let docId = cId;
+                try {
+                    const qRes = await firestore.queryDocuments({
+                        pathSegments: ['businesses', bId, 'contacts'],
+                        filters: [{ field: 'cid', op: '==', value: cId }],
+                        limit: 1,
+                    });
+                    const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+                    const resolvedId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+                    if (resolvedId) {
+                        docId = resolvedId;
+                    }
+                } catch {
+                    // Fall back to cId if lookup fails
+                }
+                return firestore.updateDocument({
+                    pathSegments: ['businesses', bId, 'contacts', docId],
+                    data,
+                    allowedKeys,
+                });
+            };
+
             if (action === 'unapproved') {
                 if (isContact) {
                     try {
-                        const res = await firestore.updateDocument({
-                            pathSegments: ['businesses', parentBid, 'contacts', cid],
-                            data: { monitor: false },
-                            allowedKeys: ['monitor'],
-                        });
+                        const res = await updateContactDocByCid(
+                            parentBid,
+                            cid,
+                            { monitor: false },
+                            ['monitor']
+                        );
                         if (res && (res as { success?: boolean; error?: string }).success === false) {
                             statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to update contact status']);
                             return;
@@ -514,11 +533,12 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             } else if (action === 'block') {
                 if (isContact) {
                     try {
-                        const res = await firestore.updateDocument({
-                            pathSegments: ['businesses', parentBid, 'contacts', cid],
-                            data: { status: "Blocked" },
-                            allowedKeys: ['status'],
-                        });
+                        const res = await updateContactDocByCid(
+                            parentBid,
+                            cid,
+                            { status: "Blocked" },
+                            ['status']
+                        );
                         if (res && (res as { success?: boolean; error?: string }).success === false) {
                             statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to block contact']);
                             return;
@@ -571,11 +591,12 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             } else if (action === 'delete') {
                 if (isContact) {
                     try {
-                        const res = await firestore.updateDocument({
-                            pathSegments: ['businesses', parentBid, 'contacts', cid],
-                            data: { status: "deleted" },
-                            allowedKeys: ['status'],
-                        });
+                        const res = await updateContactDocByCid(
+                            parentBid,
+                            cid,
+                            { status: "deleted" },
+                            ['status']
+                        );
                         if (res && (res as { success?: boolean; error?: string }).success === false) {
                             statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to delete contact']);
                             return;
@@ -685,11 +706,11 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     );
                     smDataContext.updateDataset('contacts', nextContacts);
                 }
-                if (smDataContext.datasets?.prospect) {
-                    const nextProspects = smDataContext.datasets.prospect.filter(
+                if (smDataContext.datasets?.prospects) {
+                    const nextProspects = smDataContext.datasets.prospects.filter(
                         (p) => String((p as any).cid || (p as any).id || (p as any).EntID).toLowerCase() !== cid.toLowerCase()
                     );
-                    smDataContext.updateDataset('prospect', nextProspects);
+                    smDataContext.updateDataset('prospects', nextProspects);
                 }
 
                 // Log the permanent delete
@@ -751,11 +772,11 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     );
                     smDataContext.updateDataset('contacts', nextContacts);
                 }
-                if (smDataContext.datasets?.prospect) {
-                    const nextProspects = smDataContext.datasets.prospect.filter(
+                if (smDataContext.datasets?.prospects) {
+                    const nextProspects = smDataContext.datasets.prospects.filter(
                         (p) => !deletedCidSet.has(String((p as any).cid || (p as any).id || (p as any).EntID).toLowerCase())
                     );
-                    smDataContext.updateDataset('prospect', nextProspects);
+                    smDataContext.updateDataset('prospects', nextProspects);
                 }
                 if (smDataContext.datasets?.businesses) {
                     const nextBusinesses = smDataContext.datasets.businesses.filter(
@@ -803,7 +824,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         setPendingPermanentDelete(null);
     };
 
-    const handleSplitTicket = async (targetNode?: ITreeNode | null) => {
+    const handleSplitTicket = async (_targetNode?: ITreeNode | null) => {
         alert("Split ticket feature is not yet implemented.");
         // statusBarContext?.setIsLoading?.(true);
         // statusBarContext?.setLoadingLabel?.('Splitting ticket...');
@@ -1167,12 +1188,15 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         "";
 
     const hasSidebarQa = Boolean(featureQAData && featureQAData.length > 0);
+    const isTicketsTreeFeature =
+        explorerContainerProps.featureId === TicketsEnums.RequestsReceived ||
+        explorerContainerProps.featureId === TicketsEnums.ApprovedTickets;
     // User logic:
     // Root node selected -> + btn with label "Add New Business"
     // Business node selected -> + btn with label "Add New Contact for <selected business name>"
     // Contact node selected -> hide + button
     // Sidebar QA not found -> hide + button completely
-    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid;
+    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isTicketsTreeFeature;
     const addLabel = isRootNode
         ? "Add New Business"
         : selectedBusinessName
@@ -1318,7 +1342,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                                 cid={addTicketRequest.cid}
                                 onBack={() => setAddTicketRequest(null)}
                                 formData={{ searchText: "", AndOr: "AND", Mfg: "", EqType: "", ProdNo: "", MoreInfo: "" }}
-                                onSearchClick={function (searchText?: string, AndOr?: 'AND' | 'OR', mfg?: string, eqtype?: string, pno?: string): void {
+                                onSearchClick={function (_searchText?: string, _AndOr?: 'AND' | 'OR', _mfg?: string, _eqtype?: string, _pno?: string): void {
                                     throw new Error('Function not implemented.')
                                 }} /> : <FeatureRenderContainer
                                 key={explorerContainerProps.featureId}

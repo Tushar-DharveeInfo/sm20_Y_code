@@ -3,6 +3,7 @@ import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { IFeatureTree } from "../../allinterface/tree/ITreeForFlatDataContainer";
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { isTicketsFeature } from "../../../features/tickets/allcommon/FnFilterTicketTree";
+import { FnIsClientMenuFeature, FnIsProspectMenuFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 /**
  * Maps contact records to ITreeNode[].
@@ -25,11 +26,15 @@ const FnMapContactsToTreeNodes = (
     }
 
     const isTickets = isTicketsFeature(featureId);
+    const isClientOrProspect = FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId);
 
-    // Contacts ordered by numeric CID for Tickets, or lastupdated z-a (descending) for others
+    // Contacts ordered by numeric CID for Tickets, A-Z for Client/Prospect, or lastupdated z-a (descending) for others
     const sortedContacts = [...contacts].sort((a, b) => {
         if (isTickets) {
             return String(a.cid || a.cname || '').localeCompare(String(b.cid || b.cname || ''), undefined, { numeric: true });
+        }
+        if (isClientOrProspect) {
+            return String(a.cname ?? a.cid ?? "").localeCompare(String(b.cname ?? b.cid ?? ""), undefined, { sensitivity: "base" });
         }
         const timeA = new Date((a as any).lastupdated || a.dateupdated || (a as any).dateUpdated || a.datecreated || 0).getTime() || 0;
         const timeB = new Date((b as any).lastupdated || b.dateupdated || (b as any).dateUpdated || b.datecreated || 0).getTime() || 0;

@@ -19,6 +19,7 @@ import {
   getEQIDDetails,
   mapEqidDetailsRowsToFullRecord,
 } from '../../../../features/rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
+import { updateTicketInStore } from '../../../../features/tickets/allcommon/TicketsDataStore';
 
 interface IEQIDPropertiesPaneProps {
   ticket?: any;
@@ -493,6 +494,36 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         return;
       }
 
+      const spExtra = spRes as unknown as { EQID?: unknown; eqid?: unknown };
+      const responseEqid = String(spExtra.EQID ?? spExtra.eqid ?? eqidKey).trim() || eqidKey;
+
+      // Update ticket with the saved EQID in Firestore, TicketsDataStore, and smDataContext
+      if (ticketId) {
+        const ticketBid = String(activeTicket?.bid || targetBid || '').trim();
+        const nowIso = new Date().toISOString();
+        const ticketPatch = { eqid: responseEqid, lastupdated: nowIso };
+        if (ticketBid) {
+          try {
+            await firestore.updateDocument({
+              pathSegments: ['businesses', ticketBid, 'tickets', ticketId],
+              data: ticketPatch,
+              allowedKeys: ['eqid', 'lastupdated'],
+            });
+          } catch (ticketErr) {
+            console.warn('EQIDPropertiesPane: Failed to update ticket EQID in Firestore:', ticketErr);
+          }
+        }
+        updateTicketInStore(ticketId, ticketPatch);
+        if (smDataContext?.updateDataset && Array.isArray(smDataContext?.datasets?.tickets)) {
+          smDataContext.updateDataset(
+            'tickets',
+            smDataContext.datasets.tickets.map((t) =>
+              t.ticketid === ticketId ? { ...t, ...ticketPatch } : t
+            )
+          );
+        }
+      }
+
       // Update local RMS context state
       if (rmsContext?.setEqid) {
         rmsContext.setEqid((prev: any[]) => {
@@ -583,9 +614,11 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     mainAppContext?.createActivityLog,
     smDataContext?.updateDataset,
     smDataContext?.datasets?.activities,
+    smDataContext?.datasets?.tickets,
     statusBarContext,
     showMessageDialog,
     activeTicket?.NodeType,
+    activeTicket?.bid,
   ]);
 
   const saveImageData: IImage = useMemo(

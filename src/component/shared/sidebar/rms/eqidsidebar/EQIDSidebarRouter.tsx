@@ -5,7 +5,7 @@ import { EQIDReminder } from './EQIDReminder';
 import { EQIDExploreAIPane } from './EQIDExploreAIPane';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
-import { useRmsContext } from '../../../context/hooks/RmsHooks';
+import { useOptionalRmsContext } from '../../../context/hooks/RmsHooks';
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
 import { IMenuItem } from '../../../allinterface/menu/IMainMenu';
 import { EQIDOneToManyContainer } from './EQIDOneToManyContainer';
@@ -41,12 +41,7 @@ interface IEQIDSidebarRouterProps {
 export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, selectedNode, selectedNodeMenu, featureId }) => {
   const selectedNodeContext = useSelectedNodeContext();
   const smDataContext = useSmDataContext();
-  let rmsContext: any = null;
-  try {
-    rmsContext = useRmsContext();
-  } catch {
-    // Handled if rendered outside RmsProvider
-  }
+  const rmsContext = useOptionalRmsContext();
 
   const isMfgMode = featureId === RmsEnums.EQIDByMfg || featureId === '404';
 

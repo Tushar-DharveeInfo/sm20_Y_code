@@ -29,12 +29,7 @@ function getSampleEqidDocs(): IEqidDoc[] {
 
 function RmsProvider({ children }: IAppContextWrapper) {
     // Hook to interact with Firestore database
-    let firestore: ReturnType<typeof useFirestore> | null = null;
-    try {
-        firestore = useFirestore();
-    } catch {
-        // Handled when provider is instantiated outside FirestoreProvider
-    }
+    const firestore: ReturnType<typeof useFirestore> | null = useFirestore();
 
     // 1. eqid dataset (loaded from table: eqid)
     const [eqid, setEqid] = useState<IEqidDoc[]>([]);

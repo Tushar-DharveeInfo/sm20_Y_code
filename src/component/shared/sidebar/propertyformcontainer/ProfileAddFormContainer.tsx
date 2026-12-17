@@ -12,6 +12,7 @@ import type { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { FnHideShowSaveIconForForm } from '../../allcommon/basic/FnHideShowSaveIconForForm';
 import './ProfileAddFormContainer.css';
 import { FnGetUniqueBusinessTypeOptions } from '../../allcommon/sidebar/FnBuildPropertyFormDataFromSelectedNode';
+import { FnGetClientExplorerAutoFilter } from '../../allcommon/searchfilter/FnGetClientExplorerAutoFilter';
 interface IProfileAddFormContainerProps {
     uniqueName?: string;
     initialMode?: 'business' | 'contact';
@@ -390,6 +391,12 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         return FnGetUniqueBusinessTypeOptions(smDataContext.datasets?.businesses);
     }, [smDataContext.datasets?.businesses]);
 
+    // Default business type derived from active featureId (falls back to 'netzoom' if unmatched)
+    const defaultBusinessType = useMemo(() => {
+        const autoFilter = FnGetClientExplorerAutoFilter(props.featureId);
+        return String(autoFilter?.btype || 'netzoom');
+    }, [props.featureId]);
+
     // Preselected parent bid
     const defaultParentBid = useMemo(() => {
         if (props.selectedNode?.bid) {
@@ -468,7 +475,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
     const businessValuesRef = useRef<Record<string, unknown>>({
         bid: isUpdate ? businessId : (businessId || generateAutoBid(smDataContext.datasets?.businesses ?? [])),
         bname: '',
-        btype: 'consultant',
+        btype: defaultBusinessType,
         status: 'Active',
         verified: false,
         salesexec: '',
@@ -555,8 +562,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 setBusinessId(autoBid);
                 businessValuesRef.current.bid = autoBid;
             }
+            businessValuesRef.current.btype = defaultBusinessType;
         }
-    }, [isUpdate, selectedBusiness, smDataContext.datasets?.businesses, mode, props.selectedNode]);
+    }, [isUpdate, selectedBusiness, smDataContext.datasets?.businesses, mode, props.selectedNode, defaultBusinessType]);
 
     // Populate existing contact data in update mode
     useEffect(() => {
@@ -653,7 +661,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 sortOrder: 3,
                 displayControl: DisplayControlEnums.ComboBoxControl,
                 options: availableBusinessTypes,
-                value: String(businessValuesRef.current.btype ?? 'consultant'),
+                value: String(businessValuesRef.current.btype ?? defaultBusinessType),
             }),
             makeControl({
                 name: 'status',
@@ -1242,6 +1250,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 try {
                     await firestore.createDocument({
                         pathSegments: ['businesses', effectiveBid, 'contacts'],
+                        docId: primaryCid,
                         data: filterAllowedFields(firstContactDoc as unknown as Record<string, unknown>, ALLOWED_CONTACT_FIELDS),
                     });
                 } catch (cErr) {

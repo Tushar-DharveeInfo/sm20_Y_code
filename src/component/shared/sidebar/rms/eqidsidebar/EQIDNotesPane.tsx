@@ -6,7 +6,7 @@ import { useSessionContext } from '../../../context/hooks/SessionHooks';
 import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
-import { useRmsContext } from '../../../context/hooks/RmsHooks';
+import { useOptionalRmsContext } from '../../../context/hooks/RmsHooks';
 import '../../notes/FqaNotes.css';
 import '@n20a/libavnotes/style.css';
 import { FilterKeywordControl } from '../../../searchfilter/filterkeywordcontrol/FilterKeywordControl';
@@ -177,12 +177,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
   const smDataContext = useSmDataContext();
   const selectedNodeContext = useSelectedNodeContext();
 
-  let rmsContext: any = null;
-  try {
-    rmsContext = useRmsContext();
-  } catch {
-    // Handled if rendered outside RmsProvider
-  }
+  const rmsContext = useOptionalRmsContext();
 
   const authSession = mainAppContext?.authSession;
 

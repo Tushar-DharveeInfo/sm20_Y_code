@@ -2,9 +2,8 @@ import {useEffect} from 'react'
 import { useActivities, useBusinessTickets } from '@n20a/libfsdb'
 
 
-const {loading: activitiesLoading, error: activitiesError,  activities, getActivities, createActivity } = useActivities('b-100');
-
 function LogActivitiesComponent({ activityData }: { activityData: any }) {
+    const { loading: activitiesLoading, error: activitiesError, createActivity } = useActivities('b-100');
     useEffect(() => {
       createActivity(activityData);
     }, []);
@@ -17,7 +16,8 @@ function LogActivitiesComponent({ activityData }: { activityData: any }) {
     )
 }
 
-function getLoggedActivities() {
+function GetLoggedActivities() {
+  const { loading: activitiesLoading, error: activitiesError, activities, getActivities } = useActivities('b-100');
 
   useEffect(() => {
     getActivities();
@@ -36,4 +36,4 @@ function getLoggedActivities() {
   );
 }
 
-export {getLoggedActivities, LogActivitiesComponent}
+export {GetLoggedActivities as getLoggedActivities, LogActivitiesComponent}

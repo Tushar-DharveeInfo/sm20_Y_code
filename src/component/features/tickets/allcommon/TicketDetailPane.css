@@ -1,1 +1,28 @@
 /* Styles for TicketDetailPane */
+.nz-ticket-and-eqid-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.nz-ticket-and-eqid-pane .nz-ticket-and-eqid-header {
+    flex-shrink: 0;
+}
+
+.nz-ticket-and-eqid-pane .nz-ticket-and-eqid-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+.nz-ticket-and-eqid-pane .nz-settings-lib-form-container {
+    height: auto;
+    overflow: visible;
+}
+
+.nz-ticket-and-eqid-pane .nz-settings-lib-form-container .nz-settings-lib-form-content,
+.nz-ticket-and-eqid-pane .nz-settings-lib-form-container .nz-settings-lib-form-content.nz-setting-lib-form-external-scroll {
+    height: auto;
+    overflow: visible;
+}

@@ -192,29 +192,47 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
     const bidRef = useRef(bid);
     bidRef.current = bid;
 
-    const fetchActivitiesData = useCallback(async () => {
-        if (!bidRef.current) { setActivities([]); return; }
+    const fetchActivitiesData = useCallback(async (dateFilter?: { startDate?: string; endDate?: string }): Promise<Record<string, unknown>[]> => {
+        if (!bidRef.current) { setActivities([]); return []; }
         setLoading(true);
         setError(null);
         try {
             const limitcount = maxLogFetch;
+            const filters: IFirestoreQueryFilter[] = [
+                { field: 'bid', op: '==', value: bidRef.current },
+            ];
+            if (dateFilter?.startDate?.trim()) {
+                const startTs = parseFilterDateBoundary(dateFilter.startDate.trim(), false);
+                if (startTs != null) {
+                    filters.push({ field: 'datecreated', op: '>=', value: new Date(startTs).toISOString() });
+                }
+            }
+            if (dateFilter?.endDate?.trim()) {
+                const endTs = parseFilterDateBoundary(dateFilter.endDate.trim(), true);
+                if (endTs != null) {
+                    filters.push({ field: 'datecreated', op: '<=', value: new Date(endTs).toISOString() });
+                }
+            }
             const data = await (getActivities as (
                 filters?: IFirestoreQueryFilter[],
                 fetchByFilter?: unknown,
                 limit?: number,
             ) => Promise<Record<string, unknown>[] | null>)(
-                [{ field: 'bid', op: '==', value: bidRef.current }],
+                filters,
                 undefined,
                 limitcount
             );
-            setActivities(data ?? []);
+            const rows = data ?? [];
+            setActivities(rows);
+            return rows;
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to fetch activities');
             setActivities([]);
+            return [];
         } finally {
             setLoading(false);
         }
-    }, [getActivities]);
+    }, [getActivities, maxLogFetch]);
 
     useEffect(() => 
     { 
@@ -381,7 +399,7 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
         }
     }, [rowData, myActivitiesProps]);
 
-    const handleApplyFilter = useCallback((_filterDataJson: string, parsedData: Record<string, unknown>) => {
+    const handleApplyFilter = useCallback(async (_filterDataJson: string, parsedData: Record<string, unknown>) => {
         // Merge parsedData with the real-time tracked values from latestFilterValuesRef.
         // This is critical: when the user sets ONLY the date and saves,
         // parsedData may only have keys the user actually touched. The ref has everything
@@ -394,7 +412,8 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
         setAppliedFilter({ startDate, endDate, message });
         setIsFilterOpen(false);
 
-        let list = activities ? [...activities] : [];
+        const fetched = await fetchActivitiesData({ startDate, endDate });
+        let list = [...fetched];
         if (startDate || endDate) {
             const startTs = startDate ? parseFilterDateBoundary(startDate, false) : null;
             const endTs = endDate ? parseFilterDateBoundary(endDate, true) : null;
@@ -414,7 +433,7 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
             setPopupMessage(`More than ${maxLogLimit} records exist. Please use filter to refine your search.`);
             setIsPopupOpen(true);
         }
-    }, [activities]);
+    }, [fetchActivitiesData, maxLogFetch, maxLogLimit]);
 
 
     const showGrid = !loading && !error && rowData.length > 0;

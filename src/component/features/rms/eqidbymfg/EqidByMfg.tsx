@@ -24,6 +24,8 @@ import type { IFeatureItem } from '../../../shared/context/allinterface/IMainApp
 import { loadFullTickets } from '../../tickets/allcommon/TicketsDataStore';
 import { TicketCardsPane } from '../../tickets/ticketcardspane/TicketCardsPane';
 import { buildMfgBusinessTicketTree } from './EqidByMfgTree';
+import { enrichTicketNodesWithProgress } from '../allcommon/FnFilterRmsEqidTree';
+import { TreeNodeTitle } from '../../../shared/tree/treenodetitle/TreeNodeTitle';
 import './EqidByMfg.css';
 
 interface IEqidByMfgProps {
@@ -354,8 +356,46 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 selectedNodes: [nodeToSelect],
             };
             handleNodeSelect([nodeToSelect.key], selectInfo, mergedExpandedKeys);
+
+            // Fetch ProgressForEQIDs for ticket nodes under the expanded Mfg / Business branch
+            const findNodeByKey = (nodes: ITreeNode[], key: Key): ITreeNode | undefined => {
+                for (const n of nodes) {
+                    if (n.key === key) return n;
+                    if (n.children?.length) {
+                        const found = findNodeByKey(n.children, key);
+                        if (found) return found;
+                    }
+                }
+                return undefined;
+            };
+            const collectTickets = (node: ITreeNode): ITreeNode[] => {
+                const nt = String(node.NodeType ?? node.nodeType ?? node.treetype ?? '').toLowerCase();
+                if (nt === 'ticket') return [node];
+                if (!node.children?.length) return [];
+                return node.children.flatMap(collectTickets);
+            };
+            const sourceBranch = findNodeByKey(treeData, info.node.key) ?? info.node;
+            const targetTickets = collectTickets(sourceBranch);
+            if (targetTickets.length > 0) {
+                void enrichTicketNodesWithProgress(
+                    targetTickets,
+                    (tn) => TreeNodeTitle(tn, featureTreeProps, featureId, false, false)
+                ).then((enrichedTickets) => {
+                    const enrichedByKey = new Map(enrichedTickets.map((t) => [String(t.key), t]));
+                    const patchTickets = (nodes: ITreeNode[]): ITreeNode[] =>
+                        nodes.map((n) => {
+                            const hit = enrichedByKey.get(String(n.key));
+                            if (hit) return hit;
+                            if (n.children && n.children.length > 0) {
+                                return { ...n, children: patchTickets(n.children) };
+                            }
+                            return n;
+                        });
+                    setTreeData((prev) => patchTickets(prev));
+                });
+            }
         },
-        [handleNodeSelect]
+        [handleNodeSelect, featureId, treeData]
     );
 
     const filteredTreeData = useMemo(() => {
@@ -490,7 +530,7 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                                 featureId={featureId}
                                 apiData={filteredTreeData}
                                 allowGenerateTreeData={false}
-                                allowAPICallOnExpand={false}
+                                allowAPICallOnExpand={true}
                                 featureTreeProps={featureTreeProps}
                                 defaultExpandedKeys={expandedKeys}
                                 defaultSelectedKeys={selectedKeys}

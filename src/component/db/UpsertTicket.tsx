@@ -1,13 +1,11 @@
 import { useBusinessTickets } from '@n20a/libfsdb'
 import {YesNoForm} from '@n20a/libform'
 
-const {loading, error, createTicket, updateTicket } = useBusinessTickets('bid_101')
-
-const handleCreateTicket = (ticketId: string) => {
-    createTicket(ticketId, {});
-}
-
 function CreateTicketComponent({ ticketId }: { ticketId: string }) {
+    const { loading, error, createTicket } = useBusinessTickets('bid_101');
+    const handleCreateTicket = (id: string) => {
+        createTicket(id, {});
+    }
     return (
         <div>
           {!loading && !error && (
@@ -29,11 +27,11 @@ function CreateTicketComponent({ ticketId }: { ticketId: string }) {
     )
 }
 
-const handleUpdateTicket = (ticketId: string) => {
-    updateTicket(ticketId, {});
-}
-
 function UpdateTicketComponent({ ticketId }: { ticketId: string }) {
+    const { loading, error, updateTicket } = useBusinessTickets('bid_101');
+    const handleUpdateTicket = (id: string) => {
+        updateTicket(id, {});
+    }
     return (
         <div>
           {!loading && !error && (

@@ -252,6 +252,26 @@ export async function getUnassignedEQIDs(MfgAcronym: string): Promise<RmsRecord[
     return parseSpOutputJson(res);
 }
 
+/* 5b. RMS_spGetProgressForEQIDs */
+export async function getProgressForEQIDs(eqidList: string[]): Promise<RmsRecord[]> {
+    const cleanIds = Array.from(
+        new Set(eqidList.map((e) => String(e ?? '').trim()).filter(Boolean))
+    );
+    if (cleanIds.length === 0) {
+        return [];
+    }
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spGetProgressForEQIDs',
+        { EQIDList: cleanIds.join(',') },
+        SP_OUTPUT_PARAMS
+    );
+    const rows = parseSpOutputJson(res);
+    if (rows.length === 1 && Array.isArray((rows[0] as Record<string, unknown>)?.ProgressForEQIDs)) {
+        return (rows[0] as Record<string, unknown>).ProgressForEQIDs as RmsRecord[];
+    }
+    return rows;
+}
+
 const inFlightEqidDetails = new Map<string, Promise<RmsRecord[]>>();
 const cachedEqidDetails = new Map<string, RmsRecord[]>();
 

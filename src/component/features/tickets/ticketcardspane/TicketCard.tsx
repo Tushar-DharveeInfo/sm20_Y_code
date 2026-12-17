@@ -201,7 +201,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                             <button
                                 type="button"
                                 className={`nz-ticket-action-btn nz-ticket-action-btn-${actionButton.toLowerCase()}`}
-                                title={`${actionButton} ticket`}
+                                title={`${actionButton === 'Accept' ? 'Approve' : actionButton} ticket`}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     if (actionButton === 'Accept') {
@@ -213,7 +213,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                                     }
                                 }}
                             >
-                                {actionButton}
+                                {actionButton === 'Accept' ? 'Approve' : actionButton}
                             </button>
                         )}
                         {showDiscardButton && (

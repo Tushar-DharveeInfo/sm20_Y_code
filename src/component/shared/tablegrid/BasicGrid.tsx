@@ -3,9 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AgGridReact } from 'ag-grid-react';
 import { IconButton } from '@mui/material';
 import { CellClickedEvent, CellEditingStartedEvent, CellMouseDownEvent, CellValueChangedEvent, ColDef, Column, ColumnResizedEvent, GridOptions, GridReadyEvent, ICellRendererParams, PaginationChangedEvent, RowClickedEvent, RowNode, RowSelectionOptions, SelectionChangedEvent, ValueGetterParams } from 'ag-grid-community';
-import "./BasicGrid.css"
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-alpine.css";
+import "./BasicGrid.css"
 import { copyDisplayedColumnsData, handleMouseEvent, handleResize, hideShowPaginatation, onGridReady, syncPaginationDisplay } from './GridEvent';
 import { ContainerStyle, GridDefaults } from '../alldefaultprops/tablegrid/DefaultPropsBasicGrid';
 import {
@@ -185,7 +185,7 @@ const BasicGrid = (gridProps: IBasicGrid) => {
         },
     };
 
-        const agRowSelection = useMemo<RowSelectionOptions>(() => {
+    const agRowSelection = useMemo<RowSelectionOptions>(() => {
         if (typeof gridProps.rowSelection === 'object' && gridProps.rowSelection !== null) {
             return {
                 checkboxes: false,
@@ -209,7 +209,7 @@ const BasicGrid = (gridProps: IBasicGrid) => {
     }, [gridProps?.gridOptions, gridOptions]);
 
     useEffect(() => {
-    // Add event listener on component mount
+        // Add event listener on component mount
         window.addEventListener("resize", () => {
             handleResize(gridProps);
         });
@@ -1236,6 +1236,7 @@ const BasicGrid = (gridProps: IBasicGrid) => {
                                 paginationPageSize={
                                     gridProps.paginationPageSize || GridDefaults.paginationPageSize
                                 }
+                                paginationPanels={['pageSize', 'rowSummary', { type: 'pageSummary', suppressPageInput: true }]}
                                 tooltipShowDelay={0}
                                 tooltipHideDelay={2000}
                                 suppressFieldDotNotation={true}

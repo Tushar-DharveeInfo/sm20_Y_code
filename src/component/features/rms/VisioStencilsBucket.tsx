@@ -1574,7 +1574,7 @@ console.log('LibBucket render state:', {
   };
 
   const isWaiting = loading || isDownloading || popupLoading || isUploading;
-  const buttonsDisabled = !true /* searchJsonLoadComplete removed */ || loading || isDownloading || isUploading;
+  const buttonsDisabled = loading || isDownloading || isUploading;
 
   return (
     <div className={`dls-bucket${isWaiting ? ' cursor-wait' : ''}`}>

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { AiMcpAiMcpRequestShapeClient } from '@n20a/libmcpclient';
 import '@n20a/libmcpclient/style.css';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
-import { useRmsContext } from '../../../context/hooks/RmsHooks';
+import { useOptionalRmsContext } from '../../../context/hooks/RmsHooks';
 
 interface IEQIDExploreAIPaneProps {
   eqid?: string;
@@ -11,12 +11,7 @@ interface IEQIDExploreAIPaneProps {
 
 export const EQIDExploreAIPane: React.FC<IEQIDExploreAIPaneProps> = (props) => {
   const selectedNodeContext = useSelectedNodeContext();
-  let rmsContext: any = null;
-  try {
-    rmsContext = useRmsContext();
-  } catch {
-    // Handled if rendered outside RmsProvider
-  }
+  const rmsContext = useOptionalRmsContext();
 
   // Resolve active ticket from selectedTicketCard context with fallbacks
   const selectedTicket = useMemo(() => {

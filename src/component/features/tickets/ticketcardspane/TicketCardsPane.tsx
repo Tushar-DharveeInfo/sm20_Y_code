@@ -3,6 +3,7 @@ import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { TicketCardList } from './TicketCardList';
 import { TicketNotesList } from './TicketNotesList';
 import { TicketDetailPane } from '../allcommon/TicketDetailPane';
+import { TicketAndEqidForm } from '../allcommon/ticketAndEqidForm';
 import type { ITicketDoc, IContactDoc, ITicketNoteDoc, IEqidDoc } from '@n20a/libfsdb';
 import { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import { ILibraryTicketMode, filterTicketsByLibraryMode } from '../../appqa/allcommon/FnBuildTicketTree';
@@ -32,7 +33,7 @@ import {
     filterTicketsByFeature,
     normalizeBidKey,
 } from '../allcommon/FnFilterTicketTree';
-import { isTicketInProcess } from '../../rms/allcommon/FnFilterRmsEqidTree';
+import { isTicketInProcess, isTicketClosed, isTicketCompleted, hasTicketEqid } from '../../rms/allcommon/FnFilterRmsEqidTree';
 import { isTicketInProgressOrPending } from '../../rms/eqidbymfg/EqidByMfgTree';
 import { RmsEqidDevicePane } from '../../rms/allcommon/RmsEqidDevicePane';
 import './TicketCardsPane.css';
@@ -274,7 +275,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
     }, [firestore, featureId, isRmsEqid, isRmsEqidByMfg, rmsContext, smDataContext.datasets?.businesses, smDataContext.setDatasets, effectiveBid]);
 
     const ticketQueryFilters = useMemo<IFirestoreQueryFilter[] | undefined>(() => {
-        if (isRmsEqidByMfg) {
+        if (isRmsEqidByMfg || isRmsEqid) {
             return undefined;
         }
         if (isApprovedTickets) {
@@ -284,7 +285,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             return [{ field: 'status', op: '==', value: 'Open' }];
         }
         return undefined;
-    }, [isRmsEqidByMfg, isApprovedTickets, isRequestsReceived]);
+    }, [isRmsEqidByMfg, isRmsEqid, isApprovedTickets, isRequestsReceived]);
 
     const ticketFetchByFilter = useMemo(() => {
         if (!ticketQueryFilters || ticketQueryFilters.length === 0) return undefined;
@@ -323,12 +324,12 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         if (!effectiveBid || !Array.isArray(apiTickets)) {
             return null;
         }
-        return apiTickets.map((r) => FnMapToTicketDoc(r, effectiveBid));
+        return apiTickets.map((r) => FnMapToTicketDoc(r as unknown as Record<string, unknown>, effectiveBid));
     }, [effectiveBid, apiTickets]);
 
     useEffect(() => {
         if (effectiveBid && Array.isArray(apiTickets) && apiTickets.length > 0) {
-            const mapped = apiTickets.map((r) => FnMapToTicketDoc(r, effectiveBid)).filter((t) => !isTicketDeleted(t));
+            const mapped = apiTickets.map((r) => FnMapToTicketDoc(r as unknown as Record<string, unknown>, effectiveBid)).filter((t) => !isTicketDeleted(t));
             const currentCached = getFullTicketsCached();
             if (ticketQueryFilters && ticketQueryFilters.length > 0) {
                 const mappedById = new Map<string, ITicketDoc>();
@@ -420,29 +421,20 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
     const modeFilteredTickets = useMemo(() => {
         if (isRmsEqidByMfg) {
             return rawTickets.filter((t) => {
+                const status = t.status || (t as any).Status;
+                if (isTicketClosed(status)) return false;
+                if (!isTicketCompleted(status) && !hasTicketEqid(t)) return false;
                 const hasMfg = Boolean(String(t.mfg || (t as any).Mfg || (t as any).Manufacturer || '').trim());
                 if (!hasMfg) return false;
-                return isTicketInProgressOrPending(t.status || (t as any).Status);
+                return isTicketInProgressOrPending(status);
             });
         }
         if (isRmsEqid) {
-            // Commented out EQID table filter so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
-            // const eqidDocs = rmsContext?.eqid ?? [];
-            // const eqidTicketIds = new Set<string>();
-            // for (const item of eqidDocs) {
-            //     const tid = String(
-            //         item.ticketid ||
-            //         (item as any).TicketId ||
-            //         (item as any).TicketID ||
-            //         (item as any).ticketId ||
-            //         ''
-            //     ).trim().toLowerCase();
-            //     if (tid) eqidTicketIds.add(tid);
-            // }
             return rawTickets.filter((t) => {
-                // const tid = String(t.ticketid || (t as any).TicketId || (t as any).id || '').trim().toLowerCase();
-                // if (!tid || !eqidTicketIds.has(tid)) return false;
-                return isTicketInProcess(t.status || (t as any).Status);
+                const status = t.status || (t as any).Status;
+                if (isTicketClosed(status)) return false;
+                if (!isTicketCompleted(status) && !hasTicketEqid(t)) return false;
+                return isTicketInProcess(status);
             });
         }
         if (featureId) {
@@ -735,7 +727,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             return null;
         }
         return apiNotes.map((r) =>
-            FnMapToTicketNoteDoc(r, selectedTicketBid, selectedTicketId)
+            FnMapToTicketNoteDoc(r as unknown as Record<string, unknown>, selectedTicketBid, selectedTicketId)
         );
     }, [selectedTicketBid, selectedTicketId, apiNotes]);
 
@@ -818,24 +810,6 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
     }, [isRmsEqid, rmsContext?.eqid, selectedNodeContext, rmsContext]);
 
     const handleStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
-        if (newStatus === 'InProgress') {
-            const missingFields: string[] = [];
-            if (!String(ticket.mfg ?? '').trim()) missingFields.push('Mfg');
-            if (!String(ticket.eqtype ?? '').trim()) missingFields.push('Eq Type');
-            if (!String(ticket.prodno ?? '').trim()) missingFields.push('Prod No');
-            if (!String((ticket as any).eqid ?? (ticket as any).EQID ?? '').trim()) missingFields.push('EQID');
-
-            if (missingFields.length > 0) {
-                setSplitDialog({
-                    isOpen: true,
-                    dialogTitle: 'Accept Ticket',
-                    message: `Unable to accept ticket "${ticket.ticketid}". Please fill in ${missingFields.join(', ')} before updating the status.`,
-                    showOkButton: true,
-                });
-                return false;
-            }
-        }
-
         const nowIso = new Date().toISOString();
         ticket.status = newStatus;
         ticket.lastupdated = nowIso;
@@ -926,7 +900,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     monitor: false,
                     monitorupdated: new Date().toISOString(),
                     ...(noteEqid ? { eqid: noteEqid } : {}),
-                });
+                } as unknown as ITicketNoteDoc);
                 const notesKey = `${selectedTicketBid}__${selectedTicketId}`;
                 loadedTicketNotesKeys.delete(notesKey);
                 inFlightTicketNotesQueries.delete(notesKey);
@@ -1463,6 +1437,12 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             ticket={selectedTicket}
             ticketnotes={ticketnotes}
             onAddNote={handleAddNote}
+        />
+    ) : featureId === TicketsEnums.ApprovedTickets ? (
+        <TicketAndEqidForm
+            uniqueName={`${uniqueName}-ticket-eqid-detail`}
+            ticket={selectedTicket}
+            onSaveTicket={handleSaveTicket}
         />
     ) : (
         <TicketDetailPane

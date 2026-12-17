@@ -15,8 +15,8 @@ const TreeNodeTitle = (
     treeDataProps: IFeatureTree,
     featureId?: string,
     showKebabIcon?: boolean,
-    showCopyIcon?: boolean,
-    selectedNodeExplorer?: ISelectedNodeInfo,
+    _showCopyIcon?: boolean,
+    _selectedNodeExplorer?: ISelectedNodeInfo,
     handleKebabMenuSelect?: (selectedItem: any, treeData: any) => void,
     featureData?: IFeatureItem[]
 ) => {
@@ -43,6 +43,34 @@ const TreeNodeTitle = (
 
     const nodeStatusClass = `${isBlocked ? 'nz-tree-node-blocked' : ''} ${isDeleted ? 'nz-tree-node-deleted' : ''}`.trim();
 
+    const isTicketNode =
+        String(treeNode.NodeType ?? treeNode.nodeType ?? treeNode.treetype ?? '').trim().toLowerCase() === 'ticket';
+
+    const isFlagTrue = (val: unknown): boolean =>
+        val === true || val === 1 || String(val ?? '').trim().toLowerCase() === 'true' || String(val ?? '').trim() === '1';
+
+    const rawNode = treeNode as unknown as Record<string, unknown>;
+    const baseLabel = isTicketNode
+        ? String(treeNode.Name || titleContent || '').trim()
+        : String(treeNode.TableLabel || titleContent || '').trim();
+
+    let displayLabel = baseLabel;
+    if (isTicketNode) {
+        const hasReleased = isFlagTrue(rawNode.isReleased ?? rawNode.IsReleased);
+        const hasShapeReady = isFlagTrue(rawNode.ShapeReady ?? rawNode.shapeReady);
+        const hasDataReady = isFlagTrue(rawNode.DataReady ?? rawNode.dataReady);
+
+        if (hasReleased) {
+            displayLabel = `${baseLabel} isReleased`;
+        } else if (hasShapeReady && hasDataReady) {
+            displayLabel = `${baseLabel} DataReady ShapeReady`;
+        } else if (hasShapeReady) {
+            displayLabel = `${baseLabel} ShapeReady`;
+        } else if (hasDataReady) {
+            displayLabel = `${baseLabel} DataReady`;
+        }
+    }
+
     const renderNodeName = () => {
         return (
             <span
@@ -50,16 +78,18 @@ const TreeNodeTitle = (
                 className={nodeStatusClass || undefined}
                 style={nodeNameStyle}
             >
-                {treeNode.TableLabel || titleContent}
+                {displayLabel}
             </span>
         );
     };
 
 
+    const onAddToDownloadCart = (treeDataProps as IFeatureTree & { onAddToDownloadCart?: (node: ITreeNode) => void })?.onAddToDownloadCart;
+
     const handleDownloadClick = (event: MouseEvent<HTMLSpanElement>) => {
         event.preventDefault();
         event.stopPropagation();
-        treeDataProps?.onAddToDownloadCart?.(treeNode);
+        onAddToDownloadCart?.(treeNode);
     };
 
     const renderVerifiedIcon = () => {
@@ -88,7 +118,7 @@ const TreeNodeTitle = (
     const renderIcon = () => {
         const showDownloadIcon =
             treeNode.treetype?.toLowerCase() === "product" &&
-            !!treeDataProps?.onAddToDownloadCart;
+            !!onAddToDownloadCart;
         const statusIconConfig = treeDataProps?.showLeafStatusIcon
             ? FnGetLeafStatusIconConfig(treeNode)
             : null;
@@ -133,7 +163,7 @@ const TreeNodeTitle = (
                             if (event.key === 'Enter' || event.key === ' ') {
                                 event.preventDefault();
                                 event.stopPropagation();
-                                treeDataProps.onAddToDownloadCart?.(treeNode);
+                                onAddToDownloadCart?.(treeNode);
                             }
                         }}
                     >

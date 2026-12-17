@@ -29,17 +29,17 @@ const FnGetLoggedInStatusMessage = (
 ): string => {
     const displayName = FnGetAuthDisplayName(authSession);
     const subscriberProduct = FnGetSubscriberProduct(authSession);
-    const bid = String(authSession?.bid ?? "").trim();
-    const cid = String(authSession?.cid ?? "").trim();
+    // const bid = String(authSession?.bid ?? "").trim();
+    // const cid = String(authSession?.cid ?? "").trim();
     const isImpersonating = Boolean(authSession?.email &&
         authSession?.ImpersonatedEmail.toLowerCase() !== authSession?.email.toLowerCase()
     );
 
     let identity = "You are logged in as a guest";
-    if (displayName) {
-        identity = `You are logged in as ${authSession?.email} ${isImpersonating ? ` but impersonating as: ${authSession?.ImpersonatedDetails?.email}` : ''}`;
-    } else if (displayName && subscriberProduct) {
+    if (displayName && subscriberProduct) {
         identity = `You are logged in as ${authSession?.email}`;
+    } else if (displayName) {
+        identity = `You are logged in as ${authSession?.email} ${isImpersonating ? ` but impersonating as: ${authSession?.ImpersonatedDetails?.email}` : ''}`;
     } else if (!authSession) {
         identity = "You are logged in as a guest user";
     }

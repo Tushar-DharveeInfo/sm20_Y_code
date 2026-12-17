@@ -62,7 +62,7 @@ const generateErrorMarkdown = (errors: IErrorData[]): string => {
 // Renders and manages status bar cards, notifications, and resize behavior.
 const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
     const [statusBarTitle, setStatusBarTitle] = useState<string | string[]>();
-    const [statusBarType, setStatusBarType] = useState<'error' | 'testapi' | 'useraction' | 'info'>('info');
+    const [statusBarType] = useState<'error' | 'testapi' | 'useraction' | 'info'>('info');
     // new implementation for statusbar with card 
     const [statusBarCards, setStatusBarCards] = useState<Record<string, any>[]>([]);
     const [isStatusBarOpen, setIsStatusBarOpen] = useState<boolean>(false);
@@ -315,8 +315,8 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
                 }
                 return arr;
             });
-        } else if (typeof data === "string" && data.length) {
-            const titleLines = [data, ...loginStatusLines.filter((line) => line && line !== data)];
+        } else if (typeof data === "string" && (data as string).length) {
+            const titleLines = [data as string, ...loginStatusLines.filter((line) => line && line !== data)];
             setStatusBarTitle(titleLines.length === 1 ? titleLines[0] : titleLines);
         } else if (loginStatusLines.length) {
             setStatusBarTitle(loginStatusLines.length === 1 ? loginStatusLines[0] : loginStatusLines);
@@ -456,7 +456,7 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
          * Wraps the message in the alert profile template when one exists,
          * otherwise falls back to the plain markdown body.
          */
-        const buildCardContent = (profileName: string, markdownContent: string): string => {
+        const buildCardContent = (_profileName: string, markdownContent: string): string => {
             const alertProfile = {
                 HTML: "",
             };
@@ -501,19 +501,37 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
             });
         };
         if (FetchDataError?.length) {
-            const isSessionTimeout = FetchDataError.find((item) => item.errCode.toString() === "16");
+            const isSessionTimeout = FetchDataError.find(
+                (item) =>
+                    item.errCode?.toString() === "16" ||
+                    item.errCode?.toString() === "401" ||
+                    String(item.errString ?? "").toLowerCase().includes("invalid or expired token")
+            );
             if (isSessionTimeout) {
                 if (isConfirmOpen)
                     return;
-                setConfirmMessage(`${isSessionTimeout.errString} Click OK to reload the page`);
+                const msg = isSessionTimeout.errString?.trim() || "Invalid or expired token";
+                setConfirmMessage(`${msg}. Click OK to reload the page.`);
                 setShowOkButton(true);
                 setIsConfirmOpen(true);
-                return
+                return;
             }
             const statusBarContent = generateErrorMarkdown(FetchDataError);
             addErrorCard("DataError", buildCardContent("DataError", statusBarContent));
         }
         else if (FetchError?.length) {
+            const tokenError = FetchError.find((err) => {
+                const lower = String(err ?? "").toLowerCase();
+                return lower.includes("invalid or expired token") || (lower.includes("401") && lower.includes("token"));
+            });
+            if (tokenError) {
+                if (isConfirmOpen)
+                    return;
+                setConfirmMessage("Your session has expired (Invalid or expired token). Click OK to reload the page.");
+                setShowOkButton(true);
+                setIsConfirmOpen(true);
+                return;
+            }
             // Formats network error list as markdown bullet points.
             const generateNetworkErrorMarkdown = (errors: string[]): string => {
                 if (!errors || errors.length === 0) return '';
@@ -673,7 +691,7 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
     }, [UserActionData])
 
     // Closes a single card and persists close status for error alerts.
-    const handleCloseCard = (id: string, cardItem: Record<string, any>) => {
+    const handleCloseCard = (_id: string, cardItem: Record<string, any>) => {
         if (cardItem.cardPurpose === "Error") {
             setFetchDataError(null);
             setFetchError(null);

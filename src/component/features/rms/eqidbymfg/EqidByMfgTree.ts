@@ -3,6 +3,7 @@ import type { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IEqidDoc, IMfgRecord } from '../../../shared/context/allinterface/IRms';
 import Styles from '../../../shared/sidebar/rms/rmscollection/Style.json';
 import { getFullTicketsCached, isTicketDeleted } from '../../tickets/allcommon/TicketsDataStore';
+import { hasTicketEqid, isTicketClosed, isTicketCompleted } from '../allcommon/FnFilterRmsEqidTree';
 import { normalizeBidKey } from '../../tickets/allcommon/FnFilterTicketTree';
 
 export function normalizeKey(key: string): string {
@@ -594,6 +595,8 @@ export function buildMfgBusinessTicketTree(
     for (const ticket of tickets) {
         if (isTicketDeleted(ticket)) continue;
         const status = ticket.status ?? (ticket as any).Status;
+        if (isTicketClosed(status)) continue;
+        if (!isTicketCompleted(status) && !hasTicketEqid(ticket)) continue;
         if (!isTicketInProgressOrPending(status)) continue;
 
         const rawMfg = String(

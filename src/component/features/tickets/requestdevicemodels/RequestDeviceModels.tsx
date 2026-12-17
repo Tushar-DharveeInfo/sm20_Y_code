@@ -248,7 +248,7 @@ const RequestDeviceModelsContainer = (props: IRequestShape) => {
             statusBarContext?.setIsLoading?.(true);
             statusBarContext?.setLoadingLabel?.('Submitting ticket request...');
 
-            const result = await createTicket(newTicket as unknown as Record<string, unknown>);
+            const result = await createTicket(newTicket);
             if (result && result.success !== false) {
                 const resultRecord = result as unknown as Record<string, unknown>;
                 const resultData = resultRecord?.data as Record<string, unknown> | undefined;

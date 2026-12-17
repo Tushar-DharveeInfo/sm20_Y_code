@@ -9,4 +9,8 @@ const useRmsContext = () => {
     return context;
 };
 
-export { useRmsContext };
+const useOptionalRmsContext = () => {
+    return useContext(RmsContext);
+};
+
+export { useRmsContext, useOptionalRmsContext };

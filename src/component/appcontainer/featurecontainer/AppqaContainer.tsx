@@ -114,7 +114,6 @@ function AppQaContainer(appQaContainerProps: IAppqaContainer) {
 
 
         case AppQA.Reminder:
-        case AppQA.Reminder:
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>

@@ -218,32 +218,50 @@ const Log = (logProps: ILog) => {
         }
     }, []);
 
-    const fetchActivitiesData = useCallback(async () => {
+    const fetchActivitiesData = useCallback(async (dateFilter?: { startDate?: string; endDate?: string }): Promise<Record<string, unknown>[]> => {
         if (!bidRef.current) {
             setActivities([]);
-            return;
+            return [];
         }
         setLoading(true);
         setError(null);
         try {
             const limitcount = maxLogFetch;
+            const filters: IFirestoreQueryFilter[] = [
+                { field: 'bid', op: '==', value: bidRef.current },
+            ];
+            if (dateFilter?.startDate?.trim()) {
+                const startTs = parseFilterDateBoundary(dateFilter.startDate.trim(), false);
+                if (startTs != null) {
+                    filters.push({ field: 'datecreated', op: '>=', value: new Date(startTs).toISOString() });
+                }
+            }
+            if (dateFilter?.endDate?.trim()) {
+                const endTs = parseFilterDateBoundary(dateFilter.endDate.trim(), true);
+                if (endTs != null) {
+                    filters.push({ field: 'datecreated', op: '<=', value: new Date(endTs).toISOString() });
+                }
+            }
             const data = await (getActivities as (
                 filters?: IFirestoreQueryFilter[],
                 fetchByFilter?: unknown,
                 limit?: number
             ) => Promise<Record<string, unknown>[] | null>)(
-                [{ field: 'bid', op: '==', value: bidRef.current }],
+                filters,
                 undefined,
                 limitcount
             );
-            setActivities(data ?? []);
+            const rows = data ?? [];
+            setActivities(rows);
+            return rows;
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Failed to fetch activities');
             setActivities([]);
+            return [];
         } finally {
             setLoading(false);
         }
-    }, [getActivities]);
+    }, [getActivities, maxLogFetch]);
 
     useEffect(() => {
         hasCheckedInitialLoadRef.current = false;
@@ -472,7 +490,7 @@ const Log = (logProps: ILog) => {
         }
     }, [rowData, logProps]);
 
-    const handleApplyFilter = useCallback((_filterDataJson: string, parsedData: Record<string, unknown>) => {
+    const handleApplyFilter = useCallback(async (_filterDataJson: string, parsedData: Record<string, unknown>) => {
         // Merge parsedData with the real-time tracked values from latestFilterValuesRef.
         const merged = { ...latestFilterValuesRef.current, ...parsedData };
 
@@ -482,7 +500,8 @@ const Log = (logProps: ILog) => {
         setAppliedFilter({ startDate, endDate, message });
         setIsFilterOpen(false);
 
-        let list = activities ? [...activities] : [];
+        const fetched = await fetchActivitiesData({ startDate, endDate });
+        let list = [...fetched];
         if (startDate || endDate) {
             const startTs = startDate ? parseFilterDateBoundary(startDate, false) : null;
             const endTs = endDate ? parseFilterDateBoundary(endDate, true) : null;
@@ -501,7 +520,7 @@ const Log = (logProps: ILog) => {
         if (list.length >= maxLogFetch) {
             triggerOver500Popup();
         }
-    }, [activities, triggerOver500Popup]);
+    }, [fetchActivitiesData, maxLogFetch, triggerOver500Popup]);
 
     const showGrid = !loading && !error && rowData.length > 0;
 
