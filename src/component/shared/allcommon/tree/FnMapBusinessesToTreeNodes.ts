@@ -3,7 +3,6 @@ import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { IFeatureTree } from "../../allinterface/tree/ITreeForFlatDataContainer";
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { SettingEnums } from "../../../constants/Feature";
-import { FnIsClientMenuFeature, FnIsProspectMenuFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 /**
  * Maps business records to ITreeNode[].
@@ -35,13 +34,13 @@ const FnMapBusinessesToTreeNodes = (
         }
     }
 
-    if (FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId)) {
-        uniqueBusinesses.sort((a, b) =>
-            String(a.bname ?? a.bid ?? "").localeCompare(String(b.bname ?? b.bid ?? ""), undefined, { sensitivity: "base" })
-        );
-    }
+    uniqueBusinesses.sort((a, b) =>
+        String(a.bname ?? a.bid ?? "").trim().localeCompare(String(b.bname ?? b.bid ?? "").trim(), undefined, { sensitivity: "base" })
+    );
 
     return uniqueBusinesses.map((business) => {
+        const bStatus = business.bstatus ?? (business as any).status ?? null;
+        const bVerified = business.bverified ?? (business as any).verified;
         const treeNode: ITreeNode = {
             key: business.bid,
             NodeEntID: business.bid,
@@ -49,14 +48,14 @@ const FnMapBusinessesToTreeNodes = (
             NodeEntityname: "Business",
             NodeType: "Business",
             Name: business.bname,
-            Description: business.status,
-            NodeState: business.status,
-            IsAuthorized: business.verified,
+            Description: bStatus,
+            NodeState: bStatus,
+            IsAuthorized: Boolean(bVerified),
             title: business.bname,
             icon: null,
             children: [],
             treetype: "Business",
-            Type: business.btype,
+            Type: business.btype ?? null,
             parentEntID: null,
             stepNo: 0,
             HasChildren: 1,
@@ -64,18 +63,18 @@ const FnMapBusinessesToTreeNodes = (
             checkable: false,
             bid: business.bid,
             btype: business.btype,
-            salesexec: business.salesexec,
-            country: business.country,
-            state: business.state,
+            salesexec: business.bsalesexec ?? (business as any).salesexec,
+            country: business.bcountry ?? (business as any).country,
+            state: business.bstate ?? (business as any).state,
             daysnoticeperiod: business.daysnoticeperiod,
             mmfinyear: business.mmfinyear,
             relatedbids: business.relatedbids,
             datecreated: business.datecreated,
             dateupdated: business.dateupdated,
-            verified: business.verified,
-            status: business.status,
+            verified: bVerified,
+            status: bStatus ?? undefined,
             bname: business.bname,
-            tag: business.tag,
+            tag: business.btag ?? (business as any).tag,
         };
 
         if (featureTreeProps && featureId) {

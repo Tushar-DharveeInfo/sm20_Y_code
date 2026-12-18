@@ -666,17 +666,17 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         const controls: IControl[] = [
             ...(isUpdate
                 ? [
-                      makeControl({
-                          name: 'bid',
-                          label: 'Business ID',
-                          group: groupCompany,
-                          sortOrder: 1,
-                          displayControl: DisplayControlEnums.EditTextControl,
-                          value: businessId,
-                          isRequired: 1,
-                          disabled: true,
-                      }),
-                  ]
+                    makeControl({
+                        name: 'bid',
+                        label: 'Business ID',
+                        group: groupCompany,
+                        sortOrder: 1,
+                        displayControl: DisplayControlEnums.EditTextControl,
+                        value: businessId,
+                        isRequired: 1,
+                        disabled: true,
+                    }),
+                ]
                 : []),
             makeControl({
                 name: 'bname',
@@ -862,17 +862,17 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         return [
             ...(isUpdate
                 ? [
-                      makeControl({
-                          name: 'cid',
-                          label: 'Contact ID',
-                          group,
-                          sortOrder: 1,
-                          displayControl: DisplayControlEnums.EditTextControl,
-                          value: contactId,
-                          isRequired: 1,
-                          disabled: true,
-                      }),
-                  ]
+                    makeControl({
+                        name: 'cid',
+                        label: 'Contact ID',
+                        group,
+                        sortOrder: 1,
+                        displayControl: DisplayControlEnums.EditTextControl,
+                        value: contactId,
+                        isRequired: 1,
+                        disabled: true,
+                    }),
+                ]
                 : []),
             makeControl({
                 name: 'bid',
@@ -1328,7 +1328,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 prospects: smDataContext?.datasets?.prospects,
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
-            });
+            }, true);
             const businessDisplay = resolveActivityBname(effectiveBid, {
                 bname: newDoc.bname,
                 businesses: smDataContext?.datasets?.businesses,
@@ -1577,7 +1577,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 prospects: smDataContext?.datasets?.prospects,
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
-            });
+            }, true);
             const logMsg = `${actor} ${logAction} contact ${effectiveCid} successfully.`;
             void FnLogActivity({
                 bid: parentBid,

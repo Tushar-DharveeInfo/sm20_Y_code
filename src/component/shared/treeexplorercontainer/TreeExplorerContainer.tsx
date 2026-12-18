@@ -181,15 +181,17 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   const contactsRequestRef = useRef(0)
 
   const prevFeatureIdRef = useRef<string>(undefined)
+  const isProspectMenu = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId)
   const [expandedBusinessId, setExpandedBusinessId] = useState('')
-  const { getContacts } = useContacts(expandedBusinessId)
+  const { getContacts } = useContacts(isProspectMenu ? '' : expandedBusinessId)
   getContactsRef.current = getContacts
   treeDataRef.current = treeData
   originalTreeDataRef.current = originalTreeData
 
   const fetchContactsFromApi = useCallback(async (bid: string, featureId?: string): Promise<Record<string, unknown>[]> => {
     if (!bid) return []
-    const rootCollection = FnIsProspectMenuFeature(featureId) ? 'prospects' : 'businesses'
+    const effectiveFeatureId = featureId ?? treeExplorerContainerProps.featureId
+    const rootCollection = FnIsProspectMenuFeature(effectiveFeatureId) ? 'prospects' : 'businesses'
     try {
       const res = await firestore.queryDocuments({
         pathSegments: [rootCollection, bid, 'contacts'],
@@ -199,7 +201,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       console.warn('fetchContactsFromApi error for bid:', bid, err)
       return []
     }
-  }, [firestore])
+  }, [firestore, treeExplorerContainerProps.featureId])
 
   useEffect(() => {
     filterFormDataRef.current = filterFormData
@@ -283,10 +285,11 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           data: Record<string, unknown>,
           allowedKeys: string[]
         ) => {
+          const rootCollection = FnIsProspectMenuFeature(treeExplorerContainerProps.featureId) ? 'prospects' : 'businesses';
           let docId = cId;
           try {
             const qRes = await firestore.queryDocuments({
-              pathSegments: ['businesses', bId, 'contacts'],
+              pathSegments: [rootCollection, bId, 'contacts'],
               filters: [{ field: 'cid', op: '==', value: cId }],
               limit: 1,
             });
@@ -299,7 +302,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             // Fall back to cId if lookup fails
           }
           return firestore.updateDocument({
-            pathSegments: ['businesses', bId, 'contacts', docId],
+            pathSegments: [rootCollection, bId, 'contacts', docId],
             data,
             allowedKeys,
           });
@@ -755,8 +758,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
           let mappedContacts: IContactDoc[] = inMemoryForBid;
           if (!mappedContacts.length) {
-            let apiRecords = await fetchContactsFromApi(actualBid);
-            if (!apiRecords?.length && getContactsRef.current) {
+            let apiRecords = await fetchContactsFromApi(actualBid, treeExplorerContainerProps.featureId);
+            if (!apiRecords?.length && !FnIsProspectMenuFeature(treeExplorerContainerProps.featureId) && getContactsRef.current) {
               try {
                 const hookRecs = await getContactsRef.current();
                 if (hookRecs?.length) apiRecords = hookRecs as unknown as Record<string, unknown>[];
@@ -1980,7 +1983,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     }
 
     let records = await fetchContactsFromApi(businessId, treeExplorerContainerProps.featureId)
-    if (!records?.length && getContactsRef.current) {
+    if (!records?.length && !FnIsProspectMenuFeature(treeExplorerContainerProps.featureId) && getContactsRef.current) {
       try {
         const hookRecs = await getContactsRef.current()
         if (hookRecs?.length) records = hookRecs as unknown as Record<string, unknown>[]
@@ -2034,8 +2037,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     if (isBusinessNode(info.node) && !treeExplorerContainerProps.businessesOnly) {
       const businessId = getBusinessNodeId(info.node)
       if (businessId) {
-        let records = await fetchContactsFromApi(businessId)
-        if (!records?.length && getContactsRef.current) {
+        let records = await fetchContactsFromApi(businessId, treeExplorerContainerProps.featureId)
+        if (!records?.length && !FnIsProspectMenuFeature(treeExplorerContainerProps.featureId) && getContactsRef.current) {
           try {
             const hookRecs = await getContactsRef.current()
             if (hookRecs?.length) records = hookRecs as unknown as Record<string, unknown>[]

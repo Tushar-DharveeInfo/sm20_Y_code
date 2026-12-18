@@ -1,5 +1,6 @@
 import type { ITicketDoc } from '@n20a/libfsdb';
 import type { IFirestoreContextValue } from '@n20a/libfsdb';
+import { notifyUnauthorizedIf401 } from '../../../shared/allcommon/basic/FnNotifyUnauthorized';
 
 function formatTimestampOrDate(value: unknown): string {
     if (!value) return '';
@@ -263,6 +264,9 @@ export async function loadFullTickets(
                             'is_deleted',
                         ],
                     });
+                    if (notifyUnauthorizedIf401(groupRes)) {
+                        return cachedFullTickets ?? [];
+                    }
                     const groupItems = Array.isArray(groupRes?.data)
                         ? (groupRes.data as Record<string, unknown>[])
                         : Array.isArray((groupRes?.data as any)?.data)
@@ -272,6 +276,9 @@ export async function loadFullTickets(
                         rawList = groupItems;
                     }
                 } catch (groupErr) {
+                    if (notifyUnauthorizedIf401(groupErr)) {
+                        return cachedFullTickets ?? [];
+                    }
                     console.warn('[loadFullTickets] queryDocumentsGroup fallback:', groupErr);
                 }
             }
@@ -281,6 +288,9 @@ export async function loadFullTickets(
                 let businessList = knownBusinesses && knownBusinesses.length > 0 ? knownBusinesses : [];
                 if (businessList.length === 0) {
                     const bRes = await firestore.queryDocuments({ pathSegments: ['businesses'] });
+                    if (notifyUnauthorizedIf401(bRes)) {
+                        return cachedFullTickets ?? [];
+                    }
                     businessList = Array.isArray(bRes?.data)
                         ? (bRes.data as any[])
                         : Array.isArray((bRes?.data as any)?.data)
@@ -295,6 +305,14 @@ export async function loadFullTickets(
                     const results = await Promise.allSettled(
                         bids.map((bid) => firestore.queryDocuments({ pathSegments: ['businesses', bid, 'tickets'] }))
                     );
+                    for (const r of results) {
+                        if (r.status === 'rejected' && notifyUnauthorizedIf401(r.reason)) {
+                            return cachedFullTickets ?? [];
+                        }
+                        if (r.status === 'fulfilled' && notifyUnauthorizedIf401(r.value)) {
+                            return cachedFullTickets ?? [];
+                        }
+                    }
                     results.forEach((r, idx) => {
                         if (r.status === 'fulfilled' && r.value?.data) {
                             const bid = bids[idx];

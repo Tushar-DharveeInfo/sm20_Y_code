@@ -71,6 +71,7 @@ enum RmsEnums {
     EQIDByMfg = "404",
     Manufacturer = "408",
     Relate = "410",
+    RelateEQID = "411",
     MfgEqType = "412",
     ReviewDeviceLibrary = "416",
     ReviewVisioStencils = "420",

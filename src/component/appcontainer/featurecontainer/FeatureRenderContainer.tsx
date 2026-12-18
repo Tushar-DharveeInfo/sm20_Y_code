@@ -34,6 +34,7 @@ const McsDevelopment = lazy(() => import('../../features/rms/McsDevelopment.tsx'
 const RmsEqid = lazy(() => import('../../features/rms/RmsEqid.tsx'))
 const Manufacturer = lazy(() => import('../../features/rms/manufacturer/Manufacturer.tsx'))
 const EditMfgRelation = lazy(() => import('../../features/rms/relate/EditMfgRelation.tsx'))
+const RelateEQID = lazy(() => import('../../features/rms/relateeqid/RelateEQID.tsx'))
 const MfgEqType = lazy(() => import('../../features/rms/mfgeqtype/MfgEqType.tsx'))
 const EqidByMfg = lazy(() => import('../../features/rms/eqidbymfg/EqidByMfg.tsx'))
 const ReviewDeviceLibrary = lazy(() => import('../../features/rms/reviewdevicelibrary/ReviewDeviceLibrary.tsx'))
@@ -103,6 +104,7 @@ const FeaturesWithOwnLayout: string[] = [
 
     RmsEnums.Manufacturer,
     RmsEnums.Relate,
+    RmsEnums.RelateEQID,
     RmsEnums.MfgEqType,
     RmsEnums.EQIDByMfg,
     RmsEnums.ReviewRMSLibrary,
@@ -254,6 +256,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                             <FqaNotes
                                 key={`feature-notes-${featureContainerProps.featureId}-${selectedNode?.key ?? selectedNode?.NodeEntID ?? ''}`}
                                 uniqueName={`feature-notes-${featureContainerProps.featureId}`}
+                                featureId={featureContainerProps.featureId}
                                 hideSearchControl={false}
                                 hideSubHeader={true}
                                 selectedNode={selectedNode!}
@@ -389,6 +392,19 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                             uniqueName={'feature-rms-relate'}
                             featureId={featureContainerProps.featureId}
                             headerText={featureContainerProps.headerText ?? 'Relate Manufacturers'}
+                        />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
+        case RmsEnums.RelateEQID:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <RelateEQID
+                            uniqueName={'feature-rms-relate-eqid'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText ?? 'Related EQID'}
                         />
                     </Suspense>
                 </ErrorBoundary>
@@ -657,6 +673,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                                     <FqaNotes
                                         key={`feature-notes-${featureContainerProps.featureId}-${selectedNode?.key ?? selectedNode?.NodeEntID ?? ''}`}
                                         uniqueName={`feature-notes-${featureContainerProps.featureId}`}
+                                        featureId={featureContainerProps.featureId}
                                         hideSearchControl={false}
                                         hideSubHeader={true}
                                         selectedNode={selectedNode!}

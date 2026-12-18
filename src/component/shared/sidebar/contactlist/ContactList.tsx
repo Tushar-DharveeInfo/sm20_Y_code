@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { User24x24, Send24x24, Close24x24, Cross } from "@n20a/libicon";
 import { EditTextXControl } from "@n20a/libform";
 import { FnGetCssVariable } from "../../../appcontainer/allcommon/FnGetCssVariable";
@@ -12,7 +12,8 @@ import { useCommonVariableContext } from "../../context/hooks/CommonVariableHook
 import { YesNoFormContainer } from "../../basic/yesnoformcontainer/YesNoFormContainer";
 import "./ContactList.css";
 import { ITreeNode } from "../../allinterface/tree/ITreeControl";
-import { useContacts } from "@n20a/libfsdb";
+import { useContacts, useFirestore } from "@n20a/libfsdb";
+import { FnIsProspectMenuFeature } from "../../allcommon/searchfilter/FnGetClientExplorerAutoFilter";
 import { FnMapToContactDocs } from "../../allcommon/dataset/FnMapToContactDoc";
 import { isPrimaryCompanyContact } from "../propertyformcontainer/ProfileAddFormContainer";
 import { FqaNotes } from "../notes/FqaNotes";
@@ -221,7 +222,45 @@ const ContactList = (props: IContactList) => {
         smDataContext.selectedNode ?? (isBusinessExplorerNode(props.selectedNode) ? props.selectedNode : undefined)
     );
 
-    const { loading, error, getContacts, contacts, deleteContact } = useContacts(bid);
+    const isProspect = FnIsProspectMenuFeature(props.featureId);
+    const firestore = useFirestore();
+    const businessContactsHook = useContacts(isProspect ? "" : bid);
+    const [prospectContacts, setProspectContacts] = useState<IContactDoc[] | null>(null);
+    const [prospectLoading, setProspectLoading] = useState(false);
+    const [prospectError, setProspectError] = useState<string | null>(null);
+
+    const getProspectContacts = useCallback(async () => {
+        if (!bid) return [];
+        setProspectLoading(true);
+        setProspectError(null);
+        try {
+            const res = await firestore.queryDocuments({
+                pathSegments: ["prospects", bid, "contacts"],
+            });
+            const list = (res?.data ?? []) as unknown as IContactDoc[];
+            setProspectContacts(list);
+            return list;
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : "Failed to load contacts";
+            setProspectError(msg);
+            return [];
+        } finally {
+            setProspectLoading(false);
+        }
+    }, [firestore, bid]);
+
+    const deleteProspectContact = useCallback(async (contactId: string) => {
+        if (!bid || !contactId) return;
+        await firestore.deleteDocument({
+            pathSegments: ["prospects", bid, "contacts", contactId],
+        });
+    }, [firestore, bid]);
+
+    const loading = isProspect ? prospectLoading : businessContactsHook.loading;
+    const error = isProspect ? prospectError : businessContactsHook.error;
+    const getContacts = isProspect ? getProspectContacts : businessContactsHook.getContacts;
+    const contacts = isProspect ? prospectContacts : businessContactsHook.contacts;
+    const deleteContact = isProspect ? deleteProspectContact : businessContactsHook.deleteContact;
 
     useEffect(() => {
         if (bid) {
@@ -278,7 +317,7 @@ const ContactList = (props: IContactList) => {
         if (!bid) {
             return [];
         }
-        const fsContacts = Array.isArray(contacts) ? FnMapToContactDocs(contacts, bid) : [];
+        const fsContacts = Array.isArray(contacts) ? FnMapToContactDocs(contacts as unknown as Record<string, unknown>[], bid) : [];
         const localContacts = (smDataContext?.datasets?.contacts ?? []).filter(
             (c) => String(c.bid ?? "").trim().toLowerCase() === bid.toLowerCase()
         );
@@ -438,6 +477,7 @@ const ContactList = (props: IContactList) => {
                 {selectedContactNode ? (
                     <FqaNotes
                         uniqueName={`notes-contact-${selectedContactId}`}
+                        featureId={props.featureId}
                         hideSearchControl={false}
                         selectedNode={selectedContactNode}
                     />

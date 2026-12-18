@@ -1137,6 +1137,28 @@ export async function getRelatedEQID(EQID: string): Promise<RmsRecord[]> {
     return parseSpOutputJson(res);
 }
 
+export interface ISetRelatedEqidParams {
+    EQID: string;
+    RelatedEQID: string;
+    RelationType?: string;
+    Remarks?: string;
+}
+
+/* RMS_spSetRelatedEQID */
+export async function setRelatedEQID(params: ISetRelatedEqidParams): Promise<ISpSetResult> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spSetRelatedEQID',
+        {
+            EQID: params.EQID,
+            RelatedEQID: params.RelatedEQID,
+            RelationType: params.RelationType ?? '',
+            Remarks: params.Remarks ?? '',
+        },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpSetResult(res, 'Failed to save EQID relation.');
+}
+
 /* 13. RMS_spGetShape */
 export async function getShape(EQID: string): Promise<RmsRecord[]> {
     const res = await rmsdbapiService.executeStoredProcedure(

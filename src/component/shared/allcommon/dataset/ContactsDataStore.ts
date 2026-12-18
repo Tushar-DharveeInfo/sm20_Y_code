@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFirestore } from '@n20a/libfsdb';
 import type { IContactDoc, IFirestoreContextValue } from '@n20a/libfsdb';
 import { FnMapToContactDoc } from './FnMapToContactDoc';
+import { notifyUnauthorizedIf401 } from '../basic/FnNotifyUnauthorized';
 import { useMainAppContext } from '../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../context/hooks/SmDataHooks';
 
@@ -185,6 +186,9 @@ export async function loadAllContacts(
                         collectionName: 'contacts',
                         selectKeys: CONTACT_SELECT_KEYS,
                     });
+                    if (notifyUnauthorizedIf401(groupRes)) {
+                        return cachedAllContacts ?? [];
+                    }
                     const groupItems = Array.isArray(groupRes?.data)
                         ? (groupRes.data as Record<string, unknown>[])
                         : Array.isArray((groupRes?.data as any)?.data)
@@ -195,6 +199,9 @@ export async function loadAllContacts(
                         rawList = groupItems;
                     }
                 } catch (groupErr) {
+                    if (notifyUnauthorizedIf401(groupErr)) {
+                        return cachedAllContacts ?? [];
+                    }
                     console.warn('[loadAllContacts] queryDocumentsGroup fallback:', groupErr);
                 }
             }
@@ -205,6 +212,9 @@ export async function loadAllContacts(
                 if (bids.length === 0) {
                     try {
                         const bRes = await firestore.queryDocuments({ pathSegments: ['businesses'] });
+                        if (notifyUnauthorizedIf401(bRes)) {
+                            return cachedAllContacts ?? [];
+                        }
                         const businessList = Array.isArray(bRes?.data)
                             ? (bRes.data as any[])
                             : Array.isArray((bRes?.data as any)?.data)
@@ -213,7 +223,11 @@ export async function loadAllContacts(
                         bids = businessList
                             .map((b: any) => String(b.bid || b.EntID || b.id || '').trim())
                             .filter(Boolean);
-                    } catch { }
+                    } catch (bErr) {
+                        if (notifyUnauthorizedIf401(bErr)) {
+                            return cachedAllContacts ?? [];
+                        }
+                    }
                 }
 
                 if (bids.length > 0) {
@@ -225,6 +239,14 @@ export async function loadAllContacts(
                             })
                         )
                     );
+                    for (const r of results) {
+                        if (r.status === 'rejected' && notifyUnauthorizedIf401(r.reason)) {
+                            return cachedAllContacts ?? [];
+                        }
+                        if (r.status === 'fulfilled' && notifyUnauthorizedIf401(r.value)) {
+                            return cachedAllContacts ?? [];
+                        }
+                    }
                     results.forEach((r, idx) => {
                         if (r.status === 'fulfilled' && r.value?.data) {
                             const bid = uniqueBids[idx];

@@ -1,9 +1,8 @@
-import { IContactDoc } from "../../../db/IDatasets";
+import { IContactDoc } from "@n20a/libfsdb";
 import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { IFeatureTree } from "../../allinterface/tree/ITreeForFlatDataContainer";
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { isTicketsFeature } from "../../../features/tickets/allcommon/FnFilterTicketTree";
-import { FnIsClientMenuFeature, FnIsProspectMenuFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 /**
  * Maps contact records to ITreeNode[].
@@ -26,20 +25,12 @@ const FnMapContactsToTreeNodes = (
     }
 
     const isTickets = isTicketsFeature(featureId);
-    const isClientOrProspect = FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId);
-
-    // Contacts ordered by numeric CID for Tickets, A-Z for Client/Prospect, or lastupdated z-a (descending) for others
+    // Contacts ordered by numeric CID for Tickets, A-Z by name for all other features
     const sortedContacts = [...contacts].sort((a, b) => {
         if (isTickets) {
-            return String(a.cid || a.cname || '').localeCompare(String(b.cid || b.cname || ''), undefined, { numeric: true });
+            return String(a.cid || a.cname || '').trim().localeCompare(String(b.cid || b.cname || '').trim(), undefined, { numeric: true, sensitivity: "base" });
         }
-        if (isClientOrProspect) {
-            return String(a.cname ?? a.cid ?? "").localeCompare(String(b.cname ?? b.cid ?? ""), undefined, { sensitivity: "base" });
-        }
-        const timeA = new Date((a as any).lastupdated || a.dateupdated || (a as any).dateUpdated || a.datecreated || 0).getTime() || 0;
-        const timeB = new Date((b as any).lastupdated || b.dateupdated || (b as any).dateUpdated || b.datecreated || 0).getTime() || 0;
-        if (timeB !== timeA) return timeB - timeA;
-        return String(a.cname ?? a.cid ?? "").localeCompare(String(b.cname ?? b.cid ?? ""));
+        return String(a.cname ?? a.cid ?? "").trim().localeCompare(String(b.cname ?? b.cid ?? "").trim(), undefined, { sensitivity: "base" });
     });
 
     return sortedContacts.map((contact) => {
@@ -47,6 +38,8 @@ const FnMapContactsToTreeNodes = (
             ? contact.cid
             : `contact_${contact.cid || contact.bid}`;
         const displayName = isTickets ? (contact.cid || contact.cname) : (contact.cname || contact.cid);
+        const cStatus = contact.cstatus ?? (contact as any).status ?? null;
+        const cType = contact.ctype ?? (contact as any).contacttype ?? null;
         const treeNode: ITreeNode = {
             key: uniqueKey,
             NodeEntID: contact.cid,
@@ -54,14 +47,14 @@ const FnMapContactsToTreeNodes = (
             NodeEntityname: "Contact",
             NodeType: "Contact",
             Name: displayName,
-            Description: isTickets ? "" : contact.status,
-            NodeState: isTickets ? "" : contact.status,
-            IsAuthorized: isTickets ? false : contact.monitor,
+            Description: isTickets ? "" : cStatus,
+            NodeState: isTickets ? "" : cStatus,
+            IsAuthorized: isTickets ? false : Boolean(contact.monitor),
             title: displayName,
             icon: null,
             children: [],
             treetype: "Contact",
-            Type: contact.contacttype,
+            Type: cType,
             parentEntID: parentEntID ?? contact.bid,
             stepNo: 1,
             HasChildren: 0,
@@ -69,7 +62,7 @@ const FnMapContactsToTreeNodes = (
             checkable: !isTickets,
             bid: contact.bid,
             cid: contact.cid,
-            contacttype: contact.contacttype,
+            contacttype: cType ?? undefined,
             email: contact.email,
             phone: contact.phone,
             address1: contact.address1,
@@ -80,7 +73,7 @@ const FnMapContactsToTreeNodes = (
             datecreated: contact.datecreated,
             dateupdated: contact.dateupdated,
             monitor: contact.monitor,
-            status: contact.status,
+            status: cStatus ?? undefined,
             cname: contact.cname,
             verified: isTickets ? false : ((contact as any).verified !== undefined ? Boolean((contact as any).verified) : Boolean(contact.monitor)),
         };

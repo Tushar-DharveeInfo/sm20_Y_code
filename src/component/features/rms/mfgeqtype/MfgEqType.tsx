@@ -40,8 +40,6 @@ const featureTreeProps: IFeatureTree = {
     instanceName: 'nz-mfgeqtype-tree',
 };
 
-const STORAGE_KEY = 'sm20_mfgeqtypes_list';
-
 const ZTYPE_OPTIONS: Array<{ value: string; label: string }> = [
     '',
     'Accessory',
@@ -128,11 +126,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
     // Save helper: updates state and localStorage
     const saveEqtypesList = useCallback((list: string[]) => {
         setEqtypesList(list);
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-        } catch (e) {
-            console.warn('Failed to save MfgEqTypes to localStorage:', e);
-        }
+
         if (rmsContext?.setMfgEqType) {
             rmsContext.setMfgEqType(list.map((name) => ({ eqtype: name })));
         }
@@ -700,9 +694,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                     </div>
                 </SplitterPanel>
                 <SplitterPanel tabIndex={-1} size={72} minSize={25} className="nz-d-flex-column nz-mfg-detail-pane">
-                    <div className="nz-sub-header nz-d-flex-row nz-align-center">
-                        <Label uniqueName={`${uniqueName}-selection`} label={selectedHeaderLabel} fontWeight="bold" />
-                    </div>
+
                     <div className="nz-mfg-detail-body">
                         <div
                             className="nz-mfg-detail-form-container"

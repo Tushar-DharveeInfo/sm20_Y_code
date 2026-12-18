@@ -4,7 +4,7 @@ import { INote, Notes } from "@n20a/libavnotes";
 import "@n20a/libavnotes/style.css";
 import { ComboBoxControl, IOptionItem } from "@n20a/libform";
 import { Close24x24, Send24x24, User24x24 } from "@n20a/libicon";
-import { useFileDownload } from "@n20a/libfsdb";
+import { useContacts, useFileDownload } from "@n20a/libfsdb";
 import { Highlight, themes } from "prism-react-renderer";
 import parse from "html-react-parser";
 // @ts-ignore
@@ -105,6 +105,7 @@ function unwrapEmailTemplates(data: unknown): IEmailTemplateItem[] {
                 title: clean,
                 markdown: "",
                 comboLabel: clean,
+                dataSource: "",
                 fileName: item.endsWith(".html") ? item : `${item}.html`,
                 raw: { name: item },
             };
@@ -183,8 +184,20 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
     const [selectedTemplateName, setSelectedTemplateName] = useState<string>("");
     const [htmlContent, setHtmlContent] = useState<string>("");
     const [formattedHtml, setFormattedHtml] = useState<string>("");
+    const isUserEditingRef = useRef<boolean>(false);
+    const preScrollRef = useRef<HTMLPreElement | null>(null);
     const [loadingHtml, setLoadingHtml] = useState<boolean>(false);
     const [isPreviewOpen, setIsPreviewOpen] = useState<boolean>(false);
+
+    const userBidForProfile = String(authSession?.bid ?? "").trim();
+    const userCidForProfile = String(authSession?.cid ?? "").trim();
+    const { contacts: profileContacts, getContact: getProfileContact } = useContacts(userBidForProfile);
+
+    useEffect(() => {
+        if (userBidForProfile && userCidForProfile) {
+            void getProfileContact(userCidForProfile);
+        }
+    }, [userBidForProfile, userCidForProfile, getProfileContact]);
 
     const targetContacts = useMemo<IContactDoc[]>(() => {
         if (props.contact) return [props.contact];
@@ -194,8 +207,12 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
 
     const primaryContact = targetContacts[0];
 
-    // Prettier formatting for HTML templates
+    // Prettier formatting for HTML templates (skip when user is typing)
     useEffect(() => {
+        if (isUserEditingRef.current) {
+            isUserEditingRef.current = false;
+            return;
+        }
         if (!htmlContent) {
             setFormattedHtml("");
             return;
@@ -419,15 +436,80 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                 // If datasource is missing then do not try to resolve variables;
                 // Otherwise fn will produce value for vars used in email template.
                 // Finally resolve #Signature# using PlainEmailSignature.
+                const userBidLower = String(authSession?.bid ?? "").trim().toLowerCase();
+                const userCidLower = String(authSession?.cid ?? "").trim().toLowerCase();
+                const userEmailLower = String(authSession?.email ?? "").trim().toLowerCase();
+
+                const businessSources = [
+                    ...(smDataContext?.datasets?.businesses ?? []),
+                    ...(smDataContext?.datasets?.prospects ?? []),
+                ];
+                const matchedOurBusiness = userBidLower
+                    ? businessSources.find((b) => String(b.bid || (b as unknown as Record<string, unknown>).id || "").trim().toLowerCase() === userBidLower)
+                    : undefined;
+                const ourCompanyName = String(
+                    matchedOurBusiness?.bname ||
+                    (matchedOurBusiness as unknown as Record<string, unknown> | undefined)?.Name ||
+                    ""
+                ).trim();
+
+                const profileContactsList = Array.isArray(profileContacts)
+                    ? profileContacts
+                    : profileContacts
+                        ? [profileContacts as unknown as IContactDoc]
+                        : [];
+                const matchedProfileContact =
+                    profileContactsList.find((c) => {
+                        const cCid = String(c?.cid || "").trim().toLowerCase();
+                        const cEmail = String(c?.email || "").trim().toLowerCase();
+                        return (userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower);
+                    }) ?? profileContactsList[0];
+
+                const allKnownContacts = smDataContext?.datasets?.contacts ?? [];
+                const matchedUserContact =
+                    matchedProfileContact ??
+                    allKnownContacts.find((c) => {
+                        const cBid = String(c.bid || "").trim().toLowerCase();
+                        const cCid = String(c.cid || "").trim().toLowerCase();
+                        const cEmail = String(c.email || "").trim().toLowerCase();
+                        const bidMatches = !userBidLower || !cBid || cBid === userBidLower;
+                        return bidMatches && ((userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower));
+                    }) ??
+                    allKnownContacts.find((c) => {
+                        const cCid = String(c.cid || "").trim().toLowerCase();
+                        const cEmail = String(c.email || "").trim().toLowerCase();
+                        return (userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower);
+                    });
+
+                const contactRec = matchedUserContact as unknown as Record<string, unknown> | undefined;
+                debugger
+                const userTitle = String(
+                    contactRec?.title ??
+                    contactRec?.Title ??
+                    ""
+                ).trim();
+                const userPhone = String(
+                    contactRec?.phone ??
+                    contactRec?.mobile ??
+                    authSession?.phoneNumber ??
+                    ""
+                ).trim();
+
                 const resolvedContent = await FnResolveEmailTemplate(
                     content,
                     template?.dataSource,
                     {
                         authSession,
-                        contacts: targetContacts,
-                        contact: targetContacts?.[0],
+                        contacts: targetContacts as unknown as Record<string, unknown>[],
+                        contact: targetContacts?.[0] as unknown as Record<string, unknown> | undefined,
+                        signatureProps: {
+                            ...(ourCompanyName ? { company: ourCompanyName } : {}),
+                            ...(userTitle ? { title: userTitle } : {}),
+                            ...(userPhone ? { phone: userPhone } : {}),
+                        },
                     }
                 );
+                isUserEditingRef.current = false;
                 setHtmlContent(resolvedContent);
             } else {
                 setHtmlContent("<p>Template content not found</p>");
@@ -579,11 +661,11 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                 companyname: matchedBusiness?.bname ?? "",
                 btype: matchedBusiness?.btype ?? "",
                 businesstype: matchedBusiness?.btype ?? "",
-                status: matchedBusiness?.status ?? "",
-                businessstatus: matchedBusiness?.status ?? "",
-                salesexec: matchedBusiness?.salesexec ?? "",
-                country: matchedBusiness?.country ?? "",
-                state: matchedBusiness?.state ?? "",
+                status: matchedBusiness?.bstatus ?? (matchedBusiness as Record<string, unknown> | undefined)?.status ?? "",
+                businessstatus: matchedBusiness?.bstatus ?? (matchedBusiness as Record<string, unknown> | undefined)?.status ?? "",
+                salesexec: matchedBusiness?.bsalesexec ?? (matchedBusiness as Record<string, unknown> | undefined)?.salesexec ?? "",
+                country: matchedBusiness?.bcountry ?? (matchedBusiness as Record<string, unknown> | undefined)?.country ?? "",
+                state: matchedBusiness?.bstate ?? (matchedBusiness as Record<string, unknown> | undefined)?.state ?? "",
             },
             {
                 key: "CONTACT_INFO",
@@ -602,7 +684,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                 state: primaryContact?.state ?? "",
                 country: primaryContact?.country ?? "",
                 zip: primaryContact?.zip ?? "",
-                status: primaryContact?.status ?? "",
+                status: primaryContact?.cstatus ?? (primaryContact as unknown as Record<string, unknown> | undefined)?.status ?? "",
             },
             {
                 key: "GENERAL_INFO",
@@ -744,42 +826,106 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                                 <div className="nz-html-editor-loading">Loading template...</div>
                             ) : (
                                 <>
-                                    <div className="nz-html-editor-body" style={{ flex: 1, overflow: "auto" }}>
-                                        {formattedHtml ? (
-                                            <Highlight theme={themes.vsDark} code={formattedHtml} language="html">
-                                                {({ className, style, tokens, getLineProps, getTokenProps }) => (
-                                                    <pre
-                                                        className={className}
-                                                        style={{
-                                                            ...style,
-                                                            padding: "16px",
-                                                            borderRadius: "8px",
-                                                            overflowX: "auto",
-                                                            fontSize: "13px",
-                                                            lineHeight: "1.5",
-                                                            margin: 0,
-                                                            minHeight: "100%",
-                                                            boxSizing: "border-box",
-                                                        }}
-                                                    >
-                                                        {tokens.map((line, i) => (
-                                                            <div key={i} {...getLineProps({ line })}>
-                                                                <span style={{ display: "inline-block", width: "25px", opacity: 0.4, userSelect: "none" }}>
-                                                                    {i + 1}
-                                                                </span>
-                                                                {line.map((token, key) => (
-                                                                    <span key={key} {...getTokenProps({ token })} />
-                                                                ))}
-                                                            </div>
-                                                        ))}
-                                                    </pre>
-                                                )}
-                                            </Highlight>
-                                        ) : (
-                                            <p style={{ padding: "10px", color: "var(--textsecondary, #777)" }}>
-                                                Formatting code...
-                                            </p>
-                                        )}
+                                    <div
+                                        className="nz-html-editor-body"
+                                        style={{
+                                            position: "relative",
+                                            display: "block",
+                                            flex: 1,
+                                            minWidth: 0,
+                                            minHeight: 0,
+                                            overflow: "hidden",
+                                            backgroundColor: "#1e1e1e",
+                                        }}
+                                    >
+                                        <Highlight theme={themes.vsDark} code={formattedHtml || " "} language="html">
+                                            {({ className, style, tokens, getLineProps, getTokenProps }) => (
+                                                <pre
+                                                    ref={preScrollRef}
+                                                    className={className}
+                                                    style={{
+                                                        ...style,
+                                                        position: "absolute",
+                                                        inset: 0,
+                                                        width: "100%",
+                                                        height: "100%",
+                                                        padding: "16px 16px 16px 48px",
+                                                        fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                                                        fontSize: "13px",
+                                                        lineHeight: "1.5",
+                                                        letterSpacing: "normal",
+                                                        tabSize: 2,
+                                                        margin: 0,
+                                                        boxSizing: "border-box",
+                                                        whiteSpace: "pre",
+                                                        overflow: "hidden",
+                                                        pointerEvents: "none",
+                                                    }}
+                                                >
+                                                    {tokens.map((line, i) => (
+                                                        <div key={i} {...getLineProps({ line })} style={{ position: "relative" }}>
+                                                            <span
+                                                                style={{
+                                                                    position: "absolute",
+                                                                    left: "-36px",
+                                                                    width: "28px",
+                                                                    textAlign: "right",
+                                                                    opacity: 0.4,
+                                                                    userSelect: "none",
+                                                                }}
+                                                            >
+                                                                {i + 1}
+                                                            </span>
+                                                            {line.map((token, key) => (
+                                                                <span key={key} {...getTokenProps({ token })} />
+                                                            ))}
+                                                        </div>
+                                                    ))}
+                                                </pre>
+                                            )}
+                                        </Highlight>
+                                        <textarea
+                                            value={formattedHtml}
+                                            onChange={(e) => {
+                                                isUserEditingRef.current = true;
+                                                const nextVal = e.target.value;
+                                                setFormattedHtml(nextVal);
+                                                setHtmlContent(nextVal);
+                                            }}
+                                            onScroll={(e) => {
+                                                if (preScrollRef.current) {
+                                                    preScrollRef.current.scrollTop = e.currentTarget.scrollTop;
+                                                    preScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+                                                }
+                                            }}
+                                            spellCheck={false}
+                                            wrap="off"
+                                            aria-label="HTML template editor"
+                                            style={{
+                                                position: "absolute",
+                                                inset: 0,
+                                                zIndex: 2,
+                                                width: "100%",
+                                                height: "100%",
+                                                margin: 0,
+                                                padding: "16px 16px 16px 48px",
+                                                fontFamily: 'Consolas, Monaco, "Courier New", monospace',
+                                                fontSize: "13px",
+                                                lineHeight: "1.5",
+                                                letterSpacing: "normal",
+                                                tabSize: 2,
+                                                background: "transparent",
+                                                color: "transparent",
+                                                WebkitTextFillColor: "transparent",
+                                                caretColor: "#ffffff",
+                                                border: "none",
+                                                outline: "none",
+                                                resize: "none",
+                                                whiteSpace: "pre",
+                                                overflow: "auto",
+                                                boxSizing: "border-box",
+                                            }}
+                                        />
                                     </div>
                                     <div className="nz-html-editor-action-strip">
                                         <button
@@ -823,12 +969,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
             {/* HTML Preview Modal */}
             <Dialog
                 open={isPreviewOpen}
-                onClose={(e: any) => {
-                    if (e?.stopPropagation) {
-                        e.stopPropagation();
-                    }
-                    closeModal(e);
-                }}
+                hideBackdrop={true}
                 maxWidth="md"
                 fullWidth
                 sx={{
@@ -865,7 +1006,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                         ✕
                     </button>
                 </div>
-                <div style={{ padding: "10px", background: "#fafafa", borderRadius: "6px", border: "1px solid #eaeaea", maxHeight: "70vh", overflow: "auto" }}>
+                <div className="nz-html-preview-content" style={{ padding: "10px", background: "#fafafa", borderRadius: "6px", border: "1px solid #eaeaea", maxHeight: "70vh", overflow: "auto" }}>
                     {formattedHtml ? parse(formattedHtml) : htmlContent ? parse(htmlContent) : null}
                 </div>
             </Dialog>
@@ -876,12 +1017,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
         return (
             <Dialog
                 open={props.isOpen}
-                onClose={(_event, _reason) => {
-                    if (isPreviewOpen) {
-                        return;
-                    }
-                    props.onClose?.();
-                }}
+                hideBackdrop={true}
                 maxWidth="md"
                 fullWidth
                 className="nz-send-email-dialog"

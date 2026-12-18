@@ -550,7 +550,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 }
             }
 
-            if (deleteContact && contactId) {
+            if (contactId) {
                 try {
                     const delRes = await deleteContactWithFallback(parentBid, contactId);
                     if (delRes && !delRes.success) {
@@ -622,7 +622,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 bid: parentBid,
                 cid: userCid,
                 message: `${actor} updated contact "${contactName}" (${contactId}) status to Inactive (Delete).`,
-                createActivity,
+                createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                 createActivityLog: mainAppContext.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,
                 currentActivities: smDataContext?.datasets?.activities,
@@ -801,69 +801,6 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 addressFieldNames.has(control.PName?.toLowerCase() ?? "")
             );
             const allAddressControls = [...classAddressControls, ...pgAddressControls];
-
-            const resolveContactDocId = async (parentBid: string, contactId: string): Promise<string | null> => {
-        try {
-            const qRes = await firestore.queryDocuments({
-                pathSegments: [contactRootCollection, parentBid, 'contacts'],
-                filters: [{ field: 'cid', op: '==', value: contactId }],
-                limit: 1,
-            });
-            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
-            const realDocId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
-            return realDocId || null;
-        } catch {
-            return null;
-        }
-    };
-
-    const updateContactWithFallback = async (
-        parentBid: string,
-        contactId: string,
-        fsdbPayload: Record<string, unknown>
-    ) => {
-        try {
-            const res = isProspect
-                ? await firestore.updateDocument({
-                    pathSegments: [contactRootCollection, parentBid, 'contacts', contactId],
-                    data: fsdbPayload,
-                    allowedKeys: Object.keys(fsdbPayload),
-                })
-                : await updateContact(contactId, fsdbPayload);
-            if (!res || res.success) return res;
-        } catch {
-            // Fall through to docId lookup when contact document was created with an auto-generated ID
-        }
-        const realDocId = await resolveContactDocId(parentBid, contactId);
-        if (realDocId && realDocId !== contactId) {
-            return firestore.updateDocument({
-                pathSegments: [contactRootCollection, parentBid, 'contacts', realDocId],
-                data: fsdbPayload,
-                allowedKeys: Object.keys(fsdbPayload),
-            });
-        }
-        return { success: false, error: 'Failed to update contact' };
-    };
-
-    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
-        try {
-            const res = isProspect
-                ? await firestore.deleteDocument({
-                    pathSegments: [contactRootCollection, parentBid, 'contacts', contactId],
-                })
-                : await deleteContact(contactId);
-            if (!res || res.success) return res;
-        } catch {
-            // Fall through to docId lookup when contact document was created with an auto-generated ID
-        }
-        const realDocId = await resolveContactDocId(parentBid, contactId);
-        if (realDocId && realDocId !== contactId) {
-            return firestore.deleteDocument({
-                pathSegments: [contactRootCollection, parentBid, 'contacts', realDocId],
-            });
-        }
-        return { success: false, error: 'Failed to delete contact' };
-    };
 
     const entityType = String(
                 selectedNodeKey.entityName || selectedNodeKey.type || selectedNodeKey.nodeType || selectedNode?.NodeType || selectedNode?.treetype || ""
@@ -1275,26 +1212,6 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         return { success: false, error: 'Failed to update contact' };
     };
 
-    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
-        try {
-            const res = isProspect
-                ? await firestore.deleteDocument({
-                    pathSegments: [contactRootCollection, parentBid, 'contacts', contactId],
-                })
-                : await deleteContact(contactId);
-            if (!res || res.success) return res;
-        } catch {
-            // Fall through to docId lookup when contact document was created with an auto-generated ID
-        }
-        const realDocId = await resolveContactDocId(parentBid, contactId);
-        if (realDocId && realDocId !== contactId) {
-            return firestore.deleteDocument({
-                pathSegments: [contactRootCollection, parentBid, 'contacts', realDocId],
-            });
-        }
-        return { success: false, error: 'Failed to delete contact' };
-    };
-
     const entityType = String(
             selectedNode?.NodeEntityname ||
             selectedNode?.NodeType ||
@@ -1394,7 +1311,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     bid: parentBid,
                     cid: userCid,
                     message: logMsg,
-                    createActivity,
+                    createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                     createActivityLog: mainAppContext.createActivityLog,
                     updateDataset: smDataContext?.updateDataset,
                     currentActivities: smDataContext?.datasets?.activities,
@@ -1512,7 +1429,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     bid: businessId,
                     cid: userCid,
                     message: logMsg,
-                    createActivity,
+                    createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                     createActivityLog: mainAppContext.createActivityLog,
                     updateDataset: smDataContext?.updateDataset,
                     currentActivities: smDataContext?.datasets?.activities,
@@ -1567,11 +1484,6 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             autoSaveTimerRef.current = null;
         }
         void saveEntityProperties();
-    };
-
-    // Saves property form data via add/update API with forensic logging and pg table follow-up.
-    const handleSavePropertyForm = (formData: IFormData) => {
-        void saveEntityProperties(formData);
     };
 
     // Navigates back via the parent refresh callback when the close button is clicked.

@@ -390,7 +390,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                         (c) => String(c.bid).toLowerCase() === bid.toLowerCase()
                     );
                     for (const bc of busContacts) {
-                        addContact(bc.cname || bc.contact, bc.email, bc.cid);
+                        addContact(bc.cname, bc.email, bc.cid);
                     }
                 }
             }
@@ -403,7 +403,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                 (c) => String(c.cid).toLowerCase() === strKey
             );
             if (found?.email) {
-                addContact(found.cname || found.contact, found.email, found.cid);
+                addContact(found.cname, found.email, found.cid);
             }
         }
 
@@ -667,7 +667,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                 setHtmlContent(resolvedContent);
             } else {
                 // API not working in HTML if no response
-                setHtmlContent("<p>API not working</p>");
+                setHtmlContent("<p>Template file is corrupted or not found or API could not fetch the template correctly</p>");
             }
         } catch (err) {
             console.error("Notify: Failed to load template file", err);
@@ -766,6 +766,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
             );
             return;
         }
+
         function getFirst10Chars(text: string): string {
             if (!text) return "";
             return text.substring(0, 10);
@@ -950,11 +951,11 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                 companyname: matchedBusiness?.bname ?? "",
                 btype: matchedBusiness?.btype ?? "",
                 businesstype: matchedBusiness?.btype ?? "",
-                status: matchedBusiness?.status ?? "",
-                businessstatus: matchedBusiness?.status ?? "",
-                salesexec: matchedBusiness?.salesexec ?? "",
-                country: matchedBusiness?.country ?? "",
-                state: matchedBusiness?.state ?? "",
+                status: matchedBusiness?.bstatus ?? "",
+                businessstatus: matchedBusiness?.bstatus ?? "",
+                salesexec: matchedBusiness?.bsalesexec ?? "",
+                country: matchedBusiness?.bcountry ?? "",
+                state: matchedBusiness?.bstate ?? "",
                 amcexpirydate: matchedBusiness?.amcexpirydate ? new Date(matchedBusiness.amcexpirydate).toLocaleDateString() : "",
                 saasexpirydate: matchedBusiness?.saasexpirydate ? new Date(matchedBusiness.saasexpirydate).toLocaleDateString() : "",
             },
@@ -1165,7 +1166,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                                                 minWidth: 0,
                                                 minHeight: 0,
                                                 overflow: "auto",
-                                                backgroundColor: "#1e1e1e",
+                                                backgroundColor: "#ffffff",
                                             }}
                                         >
                                             <div
@@ -1176,7 +1177,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                                                     minHeight: "100%",
                                                 }}
                                             >
-                                                <Highlight theme={themes.vsDark} code={formattedHtml || " "} language="html">
+                                                <Highlight theme={themes.vsLight} code={formattedHtml || " "} language="html">
                                                     {({ className, style, tokens, getLineProps, getTokenProps }) => (
                                                         <pre
                                                             className={className}
@@ -1238,7 +1239,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                                                         lineHeight: "1.5",
                                                         background: "transparent",
                                                         color: "transparent",
-                                                        caretColor: "#ffffff",
+                                                        caretColor: "#1e1e1e",
                                                         border: "none",
                                                         outline: "none",
                                                         resize: "none",

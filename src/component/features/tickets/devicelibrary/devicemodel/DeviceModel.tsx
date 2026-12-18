@@ -1,5 +1,5 @@
 
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Splitter, SplitterPanel } from 'primereact/splitter';
 
 import { Key } from 'rc-tree/lib/interface';
@@ -57,15 +57,6 @@ import { Label } from '../../../../shared/basic/label/Label';
 /* True when DeviceModel is searching the local NetZoom device or cable library. */
 const isLocalLibRadio = (radio: string): boolean =>
 	radio === DeviceModelFEnums.NetZoomDeviceLibrary
-
-/* Resolves mfg / prodno / EQID from a selected product tree node. */
-const getProductDownloadCartPayload = (node: ITreeNode): { mfg: string; prodno: string; EQID: string } => {
-	const EQID = String(node.EQID ?? node.NodeEntID ?? '')
-	const prodno = String(node.Name ?? '')
-	const parentId = typeof node.parentEntID === 'string' ? node.parentEntID : ''
-	const mfg = parentId.includes('##') ? parentId.split('##')[0] : String(node.ParentName ?? '')
-	return { mfg, prodno, EQID }
-}
 
 const rightPaneTabs: IActionLabelTabs = {
 	labels: [
@@ -158,7 +149,7 @@ const DeviceModel = (props: IDeviceModel) => {
 		return cfg?.CLOUDRUN_URL ?? cfg?.CLOUDRUN_API_URL ?? null;
 	}, []);
 	const isDeviceURLAvailable = Boolean(BASE_URL_DEVICE_MODEL);
-	const [isDeviceUrlValidated, setIsDeviceUrlValidated] = useState<boolean>(true);
+	const isDeviceUrlValidated = true;
 	const [leftPaneSelectedTab, setLeftPaneSelectedTab] = useState<string>(deviceModelTabs.Search)
 	const [rightPaneSelectedTab, setRightPaneSelectedTab] = useState<string>(deviceModelTabs.Property)
 	const [wildsearchData, setWildsearchData] = useState<IDeviceWildSearchItem[] | null>(null)
@@ -190,6 +181,8 @@ const DeviceModel = (props: IDeviceModel) => {
 	const [defaultSelectedKeysRelated, setDefaultSelectedKeysRelated] = useState<Key[]>([]);
 	const [isLoadingRelated, setIsLoadingRelated] = useState<boolean>(false);
 	const relatedRequestIdRef = useRef<number>(0);
+	const selectedResultNodeInfoRef = useRef<ISelectedNodeInfo | undefined>(undefined);
+	const selectedRelatedNodeInfoRef = useRef<ISelectedNodeInfo | undefined>(undefined);
 	// related tab state end
 	//Result Tab State start 
 	const [treeDataResult, setTreeDataResult] = useState<ITreeNode[]>([]);
@@ -403,13 +396,18 @@ const DeviceModel = (props: IDeviceModel) => {
 					}
 
 					const eqid = String(info.node.EQID ?? info.node.NodeEntID ?? '');
-					const rawRelated = details[0].Related ?? details[0].RelatedDevices ?? details[0].RelatedEQIDs;
-					const isProductNoNode =
+					const rawRelated =
+						details[0].EQIDRelation ??
+						details[0].Related ??
+						details[0].RelatedDevices ??
+						details[0].RelatedEQIDs;
+					const isProductOrViewNode =
 						info.node.treetype === 'Product' ||
 						info.node.treetype === 'ProductNumber' ||
-						info.node.NodeType === 'Product';
+						info.node.NodeType === 'Product' ||
+						info.node.treetype === 'View';
 					if (_selectedTabName !== 'related') {
-						if (eqid && isProductNoNode) {
+						if (eqid && isProductOrViewNode) {
 							void loadRelatedTreeData(eqid, rawRelated);
 						} else {
 							clearRelatedTabState();
@@ -489,6 +487,7 @@ const DeviceModel = (props: IDeviceModel) => {
 
 	const clearRelatedTabState = () => {
 		relatedRequestIdRef.current += 1;
+		selectedRelatedNodeInfoRef.current = undefined;
 		setTreeDataRelated([]);
 		setDefaultExpandedKeysRelated([]);
 		setDefaultSelectedKeysRelated([]);
@@ -498,55 +497,35 @@ const DeviceModel = (props: IDeviceModel) => {
 		}
 	};
 
-	/* Builds the Related tab tree from details[0].Related or eqTypeApiDataRef fallback. */
+	/* Builds the Related tab tree from details[0].EQIDRelation / Related using search/{prefix} data. */
 	const loadRelatedTreeData = async (eqid: string, rawRelated: unknown) => {
 		const requestId = ++relatedRequestIdRef.current;
-		let parsedRelated: Record<string, unknown>[] = [];
+		let parsedRelated: unknown[] = [];
 		if (typeof rawRelated === 'string' && rawRelated.trim()) {
 			const parsed = parseJsonString(rawRelated);
-			if (Array.isArray(parsed)) parsedRelated = parsed as Record<string, unknown>[];
+			if (Array.isArray(parsed)) parsedRelated = parsed;
 		} else if (Array.isArray(rawRelated)) {
-			parsedRelated = rawRelated as Record<string, unknown>[];
+			parsedRelated = rawRelated;
 		}
 
-		const byId = new Map<string, IDeviceEqTypeRecord>();
-		for (const item of eqTypeApiDataRef.current ?? []) {
-			if (item.id) byId.set(String(item.id).toUpperCase(), item);
+		const relatedEqids: string[] = [];
+		const seenEqids = new Set<string>();
+		const rowByEqid = new Map<string, Record<string, unknown>>();
+		for (const item of parsedRelated) {
+			const row = (item && typeof item === 'object') ? (item as Record<string, unknown>) : null;
+			const relEqid = typeof item === 'string'
+				? item.trim()
+				: String(row?.EQIDRelation ?? row?.EQID ?? row?.eqid ?? row?.id ?? '').trim();
+			if (!relEqid || relEqid.toUpperCase() === eqid.toUpperCase()) continue;
+			const key = relEqid.toUpperCase();
+			if (seenEqids.has(key)) continue;
+			seenEqids.add(key);
+			relatedEqids.push(relEqid);
+			if (row) rowByEqid.set(key, row);
 		}
 
-		let relatedRecords: IDeviceEqTypeRecord[] = [];
-		if (parsedRelated.length > 0) {
-			const seen = new Set<string>();
-			for (const row of parsedRelated) {
-				const relEqid = String(row.EQID ?? row.eqid ?? row.id ?? '').trim();
-				if (!relEqid || relEqid.toUpperCase() === eqid.toUpperCase()) continue;
-				const key = relEqid.toUpperCase();
-				if (seen.has(key)) continue;
-				seen.add(key);
-
-				const existing = byId.get(key);
-				if (existing) {
-					relatedRecords.push(existing);
-				} else {
-					relatedRecords.push({
-						id: relEqid,
-						mfg: String(row.Manufacturer ?? row.mfg ?? ''),
-						pl: String(row.MfgProdLine ?? row.pl ?? ''),
-						mty: String(row.MfgEQType ?? row.MfgEqtype ?? row.mty ?? ''),
-						pno: String(row.MfgProdNo ?? row.pno ?? ''),
-						md: String(row.Description ?? row.MfgDesc ?? row.md ?? ''),
-						ty: 'Equipment',
-						entid: String(row.EntID ?? row.entid ?? relEqid),
-					});
-				}
-			}
-		} else if (eqTypeApiDataRef.current?.length) {
-			relatedRecords = eqTypeApiDataRef.current
-				.filter((item) => item.id && item.id.toUpperCase() !== eqid.toUpperCase())
-				.slice(0, 50);
-		}
-
-		if (!relatedRecords.length) {
+		if (!relatedEqids.length) {
+			selectedRelatedNodeInfoRef.current = undefined;
 			setTreeDataRelated([]);
 			setDefaultExpandedKeysRelated([]);
 			setDefaultSelectedKeysRelated([]);
@@ -556,6 +535,91 @@ const DeviceModel = (props: IDeviceModel) => {
 
 		setIsLoadingRelated(true);
 		try {
+			const uniquePrefixes = [...new Set(
+				relatedEqids
+					.map((id) => FnProcessMfgAcronym(id)?.trim())
+					.filter((prefix): prefix is string => Boolean(prefix))
+			)];
+
+			let allSearchData: IDeviceEqTypeRecord[] = [];
+			if (isLocalLibRadio(selectedRadio) && uniquePrefixes.length > 0) {
+				if (isDeviceURLAvailable) {
+					const searchFiles = uniquePrefixes.map((p) => `search/${p}.json`);
+					try {
+						const resultTree = await FnGetLibJson(
+							searchFiles,
+							`${BASE_URL_DEVICE_MODEL}/api/files/download/multiple`,
+							undefined,
+							true
+						);
+						if (resultTree && typeof resultTree === 'object' && 'files' in resultTree && resultTree?.files) {
+							const jsonObjOfFile = convertFilesToJsonMap(resultTree.files as IFileObject[]);
+							allSearchData = getCombinedSearchArray(jsonObjOfFile);
+						}
+					} catch (error) {
+						console.error('DeviceModel: failed to fetch remote lib search files for related tree', error);
+					}
+				}
+
+				if (allSearchData.length === 0) {
+					const searchArrays = await Promise.all(
+						uniquePrefixes.map(async (p) => {
+							try {
+								const fileData = await FnGetLibJson(`search/${p}`) as { Search?: IDeviceEqTypeRecord[] };
+								return fileData?.Search ?? [];
+							} catch (err) {
+								console.error(`DeviceModel: failed to load local search/${p}`, err);
+								return [];
+							}
+						})
+					);
+					allSearchData = searchArrays.flat();
+				}
+			}
+
+			if (requestId !== relatedRequestIdRef.current) return;
+
+			const byId = new Map<string, IDeviceEqTypeRecord>();
+			for (const item of allSearchData) {
+				if (item.id) byId.set(String(item.id).toUpperCase(), item);
+			}
+			for (const item of eqTypeApiDataRef.current ?? []) {
+				if (item.id && !byId.has(String(item.id).toUpperCase())) {
+					byId.set(String(item.id).toUpperCase(), item);
+				}
+			}
+
+			const relatedRecords: IDeviceEqTypeRecord[] = [];
+			for (const relEqid of relatedEqids) {
+				const key = relEqid.toUpperCase();
+				const existing = byId.get(key);
+				if (existing) {
+					relatedRecords.push(existing);
+				} else {
+					const row = rowByEqid.get(key);
+					if (row && (row.Manufacturer || row.mfg || row.MfgProdNo || row.pno)) {
+						relatedRecords.push({
+							id: relEqid,
+							mfg: String(row.Manufacturer ?? row.mfg ?? ''),
+							pl: String(row.MfgProdLine ?? row.pl ?? ''),
+							mty: String(row.MfgEQType ?? row.MfgEqtype ?? row.mty ?? ''),
+							pno: String(row.MfgProdNo ?? row.pno ?? ''),
+							md: String(row.Description ?? row.MfgDesc ?? row.md ?? ''),
+							ty: 'Equipment',
+							entid: String(row.EntID ?? row.entid ?? relEqid),
+						});
+					}
+				}
+			}
+
+			if (!relatedRecords.length) {
+				selectedRelatedNodeInfoRef.current = undefined;
+				setTreeDataRelated([]);
+				setDefaultExpandedKeysRelated([]);
+				setDefaultSelectedKeysRelated([]);
+				return;
+			}
+
 			const flatRows = await formatDataForFlatTree(relatedRecords);
 			const hierarchyData = await FnConvertFlatDataToHierarchyData({ deviceModel: flatRows }, null);
 			if (requestId !== relatedRequestIdRef.current) return;
@@ -567,12 +631,29 @@ const DeviceModel = (props: IDeviceModel) => {
 					if (requestId !== relatedRequestIdRef.current) return;
 					setDefaultExpandedKeysRelated(expandedKeysData?.keysToExpand ?? []);
 					setDefaultSelectedKeysRelated(expandedKeysData?.nodeToSelect ? [expandedKeysData.nodeToSelect.key] : []);
+					selectedRelatedNodeInfoRef.current = expandedKeysData?.nodeToSelect
+						? {
+							event: 'auto-select',
+							selected: true,
+							node: expandedKeysData.nodeToSelect,
+							selectedNodes: [expandedKeysData.nodeToSelect],
+						}
+						: undefined;
 				} else {
 					setDefaultExpandedKeysRelated([]);
 					setDefaultSelectedKeysRelated(updatedTreeData[0] ? [updatedTreeData[0].key] : []);
+					selectedRelatedNodeInfoRef.current = updatedTreeData[0]
+						? {
+							event: 'auto-select',
+							selected: true,
+							node: updatedTreeData[0],
+							selectedNodes: [updatedTreeData[0]],
+						}
+						: undefined;
 				}
 				setTreeDataRelated(updatedTreeData);
 			} else {
+				selectedRelatedNodeInfoRef.current = undefined;
 				setTreeDataRelated([]);
 				setDefaultExpandedKeysRelated([]);
 				setDefaultSelectedKeysRelated([]);
@@ -580,6 +661,7 @@ const DeviceModel = (props: IDeviceModel) => {
 		} catch (error) {
 			console.error('DeviceModel: loadRelatedTreeData failed', error);
 			if (requestId === relatedRequestIdRef.current) {
+				selectedRelatedNodeInfoRef.current = undefined;
 				setTreeDataRelated([]);
 				setDefaultExpandedKeysRelated([]);
 				setDefaultSelectedKeysRelated([]);
@@ -598,9 +680,11 @@ const DeviceModel = (props: IDeviceModel) => {
 		if (currentSelectedKeys?.length && currentSelectedKeys[0] === info.node.key) return;
 
 		if (isRelatedTab) {
+			selectedRelatedNodeInfoRef.current = info;
 			setDefaultExpandedKeysRelated(expandedKeys);
 			setDefaultSelectedKeysRelated([info.node.key]);
 		} else {
+			selectedResultNodeInfoRef.current = info;
 			setDefaultExpandedKeysResult(expandedKeys);
 			setDefaultSelectedKeysResult([info.node.key]);
 		}
@@ -660,9 +744,9 @@ const DeviceModel = (props: IDeviceModel) => {
 			const timer = setTimeout(() => {
 				if (!isMountedRef.current) return;
 				setTreeDataResult([])
-			setTreeDataRelated([])
-			setDefaultExpandedKeysRelated([])
-			setDefaultSelectedKeysRelated([])
+				setTreeDataRelated([])
+				setDefaultExpandedKeysRelated([])
+				setDefaultSelectedKeysRelated([])
 				setPropertyTabData([])
 				setLeftPaneSelectedTab(deviceModelTabs.Search)
 				setSearchText(keywords)
@@ -674,7 +758,7 @@ const DeviceModel = (props: IDeviceModel) => {
 
 	// below code for search tabs Start
 	/* Updates search source radio selection and resets profile when source changes. */
-	const handleValueChange = (value: string, name: string, isDefault?: boolean | undefined) => {
+	const handleValueChange = (value: string, _name: string, isDefault?: boolean | undefined) => {
 		if (!isDefault) {
 			setWildsearchData(null)
 			setProfileString({})
@@ -853,6 +937,7 @@ const DeviceModel = (props: IDeviceModel) => {
 							node: selectednode,
 							selectedNodes: [selectednode],
 						}
+						selectedResultNodeInfoRef.current = seletedNodeInfo
 						setDefaultSelectedNodeInfo(seletedNodeInfo)
 						handleShowPropertyTab(seletedNodeInfo, "result", updatedTreeData)
 						setDefaultExpandedKeysResult([])
@@ -868,6 +953,7 @@ const DeviceModel = (props: IDeviceModel) => {
 								selectedNodes: [expandedKeysData.nodeToSelect],
 							}
 
+							selectedResultNodeInfoRef.current = seletedNodeInfo
 							setDefaultSelectedNodeInfo(seletedNodeInfo)
 							handleShowPropertyTab(seletedNodeInfo, "result", updatedTreeData)
 
@@ -891,7 +977,6 @@ const DeviceModel = (props: IDeviceModel) => {
 	const handleLensMouse = async (selectedRtmValue: string, searchKeywords?: string) => {
 		try {
 
-			setLeftPaneSelectedTab(deviceModelTabs.Result)
 			const mfg = getProfileManufacturerValue(profileString)
 			const eqtypeFromProfile = profileString["Equipment Type"]
 				? profileString["Equipment Type"] === "All"
@@ -935,7 +1020,7 @@ const DeviceModel = (props: IDeviceModel) => {
 				if (prod) {
 					searchTextArray.push(prod)
 				}
-				searchTextArray.push(...keywordsToSearch.toLocaleLowerCase().split(' '))
+				searchTextArray.push(...keywordsToSearch.toLocaleLowerCase().replace(/[_;,]+/g, ' ').split(/\s+/).filter(Boolean))
 				let searchResult = searchData ? wildSearch(searchData, searchTextArray as string[], andOrFlag === "AND") : []
 
 				if (searchResult.length > 50 && mfg) {
@@ -982,6 +1067,7 @@ const DeviceModel = (props: IDeviceModel) => {
 										undefined,
 										true
 									);
+									debugger
 									if (resultTree && typeof resultTree === "object" && "files" in resultTree && resultTree?.files) {
 										const JsonObjOfFile = convertFilesToJsonMap(resultTree.files as IFileObject[]);
 										const fileDataTreeApiData = getCombinedSearchArray(JsonObjOfFile);
@@ -1034,7 +1120,7 @@ const DeviceModel = (props: IDeviceModel) => {
 
 									finalTreeDataObject.push(...updatedApiData);
 								}
-								makeResultTree(finalTreeDataObject, eqtype, prod, [], true)
+								await makeResultTree(finalTreeDataObject, eqtype, prod, [], true)
 								statusBarContext.setIsLoading(false)
 								SetDisableFromWhileSearching(false)
 							}
@@ -1052,7 +1138,7 @@ const DeviceModel = (props: IDeviceModel) => {
 				}
 
 			} else {
-				makeResultTree(eqTypeApiDataRef.current, eqtype, prod, filterMfg)
+				await makeResultTree(eqTypeApiDataRef.current, eqtype, prod, filterMfg)
 				setIsLensDirty(false)
 				SetDisableFromWhileSearching(false)
 			}
@@ -1206,9 +1292,28 @@ const DeviceModel = (props: IDeviceModel) => {
 	// search tabs code end
 
 
-	/* Switches left-pane Search/Found in Library tabs. */
+	/* Switches left-pane Search/Found in Library/Related tabs and syncs Property & Preview to the active tab's selection. */
 	const handleMouseEventForLeftPaneTabs = (actionCode: string) => {
-		setLeftPaneSelectedTab(actionCode)
+		setLeftPaneSelectedTab(actionCode);
+		if (actionCode === deviceModelTabs.Result) {
+			const info = selectedResultNodeInfoRef.current;
+			setDefaultSelectedNodeInfo(info ?? null);
+			if (info?.node?.NodeEntID && (info.node.treetype === 'Product' || info.node.treetype === 'ProductNumber' || info.node.treetype === 'View')) {
+				void handleShowPropertyTab(info, 'result', treeDataResult);
+			} else {
+				setPropertyTabData([]);
+				setView([]);
+			}
+		} else if (actionCode === 'Related') {
+			const info = selectedRelatedNodeInfoRef.current;
+			setDefaultSelectedNodeInfo(info ?? null);
+			if (info?.node?.NodeEntID && (info.node.treetype === 'Product' || info.node.treetype === 'ProductNumber' || info.node.treetype === 'View')) {
+				void handleShowPropertyTab(info, 'related', treeDataRelated);
+			} else {
+				setPropertyTabData([]);
+				setView([]);
+			}
+		}
 	}
 	/* Switches right-pane Property tab. */
 	const handleMouseEventForRightPaneTabs = (actionCode: string) => {
@@ -1364,7 +1469,7 @@ const DeviceModel = (props: IDeviceModel) => {
 			<Splitter className='nz-device-model-splitter' >
 				<SplitterPanel size={50} minSize={50} className='nz-left-side-pane' >
 					<div className='nz-left-side-container'>
-						{(treeDataResult.length > 0 || disableFromWhileSearching) ?
+						{treeDataResult.length > 0 ?
 							<ActionLabelTabs {...effectiveLeftPaneTabs} selectedTabName={leftPaneSelectedTab} handleMouse={handleMouseEventForLeftPaneTabs} />
 							: <ActionLabelTabs {...onlySearchTab} selectedTabName={leftPaneSelectedTab} handleMouse={handleMouseEventForLeftPaneTabs} />}
 						{libraryDocumentSource && <div className='nz-device-model-overlay-pane' title={libraryDocumentSource.tooltip}>

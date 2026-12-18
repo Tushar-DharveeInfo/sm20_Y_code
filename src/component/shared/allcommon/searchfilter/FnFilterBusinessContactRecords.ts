@@ -421,7 +421,7 @@ function matchesBusinessFilters(
         }
         if (key === "mmfinyear") {
             const wantedQuarter = quarterNumber(String(filterVal));
-            const actualQuarter = recordQuarter(Number(business.mmfinyear), business.datecreated);
+            const actualQuarter = recordQuarter(Number(business.mmfinyear), business.datecreated ?? "");
             if (wantedQuarter === undefined || actualQuarter !== wantedQuarter) return false;
             continue;
         }
@@ -512,7 +512,7 @@ export function filterBusinessRecords(
     return businesses.filter((business) => {
         // Feature: Followup, where verified === true
         if (isFollowup) {
-            if (!isTruthyFlag(business.bverified)) {
+            if (!isTruthyFlag(business.bverified || (business as unknown as Record<string, unknown>).verified)) {
                 return false;
             }
         } else if (isRecent) {

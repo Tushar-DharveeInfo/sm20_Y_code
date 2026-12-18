@@ -186,7 +186,6 @@ const PopupFilterForm: React.FC<IPopupFilterFormProps> = ({
     return (
         <Dialog
             open={isOpen}
-            onClose={() => onClose?.()}
             className={`nz-popup-filter-dialog ${uniqueName}-dialog`}
             maxWidth={maxWidth}
             fullWidth={true}

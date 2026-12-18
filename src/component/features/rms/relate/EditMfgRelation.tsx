@@ -418,7 +418,7 @@ const EditMfgRelation: React.FC<IEditMfgRelationProps> = ({
 
             <Dialog
                 open={relationModal.isOpen}
-                onClose={() => setRelationModal((prev) => ({ ...prev, isOpen: false }))}
+                hideBackdrop={true}
                 maxWidth="xs"
                 fullWidth
                 sx={{

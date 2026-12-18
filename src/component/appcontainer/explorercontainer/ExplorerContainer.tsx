@@ -5,7 +5,7 @@ import { Dialog } from '@mui/material'
 import { Splitter, SplitterPanel, SplitterResizeEndEvent } from 'primereact/splitter'
 import { Key } from 'rc-tree/lib/interface'
 import './ExplorerContainer.css'
-import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums } from '../../constants/Feature';
+import { FeatureQARange, TicketsEnums, RmsEnums, kebabMenuEnums, SettingEnums, ProspectEnums } from '../../constants/Feature';
 // import { FnFindNearestNodeByType } from '../../shared/allcommon/FnFindNearestNodeByType'
 import { useCommonVariableContext } from '../../shared/context/hooks/CommonVariableHooks'
 import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeHooks'
@@ -1187,12 +1187,15 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     const isTicketsTreeFeature =
         explorerContainerProps.featureId === TicketsEnums.RequestsReceived ||
         explorerContainerProps.featureId === TicketsEnums.ApprovedTickets;
+    const isProspectPastOrReviewDeleted =
+        explorerContainerProps.featureId === ProspectEnums.Past ||
+        explorerContainerProps.featureId === ProspectEnums.ReviewDeleted
     // User logic:
     // Root node selected -> + btn with label "Add New Business"
     // Business node selected -> + btn with label "Add New Contact for <selected business name>"
     // Contact node selected -> hide + button
     // Sidebar QA not found -> hide + button completely
-    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isTicketsTreeFeature;
+    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isTicketsTreeFeature && !isProspectPastOrReviewDeleted;
     const addLabel = isRootNode
         ? "Add New Business"
         : selectedBusinessName
@@ -1411,7 +1414,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             />
             <Dialog
                 open={Boolean(profileAddMode)}
-                onClose={() => setProfileAddMode(null)}
                 maxWidth="md"
                 fullWidth
                 sx={{
@@ -1430,6 +1432,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                         overflow: "hidden",
                     },
                 }}
+                hideBackdrop={true}
             >
                 <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
                     {profileAddMode && (

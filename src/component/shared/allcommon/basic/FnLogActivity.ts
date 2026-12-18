@@ -17,6 +17,8 @@ export interface IFormatActivityActorOptions {
     prospects?: IBusinessDoc[];
     contacts?: IContactDoc[];
     authSession?: IUserAuthSession | null;
+    impersonatedUserName?: string;
+    loginUserName?: string;
 }
 
 /**
@@ -42,11 +44,11 @@ export function resolveActivityCname(
     const matched =
         (bidLower
             ? contactSources.find((c) => {
-                  const cBid = String(c?.bid ?? '').trim().toLowerCase();
-                  const cCid = String(c?.cid ?? '').trim().toLowerCase();
-                  const cEmail = String(c?.email ?? '').trim().toLowerCase();
-                  return cBid === bidLower && (cCid === cidLower || cEmail === cidLower);
-              })
+                const cBid = String(c?.bid ?? '').trim().toLowerCase();
+                const cCid = String(c?.cid ?? '').trim().toLowerCase();
+                const cEmail = String(c?.email ?? '').trim().toLowerCase();
+                return cBid === bidLower && (cCid === cidLower || cEmail === cidLower);
+            })
             : undefined) ??
         contactSources.find((c) => {
             const cCid = String(c?.cid ?? '').trim().toLowerCase();
@@ -117,17 +119,48 @@ export function formatActivityCid(
 }
 
 /**
- * Formats `<cid> of <bid>` as `<cid> (<cname>) of <bname>` for activity log messages.
+ * Formats `<cid> of <bid>` as `<cid> (<cname>) of <bname>` for activity log messages,
+ * or `<impersonatedName> (impersonated by <loginUserName>)` when impersonating another user.
  */
 export function formatActivityActor(
     cid?: string,
     bid?: string,
-    options?: IFormatActivityActorOptions
+    options?: IFormatActivityActorOptions,
+    onlyCid?: boolean
 ): string {
+    const auth = options?.authSession;
+    const isImpersonating = Boolean(
+        auth?.email &&
+        auth?.ImpersonatedEmail &&
+        auth.ImpersonatedEmail.trim().toLowerCase() !== auth.email.trim().toLowerCase()
+    );
+    const impersonatedName = String(
+        options?.impersonatedUserName ??
+        auth?.ImpersonatedUser ??
+        auth?.ImpersonatedDetails?.ImpersonatedUser ??
+        auth?.ImpersonatedDetails?.displayName ??
+        auth?.ImpersonatedDetails?.cname ??
+        auth?.ImpersonatedEmail ??
+        ""
+    ).trim();
+    const loginUserName = String(
+        options?.loginUserName ??
+        auth?.displayName ??
+        auth?.username ??
+        auth?.email ??
+        ""
+    ).trim();
+
+    if ((isImpersonating || Boolean(options?.impersonatedUserName?.trim())) && impersonatedName && loginUserName) {
+        return `${impersonatedName} (impersonated by ${loginUserName})`;
+    }
+
     const cidPart = formatActivityCid(cid, bid, options);
     const bidPart = resolveActivityBname(bid, options);
-    if (cidPart && bidPart) {
-        return `${cidPart} of ${bidPart}`;
+    if (onlyCid) {
+        return cidPart;
+    } else if (cidPart && bidPart) {
+        return `${cidPart}`;
     }
     return cidPart || bidPart;
 }

@@ -303,6 +303,7 @@ const SidebarContent = (sidebarProps: ISidebarContent) => {
                 return (
                     <FqaNotes
                         uniqueName="Notes"
+                        featureId={sidebarProps.featureId}
                         hideSearchControl={false}
                         selectedNode={sidebarProps.selectedNode}
                     />

@@ -4,7 +4,7 @@ import type { INote } from '@n20a/libavnotes';
 import '@n20a/libavnotes/style.css';
 import { DateControl } from '@n20a/libform';
 import '@n20a/libform/style.css';
-import { Attach24x24, Bin24x24, Cross, Delete24x24, DeleteBin24x24, Info24x24 } from '@n20a/libicon';
+import { Attach24x24, Cross, Delete24x24, Info24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { handleContainerKeyDown } from '../../../shared/allcommon/basic/FnHandleContainerKeyDown';
 import { IImage } from '../../../shared/allinterface/basic/IImage';
@@ -241,7 +241,7 @@ const Reminder = (reminderProps: IReminder) => {
 	}, [bucketName, baseFolder]);
 
 	const { loading, error, getReminders, reminders, createReminder, updateReminder, deleteReminder } = useReminders();
-	const { upload: uploadRemoteFile, uploading: remoteUploading, progress: uploadProgress, error: remoteUploadError } = useUploadRemoteFile();
+	const { upload: uploadRemoteFile, uploading: remoteUploading } = useUploadRemoteFile();
 	const { downloadSingleFile, downloading } = useFileDownload();
 	const { deleteFiles, deleting } = useFileDelete();
 
@@ -309,7 +309,7 @@ const Reminder = (reminderProps: IReminder) => {
 					const recCid = String(rec.cid ?? '').trim().toLowerCase();
 					return (Boolean(addedBy) && loginIdentifiers.has(addedBy)) || (Boolean(recCid) && loginIdentifiers.has(recCid));
 				});
-			const mapped = filteredRaw.map((item, index) => mapToTodoItem(item, index, userBid, userCid));
+			const mapped = filteredRaw.map((item, index) => mapToTodoItem(item as unknown as Record<string, unknown>, index, userBid, userCid));
 			const sorted = [...mapped].sort((a, b) => parseTodoDate(a) - parseTodoDate(b));
 			setReminderItems(sorted);
 		} else if (reminders === null) {
@@ -690,11 +690,11 @@ const Reminder = (reminderProps: IReminder) => {
 		resetEditor();
 
 		try {
-			const result = await createReminder(newTodoDoc);
+			const result = await createReminder(newTodoDoc as unknown as Parameters<typeof createReminder>[0]);
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} created reminder ${createdId} successfully.`);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}
@@ -771,7 +771,7 @@ const Reminder = (reminderProps: IReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} deleted reminder ${reminderId} successfully.`);
 						} catch (logErr) {
 							console.error('Reminder: createActivityLog failed', logErr);
 						}
@@ -792,7 +792,7 @@ const Reminder = (reminderProps: IReminder) => {
 	};
 
 	// Close reminder: update status to Close and refresh ui
-	const handleCloseTodo = useCallback(async (item: IReminderItem, event?: React.MouseEvent) => {
+	const handleCloseTodo = useCallback(async (item: IReminderItem, event?: React.MouseEvent | React.KeyboardEvent) => {
 		event?.stopPropagation?.();
 		const reminderId = item.id;
 		if (!reminderId) return;
@@ -833,7 +833,7 @@ const Reminder = (reminderProps: IReminder) => {
 			const result = await updateReminder(reminderId, updatedDoc);
 			if (result && result.success !== false) {
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} closed reminder ${reminderId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} closed reminder ${reminderId} successfully.`);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}

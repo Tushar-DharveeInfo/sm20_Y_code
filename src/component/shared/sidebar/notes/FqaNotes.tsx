@@ -20,12 +20,14 @@ import { Image } from '../../basic/image/Image';
 import { Attach24x24, Close24x24, Delete24x24, Info24x24, Mic24x24, Video24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { ISession } from '../../context/allinterface/ISession';
-import { useBusinessNotes, useFileDownload, useFileDelete } from '@n20a/libfsdb';
+import { useBusinessNotes, useFileDownload, useFileDelete, useFirestore } from '@n20a/libfsdb';
+import { FnIsProspectMenuFeature } from '../../allcommon/searchfilter/FnGetClientExplorerAutoFilter';
 import { useUploadRemoteFile } from '../../allcommon/UploadRemoteFileHooks';
 
 
 interface IFqaNotes {
 	uniqueName: string; // A unique identifier for notes
+	featureId?: string;
 	hideSearchControl: boolean;
 	selectedNode: ITreeNode;
 	hideSubHeader?: boolean;
@@ -220,7 +222,70 @@ const FqaNotes = (props: IFqaNotes) => {
 		return `${bucketName}/${baseFolder}/nz-notes-error/tickets/${filename}`;
 	}, [bucketName, baseFolder]);
 
-	const { loading, error, getNotes, notes, deleteNote, createNote, updateNote } = useBusinessNotes(businessId);
+	const isProspect = useMemo(() => {
+		if (FnIsProspectMenuFeature(props.featureId)) return true;
+		const match = String(props.uniqueName ?? '').match(/^feature-notes-(.+)$/i);
+		return match ? FnIsProspectMenuFeature(match[1]) : false;
+	}, [props.featureId, props.uniqueName]);
+
+	const firestore = useFirestore();
+	const businessNotesHook = useBusinessNotes(isProspect ? '' : businessId);
+	const [prospectNotes, setProspectNotes] = useState<any[] | null>(null);
+	const [prospectLoading, setProspectLoading] = useState(false);
+	const [prospectError, setProspectError] = useState<string | null>(null);
+
+	const getProspectNotes = useCallback(async () => {
+		if (!businessId) return [];
+		setProspectLoading(true);
+		setProspectError(null);
+		try {
+			const res = await firestore.queryDocuments({
+				pathSegments: ['prospects', businessId, 'notes'],
+			});
+			const list = (res?.data ?? []) as any[];
+			setProspectNotes(list);
+			return list;
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : 'Failed to load notes';
+			setProspectError(msg);
+			return [];
+		} finally {
+			setProspectLoading(false);
+		}
+	}, [firestore, businessId]);
+
+	const createProspectNote = useCallback(async (data: Parameters<typeof businessNotesHook.createNote>[0]) => {
+		if (!businessId) return { success: false, error: 'Missing businessId' };
+		return firestore.createDocument({
+			pathSegments: ['prospects', businessId, 'notes'],
+			data: data as unknown as Record<string, unknown>,
+			allowedKeys: Object.keys(data),
+		});
+	}, [firestore, businessId]);
+
+	const updateProspectNote = useCallback(async (noteId: string, data: Record<string, unknown>) => {
+		if (!businessId || !noteId) return { success: false, error: 'Missing noteId' };
+		return firestore.updateDocument({
+			pathSegments: ['prospects', businessId, 'notes', noteId],
+			data,
+			allowedKeys: Object.keys(data),
+		});
+	}, [firestore, businessId]);
+
+	const deleteProspectNote = useCallback(async (noteId: string) => {
+		if (!businessId || !noteId) return { success: false, error: 'Missing noteId' };
+		return firestore.deleteDocument({
+			pathSegments: ['prospects', businessId, 'notes', noteId],
+		});
+	}, [firestore, businessId]);
+
+	const loading = isProspect ? prospectLoading : businessNotesHook.loading;
+	const error = isProspect ? prospectError : businessNotesHook.error;
+	const getNotes = isProspect ? getProspectNotes : businessNotesHook.getNotes;
+	const notes = isProspect ? prospectNotes : businessNotesHook.notes;
+	const deleteNote = isProspect ? deleteProspectNote : businessNotesHook.deleteNote;
+	const createNote = isProspect ? createProspectNote : businessNotesHook.createNote;
+	const updateNote = isProspect ? updateProspectNote : businessNotesHook.updateNote;
 	const { upload: uploadRemoteFile, uploading: remoteUploading, progress: uploadProgress, error: remoteUploadError } = useUploadRemoteFile();
 	const { downloadSingleFile, downloading } = useFileDownload();
 	const { deleteFiles, deleting } = useFileDelete();
@@ -647,7 +712,7 @@ const FqaNotes = (props: IFqaNotes) => {
 				const result = await updateNote(noteIdToUpdate, updatePayload);
 				if (result && result.success !== false) {
 					try {
-						await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} updated note ${noteIdToUpdate} successfully.`);
+						await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} updated note for ${props.selectedNode.Name} (${noteIdToUpdate}) successfully.`);
 					} catch (logErr) {
 						console.error('FqaNotes: createActivityLog failed', logErr);
 					}
@@ -699,11 +764,11 @@ const FqaNotes = (props: IFqaNotes) => {
 		resetEditor();
 
 		if (businessId && createNote) {
-			const result = await createNote(notePayload as unknown as Record<string, unknown>);
+			const result = await createNote(notePayload as unknown as Parameters<typeof createNote>[0]);
 			if (result && result.success !== false) {
 				const createdId = result.id || noteid;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} created note ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} created note for ${props.selectedNode.Name} (${createdId}) successfully.`);
 				} catch (logErr) {
 					console.error('FqaNotes: createActivityLog failed', logErr);
 				}
@@ -779,7 +844,7 @@ const FqaNotes = (props: IFqaNotes) => {
 						try {
 							const userName = authSession?.displayName || authSession?.username || authSession?.cid || 'User';
 							await createActivityLogRef.current?.(
-								`${formatActivityActor(cid || userName, businessId, { authSession })} removed important flag from note ${noteId} successfully.`
+								`${formatActivityActor(cid || userName, businessId, { authSession })} removed important flag from note  for ${props.selectedNode.Name} (${noteId}) successfully.`
 							);
 						} catch (logErr) {
 							console.error('FqaNotes: createActivityLog failed', logErr);
@@ -876,7 +941,7 @@ const FqaNotes = (props: IFqaNotes) => {
 						const result = await deleteNote(noteid);
 						if (result && result.success !== false) {
 							try {
-								await createActivityLogRef.current?.(`${formatActivityActor(cid, businessId, { authSession })} deleted note ${noteid} successfully.`);
+								await createActivityLogRef.current?.(`${formatActivityActor(cid, businessId, { authSession })} deleted note for ${props.selectedNode.Name} (${noteid}) successfully.`);
 							} catch (logErr) {
 								console.error('FqaNotes: createActivityLog failed', logErr);
 							}

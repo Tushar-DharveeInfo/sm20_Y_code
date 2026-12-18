@@ -461,14 +461,18 @@ const TreeControl = (treeControlProps: ITreeControl) => {
   }), [treeControlProps.uniqueName]);
 
   useEffect(() => {
-    if (!selectedNodeInfo || !treeDivRef.current) return;
+    const targetKey = (selectedKeys && selectedKeys.length > 0 ? selectedKeys[0] : undefined) ?? selectedNodeInfo?.node?.key;
+    if (targetKey == null || !treeDivRef.current) return;
 
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
-        if (selectedNodeInfo?.node?.key != null) {
-          treeRef.current?.scrollTo({ key: selectedNodeInfo.node.key });
+        treeRef.current?.scrollTo({ key: targetKey });
+
+        if (treeControlProps.allowVirtual) {
+          return;
         }
+
         const container = treeDivRef.current;
         if (!container) return;
 
@@ -501,7 +505,7 @@ const TreeControl = (treeControlProps: ITreeControl) => {
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
     };
-  }, [selectedNodeInfo, treeControlProps.treeData]);
+  }, [selectedKeys, selectedNodeInfo, expandedKeys, treeData, treeControlProps.allowVirtual]);
 
   const handleNodeDoubleClick = useCallback((
     e: React.MouseEvent<HTMLSpanElement>,

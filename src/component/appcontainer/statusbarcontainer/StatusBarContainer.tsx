@@ -18,6 +18,7 @@ import { FnSortStatusBarCards } from '../allcommon/FnSortStatusBarCards';
 import { FnParseJsonSafely } from '../allcommon/FnParseJsonSafely';
 import { FnGetLoggedInStatusMessage } from '../allcommon/FnGetLoggedInStatusMessage';
 import { formatActivityCid } from '../../shared/allcommon/basic/FnLogActivity';
+import { NZ_UNAUTHORIZED_EVENT } from '../../shared/allcommon/basic/FnNotifyUnauthorized';
 import { IUserAuthSession } from '../../shared/context/allinterface/IMainApp';
 import { IStatusBarContainer } from '../componentswrappercontainer/ComponentsWrapperContainer';
 
@@ -544,8 +545,7 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
             const isSessionTimeout = FetchDataError.find(
                 (item) =>
                     item.errCode?.toString() === "16" ||
-                    item.errCode?.toString() === "401" ||
-                    isUnauthorizedOrTokenExpiredText(String(item.errString ?? ""))
+                    item.errCode?.toString() === "401"
             );
             if (isSessionTimeout) {
                 triggerTokenExpiredPopup(isSessionTimeout.errString?.trim() || "Invalid or expired token");
@@ -571,6 +571,19 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
             addErrorCard("FetchError", buildCardContent("FetchError", statusBarContent));
         }
     }, [FetchDataError, FetchError, triggerTokenExpiredPopup])
+
+    // Listen for 401 / Unauthorized events emitted by Axios-based Firestore stores
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const onUnauthorized = (ev: Event) => {
+            const detail = (ev as CustomEvent<string>).detail;
+            triggerTokenExpiredPopup(detail || "Your session has expired (401 Unauthorized)");
+        };
+        window.addEventListener(NZ_UNAUTHORIZED_EVENT, onUnauthorized);
+        return () => {
+            window.removeEventListener(NZ_UNAUTHORIZED_EVENT, onUnauthorized);
+        };
+    }, [triggerTokenExpiredPopup]);
 
     // Intercepts global fetch calls to catch 401 Unauthorized / expired-token responses anywhere in the app.
     useEffect(() => {

@@ -2783,13 +2783,13 @@ const Manufacturer = (props: IManufacturerProps) => {
                     minSize={25}
                     className="nz-d-flex-column nz-mfg-detail-pane"
                 >
-                    <div className="nz-sub-header nz-d-flex-row nz-align-center">
+                    {/* <div className="nz-sub-header nz-d-flex-row nz-align-center">
                         <Label
                             uniqueName={`${uniqueName}-selection`}
                             label={selectedNodeName}
                             fontWeight="bold"
                         />
-                    </div>
+                    </div> */}
                     <div className="nz-mfg-detail-body">
                         {formMode === 'device' && SelectedEqid ? (
                             <RmsEqidDevicePane

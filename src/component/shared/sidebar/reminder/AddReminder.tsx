@@ -313,7 +313,7 @@ const AddReminder = (props: IAddReminder) => {
 	// Filter and sort reminders for selected bid / cid
 	useEffect(() => {
 		if (Array.isArray(reminders)) {
-			const mapped = reminders.map((item, index) => mapToTodoItem(item, index, userBid, userCid));
+			const mapped = reminders.map((item, index) => mapToTodoItem(item as unknown as Record<string, unknown>, index, userBid, userCid));
 			// Filter by selected bid / cid if available
 			const filtered = mapped.filter((item) => {
 				if (selectedBid && selectedCid) {
@@ -653,7 +653,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder for ${props.selectedNode?.Name} (${reminderId}) successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -700,11 +700,11 @@ const AddReminder = (props: IAddReminder) => {
 		resetEditor();
 
 		try {
-			const result = await createReminder(newTodoDoc);
+			const result = await createReminder(newTodoDoc as unknown as Parameters<typeof createReminder>[0]);
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder for ${props.selectedNode?.Name} (${createdId}) successfully.`);
 				} catch (logErr) {
 					console.error('AddReminder: createActivityLog failed', logErr);
 				}
@@ -764,7 +764,7 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(`${formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder for ${props.selectedNode?.Name} (${reminderId}) successfully.`);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
