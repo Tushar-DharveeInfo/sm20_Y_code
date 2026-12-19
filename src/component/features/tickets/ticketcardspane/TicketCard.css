@@ -213,13 +213,15 @@
     transform: none;
 }
 
-/* Completed ticket card background */
+/* Completed ticket card background (theme-aware for both light and dark modes) */
 .nz-dynamic-card.nz-ticket-card-completed:not(.nz-dynamic-selected-card) {
-    background-color: #e8f5e9;
+    background-color: rgba(40, 167, 69, 0.14);
+    background-color: color-mix(in srgb, #28a745 14%, var(--bgfeaturepane1, #ffffff));
 }
 
 .nz-dynamic-card.nz-ticket-card-completed:not(.nz-dynamic-selected-card):hover {
-    background-color: #d7eed9;
+    background-color: rgba(40, 167, 69, 0.22);
+    background-color: color-mix(in srgb, #28a745 22%, var(--bgfeaturepane1, #ffffff));
 }
 
 .nz-ticket-status-label {

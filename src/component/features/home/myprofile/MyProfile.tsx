@@ -10,6 +10,7 @@ import { IContactDoc, useContacts } from '@n20a/libfsdb'
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer'
 import { FnHideShowSaveIconForForm } from '../../../shared/allcommon/basic/FnHideShowSaveIconForForm'
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity'
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages'
 
 interface IMyProfile {
     uniqueName: string;//uniqueName for the control and required
@@ -182,7 +183,7 @@ const MyProfile = (myProfileProps: IMyProfile) => {
                         contacts,
                         authSession: mainAppContext.authSession,
                     });
-                    await mainAppContext.createActivityLog?.(`${actor} updated profile successfully.`);
+                    await mainAppContext.createActivityLog?.(ActivityLogMessages.profile.updated({ actor }));
                 } catch (logErr) {
                     console.error("MyProfile: createActivityLog failed", logErr);
                 }

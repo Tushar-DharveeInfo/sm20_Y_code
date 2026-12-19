@@ -4,6 +4,7 @@ import { getRuntimeConfig, signOut } from "@n20a/libauth";
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer.tsx';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import { useSessionContext } from '../../../shared/context/hooks/SessionHooks';
 interface ISignout {
   uniqueName: string;//unique identifier for the control
@@ -61,7 +62,7 @@ function Signout(signoutprops: ISignout) {
       const actor = formatActivityActor(mainAppContext.authSession.cid, mainAppContext.authSession.bid, {
         authSession: mainAppContext.authSession,
       });
-      const message = `${actor} logged out  successfully.`;
+      const message = ActivityLogMessages.auth.loggedOut({ actor });
       await mainAppContext.createActivityLog(message);
 
       if (openSessions?.length) {

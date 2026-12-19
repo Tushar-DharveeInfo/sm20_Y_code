@@ -54,5 +54,44 @@ const getNZUsers = async (): Promise<TenantUser[]> => {
     return payload.result.users ?? [];
 };
 
-export { getNZUsers };
+export interface SalesExecutiveOption {
+    label: string;
+    value: string;
+}
+
+/**
+ * Fetches tenant users from `getNZUsers` and returns options for active users
+ * whose `toolboxRole` (top-level or in `customClaims`) is `'se'` (Sales Executive).
+ */
+const getSalesExecutiveOptions = async (): Promise<SalesExecutiveOption[]> => {
+    const users = await getNZUsers();
+    const seen = new Set<string>();
+    const options: SalesExecutiveOption[] = [];
+
+    for (const user of users) {
+        if (user.disabled) continue;
+        const claims = user.customClaims as Record<string, unknown> | undefined;
+        const role = String(user.toolboxRole ?? claims?.toolboxRole ?? '').trim().toLowerCase();
+        if (role !== 'se') continue;
+
+        const displayName = String(user.displayName ?? '').trim();
+        const email = String(user.email ?? '').trim();
+        const value = displayName || email;
+        if (!value) continue;
+
+        const dedupKey = value.toLowerCase();
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+
+        const label = displayName && email && displayName.toLowerCase() !== email.toLowerCase()
+            ? `${displayName} (${email})`
+            : value;
+
+        options.push({ label, value });
+    }
+
+    return options.sort((a, b) => a.label.localeCompare(b.label));
+};
+
+export { getNZUsers, getSalesExecutiveOptions };
 export type { TenantUser };

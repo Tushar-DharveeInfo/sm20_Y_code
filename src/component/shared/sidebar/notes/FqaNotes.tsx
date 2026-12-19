@@ -12,6 +12,7 @@ import { FilterKeywordControl } from '../../searchfilter/filterkeywordcontrol/Fi
 import { FnConvertTimestampToDate, FnParseTimestampToISO } from '../../../appcontainer/allcommon/FnConvertTimestampToDate';
 import { FnGetSessionVariableFromStorage } from '../../allcommon/basic/FnGetSessionVariableFromStorage';
 import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormContainer';
 import { ActionImage } from '../../basic/actionimage/ActionImage';
@@ -712,7 +713,13 @@ const FqaNotes = (props: IFqaNotes) => {
 				const result = await updateNote(noteIdToUpdate, updatePayload);
 				if (result && result.success !== false) {
 					try {
-						await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} updated note for ${props.selectedNode.Name} (${noteIdToUpdate}) successfully.`);
+						await createActivityLogRef.current?.(
+							ActivityLogMessages.notes.updatedForTarget({
+								actor: formatActivityActor(cid || userName, businessId, { authSession }),
+								targetName: props.selectedNode.Name,
+								noteId: noteIdToUpdate,
+							})
+						);
 					} catch (logErr) {
 						console.error('FqaNotes: createActivityLog failed', logErr);
 					}
@@ -768,7 +775,13 @@ const FqaNotes = (props: IFqaNotes) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || noteid;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(cid || userName, businessId, { authSession })} created note for ${props.selectedNode.Name} (${createdId}) successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.notes.createdForTarget({
+							actor: formatActivityActor(cid || userName, businessId, { authSession }),
+							targetName: props.selectedNode.Name,
+							noteId: createdId,
+						})
+					);
 				} catch (logErr) {
 					console.error('FqaNotes: createActivityLog failed', logErr);
 				}
@@ -844,7 +857,11 @@ const FqaNotes = (props: IFqaNotes) => {
 						try {
 							const userName = authSession?.displayName || authSession?.username || authSession?.cid || 'User';
 							await createActivityLogRef.current?.(
-								`${formatActivityActor(cid || userName, businessId, { authSession })} removed important flag from note  for ${props.selectedNode.Name} (${noteId}) successfully.`
+								ActivityLogMessages.notes.importantRemovedForTarget({
+									actor: formatActivityActor(cid || userName, businessId, { authSession }),
+									targetName: props.selectedNode.Name,
+									noteId,
+								})
 							);
 						} catch (logErr) {
 							console.error('FqaNotes: createActivityLog failed', logErr);
@@ -941,7 +958,13 @@ const FqaNotes = (props: IFqaNotes) => {
 						const result = await deleteNote(noteid);
 						if (result && result.success !== false) {
 							try {
-								await createActivityLogRef.current?.(`${formatActivityActor(cid, businessId, { authSession })} deleted note for ${props.selectedNode.Name} (${noteid}) successfully.`);
+								await createActivityLogRef.current?.(
+									ActivityLogMessages.notes.deletedForTarget({
+										actor: formatActivityActor(cid, businessId, { authSession }),
+										targetName: props.selectedNode.Name,
+										noteId: noteid,
+									})
+								);
 							} catch (logErr) {
 								console.error('FqaNotes: createActivityLog failed', logErr);
 							}
@@ -1166,7 +1189,7 @@ const FqaNotes = (props: IFqaNotes) => {
 					)}
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
 						{loading && (
-							<div className="nz-notes-loading" style={{ padding: '10px', textAlign: 'center' }}>
+							<div className="nz-notes-loading" style={{ padding: '10px' }}>
 								<Label uniqueName="notes-loading" label="Loading notes..." />
 							</div>
 						)}

@@ -32,7 +32,9 @@ const pdfViewerStyle: CSSProperties = {
 const pdfStatusStyle: CSSProperties = {
   display: 'flex',
   alignItems: 'center',
-  justifyContent: 'center',
+  justifyContent: 'flex-start',
+  width: '100%',
+  height: '100%',
   color: '#555',
   fontSize: '0.9rem',
   padding: '1.25rem',

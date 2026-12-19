@@ -13,6 +13,7 @@ import { useSessionContext } from '../../shared/context/hooks/SessionHooks'
 import { useStatusBarContext } from '../../shared/context/hooks/StatusBarHooks'
 import { useFirestore } from '@n20a/libfsdb'
 import { formatActivityCid, resolveActivityBname } from '../../shared/allcommon/basic/FnLogActivity'
+import { ActivityLogMessages } from '../../shared/allcommon/basic/ActivityLogMessages'
 import { ISession } from '../../shared/context/allinterface/ISession'
 import { IFeatureItem } from '../../shared/context/allinterface/IMainApp'
 import { IMenuItem } from '../../shared/allinterface/menu/IMainMenu'
@@ -70,7 +71,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     const [isConfirmOpen, setIsConfirmOpen] = useState<boolean>(false);
     const [pendingStatusUpdate, setPendingStatusUpdate] = useState<{
         targetNode: ITreeNode;
-        action: 'unapproved' | 'block' | 'delete';
+        action: 'unapproved' | 'block' | 'unblock' | 'delete';
     } | null>(null);
     const [pendingPermanentDelete, setPendingPermanentDelete] = useState<{
         type: 'contact' | 'business';
@@ -418,16 +419,19 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             };
             const bnameDisplay = resolveActivityBname(bid, actorOpts);
             const cidDisplay = formatActivityCid(cid, bid, actorOpts);
-            const message = nodeType === 'contact'
-                ? `Status changed to [${action}] for contact: ${cidDisplay} of business: ${bnameDisplay}`
-                : `Status changed to [${action}] for business: ${bnameDisplay}`;
+            const message = ActivityLogMessages.business.statusChanged({
+                action,
+                nodeType,
+                bidDisplay: bnameDisplay,
+                cidDisplay,
+            });
             await mainAppContext.createActivityLog?.(message);
         } catch (err) {
             console.warn('createStatusChangeLog failed:', err);
         }
     };
 
-    const performStatusUpdate = async (targetNode: ITreeNode, action: 'unapproved' | 'block' | 'delete') => {
+    const performStatusUpdate = async (targetNode: ITreeNode, action: 'unapproved' | 'block' | 'unblock' | 'delete') => {
         statusBarContext?.setIsLoading?.(true);
         statusBarContext?.setLoadingLabel?.('Loading...');
 
@@ -526,31 +530,38 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                         smDataContext.updateDataset("businesses", nextBusinesses);
                     }
                 }
-            } else if (action === 'block') {
+            } else if (action === 'block' || action === 'unblock' || action === 'delete') {
+                const statusConfig = {
+                    block: { nextStatus: 'Blocked', verb: 'block' },
+                    unblock: { nextStatus: 'Active', verb: 'unblock' },
+                    delete: { nextStatus: 'deleted', verb: 'delete' },
+                }[action];
+                const { nextStatus, verb } = statusConfig;
+
                 if (isContact) {
                     try {
                         const res = await updateContactDocByCid(
                             parentBid,
                             cid,
-                            { status: "Blocked" },
+                            { status: nextStatus },
                             ['status']
                         );
                         if (res && (res as { success?: boolean; error?: string }).success === false) {
-                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to block contact']);
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? `Failed to ${verb} contact`]);
                             return;
                         }
                     } catch (e) {
-                        console.warn("firestore updateDocument contact Blocked failed:", e);
-                        statusBarContext?.setFetchError?.(['Failed to block contact']);
+                        console.warn(`firestore updateDocument contact ${nextStatus} failed:`, e);
+                        statusBarContext?.setFetchError?.([`Failed to ${verb} contact`]);
                         return;
                     }
-                    targetNode.status = "Blocked";
-                    targetNode.NodeState = "Blocked";
-                    targetNode.Description = "Blocked";
+                    targetNode.status = nextStatus;
+                    targetNode.NodeState = nextStatus;
+                    targetNode.Description = nextStatus;
                     if (smDataContext.datasets?.contacts) {
                         const nextContacts = smDataContext.datasets.contacts.map((c) =>
                             String(c.cid).toLowerCase() === cid.toLowerCase()
-                                ? { ...c, status: "Blocked" }
+                                ? { ...c, status: nextStatus }
                                 : c
                         );
                         smDataContext.updateDataset("contacts", nextContacts);
@@ -560,83 +571,25 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     try {
                         const res = await firestore.updateDocument({
                             pathSegments: ['businesses', bid],
-                            data: { status: "Blocked" },
+                            data: { status: nextStatus },
                             allowedKeys: ['status'],
                         });
                         if (res && (res as { success?: boolean; error?: string }).success === false) {
-                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to block business']);
+                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? `Failed to ${verb} business`]);
                             return;
                         }
                     } catch (e) {
-                        console.warn("firestore updateDocument business Blocked failed:", e);
-                        statusBarContext?.setFetchError?.(['Failed to block business']);
+                        console.warn(`firestore updateDocument business ${nextStatus} failed:`, e);
+                        statusBarContext?.setFetchError?.([`Failed to ${verb} business`]);
                         return;
                     }
-                    targetNode.status = "Blocked";
-                    targetNode.NodeState = "Blocked";
-                    targetNode.Description = "Blocked";
+                    targetNode.status = nextStatus;
+                    targetNode.NodeState = nextStatus;
+                    targetNode.Description = nextStatus;
                     if (smDataContext.datasets?.businesses) {
                         const nextBusinesses = smDataContext.datasets.businesses.map((b) =>
                             String(b.bid).toLowerCase() === bid.toLowerCase()
-                                ? { ...b, status: "Blocked" }
-                                : b
-                        );
-                        smDataContext.updateDataset("businesses", nextBusinesses);
-                    }
-                }
-            } else if (action === 'delete') {
-                if (isContact) {
-                    try {
-                        const res = await updateContactDocByCid(
-                            parentBid,
-                            cid,
-                            { status: "deleted" },
-                            ['status']
-                        );
-                        if (res && (res as { success?: boolean; error?: string }).success === false) {
-                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to delete contact']);
-                            return;
-                        }
-                    } catch (e) {
-                        console.warn("firestore updateDocument contact deleted failed:", e);
-                        statusBarContext?.setFetchError?.(['Failed to delete contact']);
-                        return;
-                    }
-                    targetNode.status = "deleted";
-                    targetNode.NodeState = "deleted";
-                    targetNode.Description = "deleted";
-                    if (smDataContext.datasets?.contacts) {
-                        const nextContacts = smDataContext.datasets.contacts.map((c) =>
-                            String(c.cid).toLowerCase() === cid.toLowerCase()
-                                ? { ...c, status: "deleted" }
-                                : c
-                        );
-                        smDataContext.updateDataset("contacts", nextContacts);
-                    }
-                } else {
-                    const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
-                    try {
-                        const res = await firestore.updateDocument({
-                            pathSegments: ['businesses', bid],
-                            data: { status: "deleted" },
-                            allowedKeys: ['status'],
-                        });
-                        if (res && (res as { success?: boolean; error?: string }).success === false) {
-                            statusBarContext?.setFetchError?.([(res as { error?: string }).error ?? 'Failed to delete business']);
-                            return;
-                        }
-                    } catch (e) {
-                        console.warn("firestore updateDocument business deleted failed:", e);
-                        statusBarContext?.setFetchError?.(['Failed to delete business']);
-                        return;
-                    }
-                    targetNode.status = "deleted";
-                    targetNode.NodeState = "deleted";
-                    targetNode.Description = "deleted";
-                    if (smDataContext.datasets?.businesses) {
-                        const nextBusinesses = smDataContext.datasets.businesses.map((b) =>
-                            String(b.bid).toLowerCase() === bid.toLowerCase()
-                                ? { ...b, status: "deleted" }
+                                ? { ...b, status: nextStatus }
                                 : b
                         );
                         smDataContext.updateDataset("businesses", nextBusinesses);
@@ -1031,6 +984,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
 
         const isUnapproved = label === kebabMenuEnums.Unapprove || label === kebabMenuEnums.Unapproved;
         const isBlock = label === kebabMenuEnums.Block || label === kebabMenuEnums.Blocked;
+        const isUnblock = label === kebabMenuEnums.UnBlock || label === kebabMenuEnums.UnBlocked;
         const isDelete = label === kebabMenuEnums.Delete || label === kebabMenuEnums.Deleted;
         const isServices = label === kebabMenuEnums.Services || alias === 'service';
         const isCopy = label === kebabMenuEnums.Copy;
@@ -1121,10 +1075,10 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             }
         }
 
-        if (isUnapproved || isBlock || isDelete) {
+        if (isUnapproved || isBlock || isUnblock || isDelete) {
             if (!targetNode) return;
 
-            const action = isUnapproved ? 'unapproved' : (isBlock ? 'block' : 'delete');
+            const action = isUnapproved ? 'unapproved' : (isBlock ? 'block' : (isUnblock ? 'unblock' : 'delete'));
             const isContactTarget = Boolean(
                 targetNode.NodeType?.toLowerCase() === 'contact' ||
                 targetNode.treetype?.toLowerCase() === 'contact' ||
@@ -1140,7 +1094,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 targetNode.NodeEntID ||
                 ''
             ).trim();
-            const actionVerb = isUnapproved ? 'unapprove' : (isBlock ? 'block' : 'delete');
+            const actionVerb = isUnapproved ? 'unapprove' : (isBlock ? 'block' : (isUnblock ? 'unblock' : 'delete'));
             const targetDesc = nodeName ? `${entityLabel} "${nodeName}"` : entityLabel;
 
             setPendingStatusUpdate({ targetNode, action });

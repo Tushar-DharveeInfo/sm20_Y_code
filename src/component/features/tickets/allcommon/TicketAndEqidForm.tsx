@@ -358,7 +358,7 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
                 />
                 {eqidRecord && (
                     isLoadingEqidDetails ? (
-                        <div style={{ padding: '12px' }}>
+                        <div className="nz-wh-100 nz-d-flex-hv-left" style={{ padding: '12px' }}>
                             <Label uniqueName={`${uniqueName}-eqid-loading`} label="Loading EQID details..." />
                         </div>
                     ) : (

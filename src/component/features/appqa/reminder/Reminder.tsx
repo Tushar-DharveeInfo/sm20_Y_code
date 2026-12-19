@@ -21,6 +21,7 @@ import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../../shared/allcommon/UploadRemoteFileHooks';
 import { useReminderMetaLabel } from '../../../shared/allcommon/dataset/ContactsDataStore';
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 
 interface IReminder {
 	uniqueName: string;
@@ -643,7 +644,12 @@ const Reminder = (reminderProps: IReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession })} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.updated({
+									actor: formatActivityActor(userCid || noteby, userBid, { authSession }),
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('Reminder: createActivityLog failed', logErr);
 						}
@@ -694,7 +700,12 @@ const Reminder = (reminderProps: IReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.reminders.created({
+							actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
+							reminderId: createdId,
+						})
+					);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}
@@ -771,7 +782,12 @@ const Reminder = (reminderProps: IReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.deleted({
+									actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('Reminder: createActivityLog failed', logErr);
 						}
@@ -833,7 +849,12 @@ const Reminder = (reminderProps: IReminder) => {
 			const result = await updateReminder(reminderId, updatedDoc);
 			if (result && result.success !== false) {
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { authSession }, true)} closed reminder ${reminderId} successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.reminders.closed({
+							actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
+							reminderId,
+						})
+					);
 				} catch (logErr) {
 					console.error('Reminder: createActivityLog failed', logErr);
 				}
@@ -892,7 +913,7 @@ const Reminder = (reminderProps: IReminder) => {
 						/>
 					}
 					w="var(--image-size-2)"
-					tooltip={item.status || 'Info'}
+					tooltip={String(item.status ?? '').trim().toLowerCase().startsWith('close') ? 'Closed' : (item.status || 'Info')}
 				/>
 			</div>
 		);
@@ -915,7 +936,7 @@ const Reminder = (reminderProps: IReminder) => {
 					</div>
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
 						{loading && (
-							<div className="nz-notes-loading" style={{ textAlign: 'center' }}>
+							<div className="nz-notes-loading" style={{ padding: '10px' }}>
 								<Label uniqueName="reminder-loading" label="Loading Reminders..." />
 							</div>
 						)}
@@ -933,7 +954,9 @@ const Reminder = (reminderProps: IReminder) => {
 							const reminderKey = item.id ? item.id : `${item.bid}-${item.cid}-${index}`;
 							const message = item.whattodo ?? '';
 							const isSelected = selectedItem === item || (selectedItem?.id && item.id === selectedItem.id);
-							const isClosed = String(item.status ?? '').trim().toLowerCase() === 'close';
+							const normalizedStatus = String(item.status ?? '').trim().toLowerCase();
+							const isClosed = normalizedStatus === 'close' || normalizedStatus === 'closed';
+							const statusLabel = isClosed ? 'Closed' : (item.status || '');
 							const formattedDueDate = formatDueDateDisplay(item.duedate);
 							return (
 								<div
@@ -966,7 +989,7 @@ const Reminder = (reminderProps: IReminder) => {
 												<ActionImage
 													image={{
 														...closeImage,
-														tooltip: isClosed ? 'Status is Close' : 'Click to Close',
+														tooltip: isClosed ? 'Status is Closed' : 'Click to Close',
 													}}
 													w="var(--node_height)"
 													h="var(--node_height)"
@@ -982,7 +1005,7 @@ const Reminder = (reminderProps: IReminder) => {
 												<div className="nz-note-date">
 													<Label
 														uniqueName={`${reminderProps.uniqueName}-status-${index}`}
-														label={item.status || ''}
+														label={statusLabel}
 													/>
 													{formattedDueDate ? (
 														<span className="nz-reminder-badge-duedate" title={`Due Date: ${formattedDueDate}`}>

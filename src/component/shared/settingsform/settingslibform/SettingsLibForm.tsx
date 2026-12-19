@@ -947,6 +947,7 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
             ...(updatedValuesRef.current ?? {}),
             ...addressFields
         };
+        updatedValuesRef.current = mergedValues;
 
         handleValueChangeExternal?.(mergedValues);
         handleValueChange?.(address.Country, 'country');

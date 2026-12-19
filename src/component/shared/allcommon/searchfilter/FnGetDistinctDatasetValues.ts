@@ -79,12 +79,28 @@ function FnGetDistinctBusinessState(businesses: IBusinessDoc[]) {
     return FnGetDistinctValues(asRows(businesses), "state");
 }
 
+const DEFAULT_CONTACT_TYPES = ["contact", "primary", "representative", "admin", "billing", "technical"];
+const DEFAULT_CONTACT_STATUSES = ["Active", "Inactive"];
+
+function FnMergeDistinctValues(baseline: string[], existing: string[]): string[] {
+    const unique = new Map<string, string>();
+    for (const val of [...baseline, ...existing]) {
+        const trimmed = String(val ?? "").trim();
+        if (!trimmed) continue;
+        const key = trimmed.toLowerCase();
+        if (!unique.has(key)) {
+            unique.set(key, trimmed);
+        }
+    }
+    return [...unique.values()].sort((a, b) => a.localeCompare(b));
+}
+
 function FnGetDistinctContactType(contacts: IContactDoc[]) {
-    return FnGetDistinctValues(asRows(contacts), "contacttype");
+    return FnMergeDistinctValues(DEFAULT_CONTACT_TYPES, FnGetDistinctValues(asRows(contacts), "contacttype"));
 }
 
 function FnGetDistinctContactStatus(contacts: IContactDoc[]) {
-    return FnGetDistinctValues(asRows(contacts), "status");
+    return FnMergeDistinctValues(DEFAULT_CONTACT_STATUSES, FnGetDistinctValues(asRows(contacts), "status"));
 }
 
 function FnGetDistinctContactTag(contacts: IContactDoc[]) {

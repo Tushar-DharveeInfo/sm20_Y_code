@@ -43,7 +43,10 @@
     overflow-y: auto;
 }
 
-.nz-mfg-tree-body-loading {
+.nz-mfg-tree-body-loading,
+.nz-mfg-empty-message {
+    width: 100%;
+    height: 100%;
     display: flex;
     align-items: center;
     justify-content: flex-start;

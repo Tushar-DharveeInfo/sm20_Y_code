@@ -8,6 +8,7 @@ import { useLoadRemoteJson } from '../../../shared/allcommon/LoadRemoteJsonHooks
 import { Label } from '../../../shared/basic/label/Label.tsx'
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks.ts'
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity.ts'
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages.ts'
 
 interface IDownloadFeature {
 	uniqueName: string; // uniqueName for the control and required
@@ -191,7 +192,7 @@ const filteredRecords = records;
         mainContext.authSession?.bid,
         { authSession: mainContext.authSession }
       );
-      const activityMessage = `${actor} downloaded "${localFileName}" to selected folder.`
+      const activityMessage = ActivityLogMessages.faq.downloaded({ actor, fileName: localFileName })
       mainContext.createActivityLog(activityMessage)
       
       // After download, notify the user that the file has been downloaded successfully

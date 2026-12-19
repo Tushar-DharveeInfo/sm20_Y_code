@@ -227,7 +227,7 @@ function findNodeByKey(nodes: IRelateTreeNode[], targetKey: string): IRelateTree
     return null;
 }
 
-const RelateEQID = (props: IRelateEQIDProps) => {
+const RelatedEQIDByMfg = (props: IRelateEQIDProps) => {
     const {
         uniqueName = 'feature-rms-relate-eqid',
         featureId = RmsEnums.RelateEQID,
@@ -900,5 +900,5 @@ const RelateEQID = (props: IRelateEQIDProps) => {
     );
 };
 
-export { RelateEQID };
-export default RelateEQID;
+export { RelatedEQIDByMfg };
+export default RelatedEQIDByMfg;

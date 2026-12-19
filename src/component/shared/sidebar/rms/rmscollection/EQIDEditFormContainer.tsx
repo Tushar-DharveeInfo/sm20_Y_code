@@ -201,17 +201,6 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 .finally(() => {
                     inFlightEqidDetailsRef.current.delete(upperEqid);
                 });
-        } else {
-            void getEQIDDetails(propEqid, true)
-                .then((rows) => {
-                    if (!isActive || !rows || !rows.length) return;
-                    const mapped = mapEqidDetailsRowsToRmsEqid(rows, propEqid, acronymByMfgName);
-                    eqidDetailsCacheRef.current[upperEqid] = mapped;
-                    if (activeRequestedEqidRef.current === upperEqid) {
-                        setFetchedEqidDetails({ eqid: upperEqid, data: mapped });
-                    }
-                })
-                .catch(() => undefined);
         }
 
         return () => {
@@ -258,20 +247,20 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
             const raw = (mfgNameOrKey || '').trim();
             if (!raw) return [];
             const parsed = parseMfgDisplay(raw);
+            const mappedAcronym = acronymByMfgName[parsed.mfgName.toLowerCase()];
+            if (!parsed.acronym && !mappedAcronym && Object.keys(acronymByMfgName).length === 0) {
+                return [];
+            }
             const resolvedAcronym = (
                 parsed.acronym ||
-                acronymByMfgName[parsed.mfgName.toLowerCase()] ||
+                mappedAcronym ||
                 raw
             )
                 .trim()
                 .toUpperCase();
             const cacheKey = resolvedAcronym.toLowerCase();
 
-            if (
-                lastFetchedAllocatedMfgKeyRef.current === cacheKey &&
-                (justLoadedAllocatedKeysRef.current.has(cacheKey) ||
-                    cacheKey in allocatedEqidsByMfgRef.current)
-            ) {
+            if (cacheKey in allocatedEqidsByMfgRef.current) {
                 return allocatedEqidsByMfgRef.current[cacheKey] ?? [];
             }
 
@@ -533,8 +522,12 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 ...(mfg ? { Manufacturer: mfg } : {}),
                 ...(eqTypeVal ? { MfgEQType: eqTypeVal, MfgEqtype: eqTypeVal } : {}),
             };
+            const rawUpdated = updatedRecord as unknown as Record<string, unknown>;
+            const shapeVal = rawUpdated.Shape ?? rawUpdated.ShapeJson ?? [];
+            const connectorVal = rawUpdated.Connector ?? rawUpdated.ConnectorJson ?? [];
+
             onSaveEQID({
-                ...(updatedRecord as unknown as Record<string, unknown>),
+                ...rawUpdated,
                 ...cleanedBasic,
                 ...(updatedRecord.Dimensions || {}),
                 ...(updatedRecord.Weight || {}),
@@ -543,12 +536,12 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 ...(updatedRecord.Temperature || {}),
                 ...(updatedRecord.Rack || {}),
                 ...(updatedRecord.Progress || {}),
-                ...(((updatedRecord as unknown as Record<string, unknown>).Other as Record<string, unknown>) || {}),
+                ...((rawUpdated.Other as Record<string, unknown>) || {}),
                 Basic: cleanedBasic,
-                Shape: updatedRecord.Shape ?? [],
-                ShapeJson: updatedRecord.Shape ?? [],
-                Connector: updatedRecord.Connector ?? [],
-                ConnectorJson: updatedRecord.Connector ?? [],
+                Shape: shapeVal,
+                ShapeJson: shapeVal,
+                Connector: connectorVal,
+                ConnectorJson: connectorVal,
                 URL: updatedRecord.URL ?? [],
                 URLJson: updatedRecord.URL ?? [],
                 ...(eqidVal ? { EQID: eqidVal, eqid: eqidVal } : {}),

@@ -230,6 +230,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
     const isUnapproved = label === kebabMenuEnums.Unapprove || label === kebabMenuEnums.Unapproved;
     const isBlock = label === kebabMenuEnums.Block || label === kebabMenuEnums.Blocked;
+    const isUnblock = label === kebabMenuEnums.UnBlock || label === kebabMenuEnums.UnBlocked;
     const isDelete = label === kebabMenuEnums.Delete || label === kebabMenuEnums.Deleted;
     const isServices = label === kebabMenuEnums.Services || alias === 'service';
     const isCopy = label === kebabMenuEnums.Copy;
@@ -255,7 +256,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       const message = payload?.Tooltip || 'Add Contact';
       alert(message);
     } else if (targetNode) {
-      if (isUnapproved || isBlock || isDelete) {
+      if (isUnapproved || isBlock || isUnblock || isDelete) {
         const isContact = Boolean(
           targetNode.NodeType?.toLowerCase() === "contact" ||
           targetNode.treetype?.toLowerCase() === "contact" ||
@@ -336,61 +337,33 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
               ));
             }
           }
-        } else if (isBlock) {
-          targetNode.status = 'Blocked';
-          targetNode.NodeState = 'Blocked';
-          targetNode.Description = 'Blocked';
+        } else if (isBlock || isUnblock || isDelete) {
+          const nextStatus = isBlock ? 'Blocked' : (isUnblock ? 'Active' : 'deleted');
+          targetNode.status = nextStatus;
+          targetNode.NodeState = nextStatus;
+          targetNode.Description = nextStatus;
           if (isContact) {
             void updateContactDocByCid(
               parentBid,
               cid,
-              { status: 'Blocked' },
+              { status: nextStatus },
               ['status']
-            ).catch((err) => console.warn('firestore updateDocument contact Blocked error:', err));
+            ).catch((err) => console.warn(`firestore updateDocument contact ${nextStatus} error:`, err));
             if (smDataContext.datasets?.contacts) {
               smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
-                String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'Blocked' } : c
+                String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: nextStatus } : c
               ));
             }
           } else {
             const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
             void firestore.updateDocument({
               pathSegments: ['businesses', bid],
-              data: { status: 'Blocked' },
+              data: { status: nextStatus },
               allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument business Blocked error:', err));
+            }).catch((err) => console.warn(`firestore updateDocument business ${nextStatus} error:`, err));
             if (smDataContext.datasets?.businesses) {
               smDataContext.updateDataset('businesses', smDataContext.datasets.businesses.map((b) =>
-                String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, status: 'Blocked' } : b
-              ));
-            }
-          }
-        } else if (isDelete) {
-          targetNode.status = 'deleted';
-          targetNode.NodeState = 'deleted';
-          targetNode.Description = 'deleted';
-          if (isContact) {
-            void updateContactDocByCid(
-              parentBid,
-              cid,
-              { status: 'deleted' },
-              ['status']
-            ).catch((err) => console.warn('firestore updateDocument contact deleted error:', err));
-            if (smDataContext.datasets?.contacts) {
-              smDataContext.updateDataset('contacts', smDataContext.datasets.contacts.map((c) =>
-                String(c.cid).toLowerCase() === cid.toLowerCase() ? { ...c, status: 'deleted' } : c
-              ));
-            }
-          } else {
-            const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
-            void firestore.updateDocument({
-              pathSegments: ['businesses', bid],
-              data: { status: 'deleted' },
-              allowedKeys: ['status'],
-            }).catch((err) => console.warn('firestore updateDocument business deleted error:', err));
-            if (smDataContext.datasets?.businesses) {
-              smDataContext.updateDataset('businesses', smDataContext.datasets.businesses.map((b) =>
-                String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, status: 'deleted' } : b
+                String(b.bid).toLowerCase() === bid.toLowerCase() ? { ...b, status: nextStatus } : b
               ));
             }
           }

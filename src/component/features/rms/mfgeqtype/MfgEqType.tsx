@@ -664,7 +664,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                         style={isLoading && eqtypesList.length === 0 ? undefined : { display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
                     >
                         {isLoading && eqtypesList.length === 0 && (
-                            <Label uniqueName={`${uniqueName}-loading`} label="loading..." />
+                            <Label uniqueName={`${uniqueName}-loading`} label="Loading..." />
                         )}
                         {!isLoading && treeData[0].children.length === 0 && (
                             <div className="nz-no-data-found nz-wh-100 nz-d-flex-hv-left">

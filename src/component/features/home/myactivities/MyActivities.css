@@ -35,8 +35,9 @@
 .nz-activities-status {
     height: 100%;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
     display: flex;
+    padding-left: 12px;
 }
 
 .nz-activities-grid .nz-grid-container-div,

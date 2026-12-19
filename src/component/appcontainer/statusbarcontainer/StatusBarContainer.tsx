@@ -18,7 +18,12 @@ import { FnSortStatusBarCards } from '../allcommon/FnSortStatusBarCards';
 import { FnParseJsonSafely } from '../allcommon/FnParseJsonSafely';
 import { FnGetLoggedInStatusMessage } from '../allcommon/FnGetLoggedInStatusMessage';
 import { formatActivityCid } from '../../shared/allcommon/basic/FnLogActivity';
-import { NZ_UNAUTHORIZED_EVENT } from '../../shared/allcommon/basic/FnNotifyUnauthorized';
+import { ActivityLogMessages } from '../../shared/allcommon/basic/ActivityLogMessages';
+import {
+    NZ_UNAUTHORIZED_EVENT,
+    consumePendingUnauthorizedDetail,
+    installGlobalUnauthorizedInterceptor,
+} from '../../shared/allcommon/basic/FnNotifyUnauthorized';
 import { IUserAuthSession } from '../../shared/context/allinterface/IMainApp';
 import { IStatusBarContainer } from '../componentswrappercontainer/ComponentsWrapperContainer';
 
@@ -184,7 +189,7 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
 
         mainAppContext.setAuthSession(restoredSession);
         void mainAppContext.createActivityLog?.(
-            `${actor} stopped impersonating ${targetLabel}.`
+            ActivityLogMessages.auth.impersonateStopped({ actor, targetLabel })
         );
     }, [authSession, mainAppContext]);
 
@@ -572,9 +577,14 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
         }
     }, [FetchDataError, FetchError, triggerTokenExpiredPopup])
 
-    // Listen for 401 / Unauthorized events emitted by Axios-based Firestore stores
+    // Listen for 401 / Unauthorized events emitted by global fetch/axios interceptors and Firestore stores
     useEffect(() => {
         if (typeof window === "undefined") return;
+        installGlobalUnauthorizedInterceptor();
+        const pendingDetail = consumePendingUnauthorizedDetail();
+        if (pendingDetail) {
+            triggerTokenExpiredPopup(pendingDetail);
+        }
         const onUnauthorized = (ev: Event) => {
             const detail = (ev as CustomEvent<string>).detail;
             triggerTokenExpiredPopup(detail || "Your session has expired (401 Unauthorized)");
@@ -582,51 +592,6 @@ const StatusBarContainer = (statusBarContainerProps: IStatusBarContainer) => {
         window.addEventListener(NZ_UNAUTHORIZED_EVENT, onUnauthorized);
         return () => {
             window.removeEventListener(NZ_UNAUTHORIZED_EVENT, onUnauthorized);
-        };
-    }, [triggerTokenExpiredPopup]);
-
-    // Intercepts global fetch calls to catch 401 Unauthorized / expired-token responses anywhere in the app.
-    useEffect(() => {
-        if (typeof window === "undefined" || typeof window.fetch !== "function") return;
-        const originalFetch = window.fetch.bind(window);
-        window.fetch = async (...args: Parameters<typeof fetch>) => {
-            const response = await originalFetch(...args);
-            if (response.status === 401) {
-                let detail = "Your session has expired (401 Unauthorized)";
-                try {
-                    const bodyText = await response.clone().text();
-                    if (bodyText) {
-                        try {
-                            const parsed = JSON.parse(bodyText) as Record<string, unknown>;
-                            const errMsg =
-                                parsed?.error ??
-                                parsed?.message ??
-                                (parsed?.result as Record<string, unknown> | undefined)?.error;
-                            if (typeof errMsg === "string" && errMsg.trim()) {
-                                detail = errMsg.trim();
-                            }
-                        } catch {
-                            // Ignore non-JSON bodies
-                        }
-                    }
-                } catch {
-                    // Ignore clone/text errors
-                }
-                triggerTokenExpiredPopup(detail);
-            } else if (!response.ok) {
-                try {
-                    const bodyText = await response.clone().text();
-                    if (bodyText && isUnauthorizedOrTokenExpiredText(bodyText)) {
-                        triggerTokenExpiredPopup("Your session has expired (Invalid or expired token)");
-                    }
-                } catch {
-                    // Ignore clone/text errors
-                }
-            }
-            return response;
-        };
-        return () => {
-            window.fetch = originalFetch;
         };
     }, [triggerTokenExpiredPopup]);
 

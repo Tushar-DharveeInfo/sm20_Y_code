@@ -347,6 +347,7 @@ const FnBuildFormElementsFromDataset = (
                         step: step,
                         required: isRequired,
                         nullAllowed: col.NullNotAllowed ? false : true,
+                        allowCustom: col.allowCustom === true,
                         disabled: isReadOnlyControl || isDisabled,
                         onChangedValue: isReadOnlyControl ? undefined : handleControlValueChange,
                         fndisplaycontrolValues: (col.options || col.InputMask) ? async () => {

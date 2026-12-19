@@ -212,14 +212,60 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
 
 
 
+    const isMenuActionAllowedByStatus = (
+        itemLabel: string,
+        rawStatus: unknown,
+        isSettingDeleteFeature = false
+    ): boolean => {
+        const normalizedStatus = String(rawStatus ?? '').trim().toLowerCase();
+        const isNodeBlocked = normalizedStatus === 'blocked' || normalizedStatus === 'block';
+        const isNodeAlreadyDeleted = normalizedStatus === 'deleted' || normalizedStatus === 'tobedeleted';
+
+        if (itemLabel === kebabMenuEnums.Delete) {
+            return isSettingDeleteFeature || !isNodeAlreadyDeleted;
+        }
+        if (itemLabel === kebabMenuEnums.UnBlock || itemLabel === kebabMenuEnums.UnBlocked) {
+            return isNodeBlocked;
+        }
+        if (itemLabel === kebabMenuEnums.Block || itemLabel === kebabMenuEnums.Blocked) {
+            return !isNodeBlocked;
+        }
+        return true;
+    };
+
     const getCheckFunctionAndNodeTypeData = (featureItem: IFeatureItem, activeNode: ITreeNode): boolean => {
         const type = (featureItem.NodeType as string).split(';');
         let isFn = false;
 
         if (type.length) {
-            const NodeTypes = type
-                .map((item) => item.toLowerCase().trim())
-                .filter((item) => !item.startsWith("fn") && !item.startsWith("is"));
+            const tokens = type.map((item) => item.toLowerCase().trim()).filter(Boolean);
+            const fnTokens = tokens.filter((item) => item.startsWith("fn") || item.startsWith("is"));
+            const NodeTypes = tokens.filter((item) => !item.startsWith("fn") && !item.startsWith("is"));
+
+            const nodeStatus = String(activeNode.status ?? activeNode.NodeState ?? '').trim().toLowerCase();
+            const isNodeBlocked = nodeStatus === 'blocked' || nodeStatus === 'block';
+            if (
+                fnTokens.some((t) =>
+                    t === 'fnisblocked' ||
+                    t === 'isblocked' ||
+                    t === 'fnblocked' ||
+                    t === 'fnisnodeblocked' ||
+                    t === 'fnnodeblocked'
+                ) &&
+                !isNodeBlocked
+            ) {
+                return false;
+            }
+            if (
+                fnTokens.some((t) =>
+                    t === 'fnisnotblocked' ||
+                    t === 'isnotblocked' ||
+                    t === 'fnnotblocked'
+                ) &&
+                isNodeBlocked
+            ) {
+                return false;
+            }
 
             const currentNodeType = String(activeNode.NodeType ?? "").toLowerCase();
             const isContactNode = Boolean(
@@ -235,6 +281,8 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
                 ) {
                     isFn = true;
                 }
+            } else if (fnTokens.length > 0) {
+                isFn = true;
             }
         }
         return isFn;
@@ -278,21 +326,14 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
                 const itemNodeType = (item.NodeType ?? "").trim();
 
                 // [Setting] Delete (920): always show Delete — tree only shows deleted nodes.
-                // Regular features: suppress Delete when node is already deleted.
-                const isDeleteAction = itemLabel === kebabMenuEnums.Delete;
-                const nodeStatus = String(activeNode.status ?? activeNode.NodeState ?? '').trim().toLowerCase();
-                const isNodeAlreadyDeleted = nodeStatus === 'deleted' || nodeStatus === 'tobedeleted';
-
-                if (isDeleteAction) {
-                    if (isSettingDeleteFeature) {
-                        // feature 920: always offer Delete (tree already filters to deleted nodes)
-                        menu.push(item);
-                        return;
-                    }
-                    // regular features: suppress Delete when node is already deleted
-                    if (isNodeAlreadyDeleted) {
-                        return;
-                    }
+                // Regular features: suppress Delete when deleted; show UnBlock only when blocked (and hide Block when blocked).
+                const nodeStatus = activeNode.status ?? activeNode.NodeState;
+                if (!isMenuActionAllowedByStatus(itemLabel, nodeStatus, isSettingDeleteFeature)) {
+                    return;
+                }
+                if (itemLabel === kebabMenuEnums.Delete && isSettingDeleteFeature) {
+                    menu.push(item);
+                    return;
                 }
 
                 if (!itemNodeType) {
@@ -352,12 +393,8 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
         nodeMenuProps.featureData.forEach((item) => {
             if (item.MenuID === nodeMenuProps.featureId && item._Feature && (item._Feature as number) > KebabMenuRange.MIN && item.Label !== "") {
                 const itemLabel = String(item.Label ?? "").trim().toLowerCase();
-                const itemNodeType = (item.NodeType ?? "").trim();
-                const isDeleteAction = itemLabel === kebabMenuEnums.Delete;
-                const rowStatus = String(selectedRow?.status ?? selectedRow?.NodeState ?? '').trim().toLowerCase();
-                const isRowAlreadyDeleted = rowStatus === 'deleted' || rowStatus === 'tobedeleted';
-
-                if (isDeleteAction && isRowAlreadyDeleted) {
+                const rowStatus = selectedRow?.status ?? selectedRow?.NodeState;
+                if (!isMenuActionAllowedByStatus(itemLabel, rowStatus)) {
                     return;
                 }
 

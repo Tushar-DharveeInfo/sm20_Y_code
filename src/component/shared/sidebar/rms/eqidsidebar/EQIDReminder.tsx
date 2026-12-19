@@ -19,6 +19,7 @@ import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../../allcommon/UploadRemoteFileHooks';
 import { useReminderMetaLabel } from '../../../allcommon/dataset/ContactsDataStore';
 import { formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../allcommon/basic/ActivityLogMessages';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks';
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
@@ -589,7 +590,12 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.updated({
+									actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('FqaEqidReminder: createActivityLog failed', logErr);
 						}
@@ -641,7 +647,12 @@ const EQIDReminder = (props: IEQIDReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder ${createdId} successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.reminders.created({
+							actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+							reminderId: createdId,
+						})
+					);
 				} catch (logErr) {
 					console.error('FqaEqidReminder: createActivityLog failed', logErr);
 				}
@@ -718,7 +729,12 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder ${reminderId} successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.deleted({
+									actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('FqaEqidReminder: createActivityLog failed', logErr);
 						}
@@ -772,7 +788,12 @@ const EQIDReminder = (props: IEQIDReminder) => {
 			const result = await updateReminder(reminderId, updatedDoc);
 			if (result && result.success !== false) {
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} closed reminder ${reminderId} successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.reminders.closed({
+							actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+							reminderId,
+						})
+					);
 				} catch (logErr) {
 					console.error('FqaEqidReminder: createActivityLog failed', logErr);
 				}
@@ -829,7 +850,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 						/>
 					}
 					w="var(--image-size-2)"
-					tooltip={item.status || 'Info'}
+					tooltip={String(item.status ?? '').trim().toLowerCase().startsWith('close') ? 'Closed' : (item.status || 'Info')}
 				/>
 			</div>
 		);
@@ -853,7 +874,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 					</div>
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
 						{loading && (
-							<div className="nz-notes-loading" style={{ padding: '10px', textAlign: 'center' }}>
+							<div className="nz-notes-loading" style={{ padding: '10px' }}>
 								<Label uniqueName="reminder-loading" label="Loading reminders..." />
 							</div>
 						)}
@@ -871,7 +892,9 @@ const EQIDReminder = (props: IEQIDReminder) => {
 							const reminderKey = item.id ? item.id : `${item.bid}-${item.cid}-${index}`;
 							const message = messageWithoutBoundEqid(item.whattodo ?? '');
 							const isSelected = selectedItem === item || (selectedItem?.id && item.id === selectedItem.id);
-							const isClosed = String(item.status ?? '').trim().toLowerCase() === 'close';
+							const normalizedStatus = String(item.status ?? '').trim().toLowerCase();
+							const isClosed = normalizedStatus === 'close' || normalizedStatus === 'closed';
+							const statusLabel = isClosed ? 'Closed' : (item.status || '');
 							return (
 								<div
 									className={`nz-node-list-box${isSelected ? ' nz-node-list-box-selected' : ''}`}
@@ -904,7 +927,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 													<ActionImage
 														image={{
 															...closeImage,
-															tooltip: isClosed ? 'Status is Close' : 'Click to Close',
+															tooltip: isClosed ? 'Status is Closed' : 'Click to Close',
 														}}
 														w="var(--node_height)"
 														h="var(--node_height)"
@@ -921,7 +944,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 												<div className="nz-note-date">
 													<Label
 														uniqueName={`${uniqueName}-status-${index}`}
-														label={item.status || ''}
+														label={statusLabel}
 													/>
 												</div>
 												<div className="nz-note-user">

@@ -248,7 +248,7 @@ const buildEditTextPropertyFormFromRecord = (
     const keys = Object.keys(record);
     const visibleKeys = keys.filter((key) => {
         const lowerKey = key.toLowerCase();
-        return lowerKey !== "bid" && lowerKey !== "cid";
+        return lowerKey !== "bid" && lowerKey !== "cid" && lowerKey !== "bname";
     });
 
     const properties = visibleKeys.map((key, index) => {
@@ -365,8 +365,12 @@ const resolveBusinessFallback = (node: ITreeNode, entId: string): Record<string,
     status: String(node.Description ?? node.status ?? "Active"),
     verified: Boolean(node.IsAuthorized ?? node.verified ?? false),
     salesexec: String(node.salesexec ?? node.salesExec ?? ""),
-    country: String(node.country ?? ""),
-    state: String(node.state ?? ""),
+    address1: String(node.address1 ?? node.address_street ?? ""),
+    address2: String(node.address2 ?? node.address_line2 ?? ""),
+    city: String(node.city ?? node.address_city ?? ""),
+    country: String(node.country ?? node.address_country ?? ""),
+    state: String(node.state ?? node.address_state ?? ""),
+    zip: String(node.zip ?? node.address_zip ?? ""),
     daysnoticeperiod: Number(node.daysnoticeperiod ?? node.daysNoticePeriod ?? 0),
     mmfinyear: Number(node.mmfinyear ?? node.mmFinYear ?? 0),
     relatedbids: node.relatedbids ?? node.relatedBids ?? [],
@@ -384,6 +388,7 @@ const resolveContactFallback = (node: ITreeNode, entId: string): Record<string, 
     email: String(node.email ?? ""),
     phone: String(node.phone ?? node.phone1 ?? ""),
     address1: String(node.address1 ?? node.address_street ?? ""),
+    address2: String(node.address2 ?? node.address_line2 ?? ""),
     city: String(node.city ?? node.address_city ?? ""),
     state: String(node.state ?? node.address_state ?? ""),
     zip: String(node.zip ?? node.address_zip ?? ""),

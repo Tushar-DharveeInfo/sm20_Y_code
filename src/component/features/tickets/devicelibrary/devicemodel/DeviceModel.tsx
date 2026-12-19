@@ -1512,7 +1512,7 @@ const DeviceModel = (props: IDeviceModel) => {
 									handeleValueChangeForForm={handleValueChangeForForm}
 									searchText={searchText} />}
 							</div>
-							<div className={`nz-search-tab ${leftPaneSelectedTab === deviceModelTabs.Result ? "nz-display-block" : "nz-display-none"}`}>
+							<div className={`nz-search-tab nz-search-tab-container ${leftPaneSelectedTab === deviceModelTabs.Result ? "nz-display-flex" : "nz-display-none"}`}>
 								{disableFromWhileSearching ?
 									<div className='nz-result-pane-loading'>
 										<Label uniqueName={'Loading'} label={'Loading...'} />

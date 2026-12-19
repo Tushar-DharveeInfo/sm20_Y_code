@@ -20,6 +20,11 @@
     height: 100% !important;
 }
 
+.nz-display-flex {
+    display: flex !important;
+    height: 100% !important;
+}
+
 .nz-tabs-output-container {
     display: flex;
     flex-direction: column;
@@ -163,4 +168,10 @@
 
 .nz-tabs-container {
     position: relative;
+}
+
+.nz-search-tab-container {
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden;
 }

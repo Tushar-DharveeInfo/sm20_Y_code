@@ -119,16 +119,17 @@ const toFormValue = (value: unknown): string | number | boolean | null => {
  */
 const buildEditTextPropertyFormFromRecord = (
     record: Record<string, unknown>,
-    options?: {
+    formOptions?: {
         tableName?: string;
         tableLabel?: string;
         entityName?: string;
         businessTypeOptions?: Array<{ label: string; value: string }>;
+        salesExecutiveOptions?: Array<{ label: string; value: string }>;
     }
 ): IPropertyFormPackage => {
-    const entityName = options?.entityName || "Business";
-    const tableName = options?.tableName || `_${entityName}`;
-    const tableLabel = options?.tableLabel || entityName;
+    const entityName = formOptions?.entityName || "Business";
+    const tableName = formOptions?.tableName || `_${entityName}`;
+    const tableLabel = formOptions?.tableLabel || entityName;
     const keys = Object.keys(record);
 
     const properties = keys.map((key, index) => {
@@ -146,12 +147,17 @@ const buildEditTextPropertyFormFromRecord = (
 
         let displayControl: string = DisplayControlEnums.EditTextControl;
         let options: { label: string; value: string }[] | undefined = undefined;
+        let allowCustom: boolean | undefined = undefined;
 
         if (lowerKey === "btype") {
             displayControl = DisplayControlEnums.ComboBoxControl;
-            options = options?.businessTypeOptions && options.businessTypeOptions.length > 0
-                ? options.businessTypeOptions
+            options = formOptions?.businessTypeOptions && formOptions.businessTypeOptions.length > 0
+                ? formOptions.businessTypeOptions
                 : FnGetUniqueBusinessTypeOptions();
+        } else if (lowerKey === "salesexec") {
+            displayControl = DisplayControlEnums.EditComboControl;
+            allowCustom = true;
+            options = formOptions?.salesExecutiveOptions ?? [];
         } else if (lowerKey === "status") {
             displayControl = DisplayControlEnums.ComboBoxControl;
             options = [
@@ -200,6 +206,7 @@ const buildEditTextPropertyFormFromRecord = (
             disabled: isReadonlyField,
             InputMask: "",
             options,
+            allowCustom,
             PropertyLabel: toPropertyLabel(key),
             NullNotAllowed: false,
         };
@@ -263,8 +270,9 @@ const resolveContactFallback = (node: ITreeNode, entId: string): Record<string, 
     email: String(node.email ?? ""),
     phone1: String(node.phone1 ?? ""),
     phone2: String(node.phone2 ?? ""),
-    address_street: String(node.address_street ?? ""),
-    address_city: String(node.address_city ?? ""),
+    address_street: String(node.address_street ?? node.address1 ?? ""),
+    address_line2: String(node.address2 ?? node.address_line2 ?? ""),
+    address_city: String(node.address_city ?? node.city ?? ""),
     address_state: String(node.address_state ?? ""),
     address_zip: String(node.address_zip ?? ""),
     address_country: String(node.address_country ?? ""),

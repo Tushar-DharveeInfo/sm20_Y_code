@@ -2745,10 +2745,10 @@ const Manufacturer = (props: IManufacturerProps) => {
                     </div>
                     <div className={`nz-mfg-tree-body${showTreeLoading ? ' nz-mfg-tree-body-loading' : ''}`}>
                         {showTreeLoading && (
-                            <Label uniqueName={`${uniqueName}-loading`} label="loading..." />
+                            <Label uniqueName={`${uniqueName}-loading`} label="Loading..." />
                         )}
                         {!loading && error && manufacturers.length === 0 && (
-                            <div style={{ padding: 12 }}>
+                            <div className="nz-wh-100 nz-d-flex-hv-left" style={{ paddingLeft: '12px' }}>
                                 <Label uniqueName={`${uniqueName}-error`} label={error} />
                             </div>
                         )}

@@ -254,7 +254,8 @@
 .nz-appqa-notify-container .nz-html-editor-loading {
     display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
+    padding-left: 12px;
     height: 100%;
     color: var(--textsecondary, #6b7280);
     font-size: var(--default_font_size);

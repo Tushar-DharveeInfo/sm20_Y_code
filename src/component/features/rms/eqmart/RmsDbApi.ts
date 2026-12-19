@@ -1,8 +1,12 @@
 // src/api/api.ts - API service layer for sm20expserver
 import { createAxiosInterceptor } from '@n20a/libaxios';
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/';
-const API_AUTH_TOKEN = import.meta.env.VITE_API_AUTH_TOKEN || null;
+const appConfig =
+  (window as Window & { APP_CONFIG?: Record<string, string>; appSettings?: Record<string, string> }).APP_CONFIG ??
+  (window as Window & { appSettings?: Record<string, string> }).appSettings;
+
+const API_BASE_URL = appConfig?.API_BASE_URL || '/';
+const API_AUTH_TOKEN = appConfig?.API_AUTH_TOKEN || null;
 
 // Create axios instance via @n20a/libaxios with base configuration
 const { axiosInstance: api } = createAxiosInterceptor({

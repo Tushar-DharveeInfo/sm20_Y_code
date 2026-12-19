@@ -7,12 +7,14 @@ import { useStatusBarContext } from '../../context/hooks/StatusBarHooks';
 import { useCommonVariableContext } from '../../context/hooks/CommonVariableHooks';
 import { useMainAppContext } from '../../context/hooks/MainAppHooks';
 import { FnLogActivity, formatActivityActor, resolveActivityBname } from '../../allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import type { IBusinessDoc, IContactDoc, IProspectDoc } from '@n20a/libfsdb';
 import type { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { FnHideShowSaveIconForForm } from '../../allcommon/basic/FnHideShowSaveIconForForm';
 import './ProfileAddFormContainer.css';
 import { FnGetUniqueBusinessTypeOptions } from '../../allcommon/sidebar/FnBuildPropertyFormDataFromSelectedNode';
 import { FnGetClientExplorerAutoFilter, FnIsProspectMenuFeature } from '../../allcommon/searchfilter/FnGetClientExplorerAutoFilter';
+import { getSalesExecutiveOptions, type SalesExecutiveOption } from '../../NZUsers';
 interface IProfileAddFormContainerProps {
     uniqueName?: string;
     initialMode?: 'business' | 'contact';
@@ -58,13 +60,14 @@ function flattenFormData(profileDataStr: string): Record<string, unknown> {
         parsedData = {};
     }
 
-    // Normalize keys from libcountry AddressForm (Address1 -> address1, etc.)
-    if (parsedData.Address1 && !parsedData.address1) parsedData.address1 = parsedData.Address1;
-    if (parsedData.Address2 && !parsedData.address2) parsedData.address2 = parsedData.Address2;
-    if (parsedData.City && !parsedData.city) parsedData.city = parsedData.City;
-    if (parsedData.State && !parsedData.state) parsedData.state = parsedData.State;
-    if (parsedData.Country && !parsedData.country) parsedData.country = parsedData.Country;
-    if (parsedData.Zip && !parsedData.zip) parsedData.zip = parsedData.Zip;
+    // Normalize keys from libcountry AddressForm (Address1 -> address1, etc.),
+    // letting AddressForm's PascalCase values override stale initial lowercase defaults.
+    if (parsedData.Address1 !== undefined) parsedData.address1 = parsedData.Address1;
+    if (parsedData.Address2 !== undefined) parsedData.address2 = parsedData.Address2;
+    if (parsedData.City !== undefined) parsedData.city = parsedData.City;
+    if (parsedData.State !== undefined) parsedData.state = parsedData.State;
+    if (parsedData.Country !== undefined) parsedData.country = parsedData.Country;
+    if (parsedData.Zip !== undefined) parsedData.zip = parsedData.Zip;
 
     return parsedData;
 }
@@ -315,6 +318,7 @@ function makeControl(partial: {
     value?: string | boolean | number;
     isRequired?: number;
     disabled?: boolean;
+    allowCustom?: boolean;
     options?: Array<{ label: string; value: string }>;
 }): IControl {
     return {
@@ -347,6 +351,7 @@ function makeControl(partial: {
         Name: partial.name,
         disabled: partial.disabled ?? false,
         IsReadOnly: partial.disabled ?? false,
+        allowCustom: partial.allowCustom,
         Options: partial.options,
     };
 }
@@ -397,6 +402,26 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
     const availableBusinessTypes = useMemo(() => {
         return FnGetUniqueBusinessTypeOptions(activeSourceBusinesses);
     }, [activeSourceBusinesses]);
+
+    // Available Sales Executives (users with toolboxRole === 'se') fetched from getNZUsers
+    const [availableSalesExecutives, setAvailableSalesExecutives] = useState<SalesExecutiveOption[]>([]);
+
+    useEffect(() => {
+        if (mode !== 'business') return;
+        let isCancelled = false;
+        getSalesExecutiveOptions()
+            .then((opts) => {
+                if (!isCancelled) {
+                    setAvailableSalesExecutives(opts);
+                }
+            })
+            .catch(() => {
+                // Keep empty options on fetch failure; editable combobox still allows custom input
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, [mode]);
 
     // Default business type derived from active featureId (falls back to 'netzoom' if unmatched)
     const defaultBusinessType = useMemo(() => {
@@ -721,7 +746,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 label: 'Sales Executive',
                 group: groupCompany,
                 sortOrder: 6,
-                displayControl: DisplayControlEnums.EditTextControl,
+                displayControl: DisplayControlEnums.EditComboControl,
+                allowCustom: true,
+                options: availableSalesExecutives,
                 value: String(businessValuesRef.current.salesexec ?? ''),
             }),
             makeControl({
@@ -853,7 +880,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         );
 
         return controls;
-    }, [isUpdate, businessId, availableBusinessTypes]);
+    }, [isUpdate, businessId, availableBusinessTypes, availableSalesExecutives]);
 
     // Contact Controls for SettingsLibForm:
     // Requires 5 fields when adding/updating contact: business (bid), name (cname), email, phone, country
@@ -1202,12 +1229,8 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
             status: String(merged.status ?? 'Active'),
             verified: toBoolean(merged.verified, false),
             salesexec: String(merged.salesexec ?? '').trim(),
-            country: country || 'United States',
-            state: String(merged.state ?? '').trim(),
-            address1: String(merged.address1 ?? '').trim(),
-            address2: String(merged.address2 ?? '').trim(),
-            city: String(merged.city ?? '').trim(),
-            zip: String(merged.zip ?? '').trim(),
+            country: isUpdate ? (country || 'United States') : '',
+            state: isUpdate ? String(merged.state ?? '').trim() : '',
             daysnoticeperiod: Number(merged.daysnoticeperiod) || 0,
             mmfinyear: Number(merged.mmfinyear) || 0,
             relatedbids: merged.relatedbids
@@ -1334,7 +1357,11 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 businesses: smDataContext?.datasets?.businesses,
                 prospects: smDataContext?.datasets?.prospects,
             });
-            const logMsg = `${actor} ${logAction} business ${businessDisplay} with primary contact successfully.`;
+            const logMsg = ActivityLogMessages.business.savedWithPrimaryContact({
+                actor,
+                action: logAction,
+                businessDisplay,
+            });
             void FnLogActivity({
                 bid: effectiveBid,
                 cid: userCid,
@@ -1578,7 +1605,11 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
             }, true);
-            const logMsg = `${actor} ${logAction} contact ${effectiveCid} successfully.`;
+            const logMsg = ActivityLogMessages.contacts.saved({
+                actor,
+                action: logAction,
+                cid: effectiveCid,
+            });
             void FnLogActivity({
                 bid: parentBid,
                 cid: userCid,

@@ -66,6 +66,7 @@ const FnMapContactsToTreeNodes = (
             email: contact.email,
             phone: contact.phone,
             address1: contact.address1,
+            address2: contact.address2 ?? (contact as any).address_line2,
             city: contact.city,
             state: contact.state,
             country: contact.country,

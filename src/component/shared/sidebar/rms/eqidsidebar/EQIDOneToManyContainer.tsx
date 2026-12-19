@@ -12,6 +12,7 @@ import { useSmDataContext } from "../../../context/hooks/SmDataHooks";
 import { useStatusBarContext } from "../../../context/hooks/StatusBarHooks";
 import { useFirestore, useActivities } from "@n20a/libfsdb";
 import { FnLogActivity, formatActivityActor } from "../../../allcommon/basic/FnLogActivity";
+import { ActivityLogMessages } from "../../../allcommon/basic/ActivityLogMessages";
 import type { ITreeNode } from "../../../allinterface/tree/ITreeControl";
 
 export interface IEQIDOneToManyContainerProps {
@@ -286,7 +287,13 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
           contacts: smDataContext?.datasets?.contacts,
           authSession,
         });
-        const message = `${actor} ${action} ${menuConfig.tableLabel} record ${recordIdentifier} for EQID ${effectiveEqid} successfully.`;
+        const message = ActivityLogMessages.rms.eqidRelationAction({
+          actor,
+          action,
+          tableLabel: menuConfig.tableLabel,
+          recordIdentifier,
+          eqid: effectiveEqid,
+        });
 
         await FnLogActivity({
           bid: targetBid,

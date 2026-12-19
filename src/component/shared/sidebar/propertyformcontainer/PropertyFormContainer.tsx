@@ -1,5 +1,7 @@
 
 import { FnGetUniqueBusinessTypeOptions } from '../../allcommon/sidebar/FnBuildPropertyFormDataFromSelectedNode'
+import { getSalesExecutiveOptions, type SalesExecutiveOption } from '../../NZUsers'
+import { DisplayControlEnums } from '../../alldefaultprops/basic/DefaultPropsFormContainer'
 import { FormElementsRenderer, IFormData, IFormElements } from '@n20a/libform'
 import { AddressForm, IAddress } from '@n20a/libcountry'
 import '@n20a/libform/style.css'
@@ -13,6 +15,7 @@ import { Label } from '../../basic/label/Label'
 import { IImage } from '../../allinterface/basic/IImage'
 import { Back24x24, Check, Delete24x24, Save24x24 } from '@n20a/libicon'
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable'
+import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages'
 import { DirtyFlagImage } from '../../basic/dirtyflagimage/DirtyFlagImage'
 import { getDiagnosticLevelData } from '../../context/contextandprovider/CommonVariable'
 import { ActionImage } from '../../basic/actionimage/ActionImage'
@@ -112,8 +115,14 @@ const ALLOWED_BUSINESS_FIELDS = new Set([
     "verified",
     "salesexec",
     "bname",
+    "address1",
+    "address2",
+    "city",
     "country",
     "state",
+    "zip",
+    "countrycode",
+    "timezoneoffset",
     "daysnoticeperiod",
     "mmfinyear",
     "relatedbids",
@@ -152,7 +161,7 @@ function buildFirestoreContactPayload(
         email: String(source.email ?? ""),
         phone: String(source.phone ?? source.phone1 ?? ""),
         address1: String(source.address1 ?? source.address_street ?? ""),
-        address2: source.address2 !== undefined && source.address2 !== "" ? String(source.address2) : undefined,
+        address2: String(source.address2 ?? source.address_line2 ?? ""),
         city: String(source.city ?? source.address_city ?? ""),
         state: String(source.state ?? source.address_state ?? ""),
         country: String(source.country ?? source.address_country ?? ""),
@@ -197,10 +206,17 @@ function buildFirestoreBusinessPayload(
         status: String(source.status ?? "Active"),
         verified: Boolean(source.verified ?? false),
         salesexec: String(source.salesexec ?? source.salesExec ?? ""),
-        country: String(source.country ?? ""),
-        state: String(source.state ?? ""),
+        address1: String(source.address1 ?? source.address_street ?? ""),
+        address2: String(source.address2 ?? source.address_line2 ?? ""),
+        city: String(source.city ?? source.address_city ?? ""),
+        country: String(source.country ?? source.address_country ?? ""),
+        state: String(source.state ?? source.address_state ?? ""),
+        zip: String(source.zip ?? source.address_zip ?? ""),
         dateupdated: new Date().toISOString(),
     };
+
+    if (source.countrycode !== undefined && source.countrycode !== "") raw.countrycode = String(source.countrycode);
+    if (source.timezoneoffset !== undefined && source.timezoneoffset !== "") raw.timezoneoffset = Number(source.timezoneoffset) || 0;
 
     const dnp = source.daysnoticeperiod ?? source.daysNoticePeriod;
     if (dnp !== undefined && dnp !== "") {
@@ -295,6 +311,24 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     const availableBusinessTypes = useMemo(() => {
         return FnGetUniqueBusinessTypeOptions(smDataContext.datasets?.businesses);
     }, [smDataContext.datasets?.businesses]);
+
+    const [availableSalesExecutives, setAvailableSalesExecutives] = useState<SalesExecutiveOption[]>([]);
+
+    useEffect(() => {
+        let isCancelled = false;
+        getSalesExecutiveOptions()
+            .then((opts) => {
+                if (!isCancelled) {
+                    setAvailableSalesExecutives(opts);
+                }
+            })
+            .catch(() => {
+                // Keep empty options on fetch failure; editable combobox still allows custom input
+            });
+        return () => {
+            isCancelled = true;
+        };
+    }, []);
     const mainAppContext = useMainAppContext();
     const { NodeEntityname } = propertyFormContainerProps.selectedNode;
 
@@ -621,7 +655,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             void FnLogActivity({
                 bid: parentBid,
                 cid: userCid,
-                message: `${actor} updated contact "${contactName}" (${contactId}) status to Inactive (Delete).`,
+                message: ActivityLogMessages.contacts.markedInactiveDeleted({ actor, contactName, cid: contactId }),
                 createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                 createActivityLog: mainAppContext.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,
@@ -810,10 +844,19 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
             const applyBusinessTypeOptions = (cols: IPropertyColumn[]) =>
                 cols.map((col) => {
-                    if (col.PName?.toLowerCase() === "btype") {
+                    const pName = col.PName?.toLowerCase();
+                    if (pName === "btype") {
                         return {
                             ...col,
                             options: availableBusinessTypes,
+                        };
+                    }
+                    if (pName === "salesexec") {
+                        return {
+                            ...col,
+                            DisplayControl: DisplayControlEnums.EditComboControl,
+                            allowCustom: true,
+                            options: availableSalesExecutives,
                         };
                     }
                     return col;
@@ -997,7 +1040,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             requestIdRef.current++;
         };
     }, [entityTables, entityTablesEntityName, NodeEntityname, selectedNodeKey.entId, pgClassTable, pgTable, featureId, isEditAllowedForFeature,
-        propertyFormContainerProps.kebabMenuData, availableBusinessTypes]);
+        propertyFormContainerProps.kebabMenuData, availableBusinessTypes, availableSalesExecutives]);
 
     // Builds pg class data from updated property keys for a given table name.
     const buildPgClassDataFromKeys = (
@@ -1306,7 +1349,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     contacts: smDataContext?.datasets?.contacts,
                     authSession: mainAppContext.authSession,
                 });
-                const logMsg = `${actor} updated contact ${contactId} successfully.`;
+                const logMsg = ActivityLogMessages.contacts.updated({ actor, cid: contactId });
                 void FnLogActivity({
                     bid: parentBid,
                     cid: userCid,
@@ -1424,7 +1467,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     businesses: smDataContext?.datasets?.businesses,
                     prospects: smDataContext?.datasets?.prospects,
                 });
-                const logMsg = `${actor} updated business ${businessDisplay} successfully.`;
+                const logMsg = ActivityLogMessages.business.updated({ actor, businessDisplay });
                 void FnLogActivity({
                     bid: businessId,
                     cid: userCid,

@@ -71,7 +71,7 @@ enum RmsEnums {
     EQIDByMfg = "404",
     Manufacturer = "408",
     Relate = "410",
-    RelateEQID = "411",
+    RelateEQID = "406",
     MfgEqType = "412",
     ReviewDeviceLibrary = "416",
     ReviewVisioStencils = "420",
@@ -110,14 +110,14 @@ enum AboutEnums {
 
 // Kebab Services menu feature ids — match public/smFeatures.json
 enum KebabServicesEnums {
-    NetZoomServices = "10208",
-    VisioStencilsServices = "10212",
-    SSIAndOtherServices = "10216",
-    ResellerServices = "10218",
-    McsServices = "10220",
-    RequestsReceivedServices = "10308",
-    ApprovedTicketsServices = "10312",
-    ClientIdentityManagementServices = "10904",
+    NetZoomServices = "13208",
+    VisioStencilsServices = "13212",
+    SSIAndOtherServices = "13216",
+    ResellerServices = "13218",
+    McsServices = "13220",
+    RequestsReceivedServices = "13308",
+    ApprovedTicketsServices = "13312",
+    ClientIdentityManagementServices = "13904",
 }
 
 // EQID feature QA ids — match public/smFeatures.json MenuID 404
@@ -135,6 +135,8 @@ enum kebabMenuEnums {
     Unapproved = 'unapproved',
     Block = 'block',
     Blocked = 'blocked',
+    UnBlock = 'unblock',
+    UnBlocked = 'unblocked',
     Delete = 'delete',
     Deleted = 'deleted',
     Copy = 'copy',
@@ -176,7 +178,7 @@ enum FeatureProfileEnums {
     ProspectFollowup = "2522",
     ProspectRecent = "2542",
     ProspectPast = "2562",
-    ProspectReviewDeleted = "2584",
+    ProspectReviewDeleted = "2582",
     RequestsReceived = "3084",
     ApprovedTickets = "3124",
     SAASInstance = "9124",
@@ -220,7 +222,7 @@ enum FeatureLogEnums {
     ProspectFollowup = "2526",
     ProspectRecent = "2546",
     ProspectPast = "2566",
-    ProspectReviewDeleted = "2582",
+    ProspectReviewDeleted = "2584",
     RequestsReceived = "3090",
     ApprovedTickets = "3130",
     SAASInstance = "9130",

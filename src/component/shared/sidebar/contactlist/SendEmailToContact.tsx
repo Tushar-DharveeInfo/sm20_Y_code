@@ -823,7 +823,7 @@ const SendEmailToContact = (props: ISendEmailToContactProps) => {
                     ) : (
                         <div className="nz-html-editor-container nz-w-100 nz-h-100" style={{ display: "flex", flexDirection: "column" }}>
                             {loadingHtml ? (
-                                <div className="nz-html-editor-loading">Loading template...</div>
+                                <div className="nz-html-editor-loading nz-wh-100 nz-d-flex-hv-left" style={{ paddingLeft: '12px' }}>Loading template...</div>
                             ) : (
                                 <>
                                     <div

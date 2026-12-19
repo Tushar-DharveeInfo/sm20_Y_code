@@ -37,6 +37,7 @@ import { isTicketInProcess, isTicketClosed, isTicketCompleted, hasTicketEqid } f
 import { isTicketInProgressOrPending } from '../../rms/eqidbymfg/EqidByMfgTree';
 import { RmsEqidDevicePane } from '../../rms/allcommon/RmsEqidDevicePane';
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import './TicketCardsPane.css';
 
 interface ITicketCardsPaneProps {
@@ -548,6 +549,19 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         showOkButton: false,
     });
 
+    // Status change (Approve / Reopen) confirmation dialog state
+    const [statusConfirmDialog, setStatusConfirmDialog] = useState<{
+        isOpen: boolean;
+        dialogTitle: string;
+        message: string;
+        targetTicket?: ITicketDoc;
+        newStatus?: string;
+    }>({
+        isOpen: false,
+        dialogTitle: 'Confirm',
+        message: '',
+    });
+
     const prevNodeKeyRef = useRef<string>('');
     const currentNodeKey = String(
         activeNode?.key ?? activeNode?.NodeEntID ?? scope.bid ?? ''
@@ -703,6 +717,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         items: apiNotes,
         getItems: getTicketNotes,
         createItem: createTicketNote,
+        updateItem: updateTicketNote,
     } = useTicketNotes(selectedTicketBid, selectedTicketId);
 
     useEffect(() => {
@@ -810,7 +825,29 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         }
     }, [isRmsEqid, rmsContext?.eqid, selectedNodeContext, rmsContext]);
 
-    const handleStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
+    const logTicketActivity = async (
+        actionMessage: (actorLogin: string, actor: string) => string,
+        cid?: string,
+        bid?: string
+    ) => {
+        try {
+            const actor = formatActivityActor(cid, bid || 'business', {
+                businesses: smDataContext?.datasets?.businesses,
+                prospects: smDataContext?.datasets?.prospects,
+                contacts: smDataContext?.datasets?.contacts,
+            });
+            const actorLogin = formatActivityActor(
+                mainAppContext?.authSession?.cid,
+                mainAppContext?.authSession?.bid,
+                { authSession: mainAppContext?.authSession }
+            );
+            await mainAppContext?.createActivityLog?.(actionMessage(actorLogin, actor));
+        } catch (logErr) {
+            console.error('TicketCardsPane: createActivityLog failed', logErr);
+        }
+    };
+
+    const performStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
         const nowIso = new Date().toISOString();
         ticket.status = newStatus;
         ticket.lastupdated = nowIso;
@@ -876,7 +913,20 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             }
         }
 
-        // 4. Trigger BS tree reload (BS tree strictly depends on tickets)
+        // 4. Put activity log
+        await logTicketActivity(
+            (actorLogin, actor) =>
+                ActivityLogMessages.tickets.statusChanged({
+                    actorLogin,
+                    actor,
+                    ticketId,
+                    status: newStatus,
+                }),
+            ticket.cid,
+            bid
+        );
+
+        // 5. Trigger BS tree reload (BS tree strictly depends on tickets)
         const targetFeatureId = String(featureId || TicketsEnums.RequestsReceived);
         commonVariableContext.setReloadTreeFor({
             featureId: targetFeatureId,
@@ -884,6 +934,45 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             timestamp: Date.now(),
         });
         return true;
+    };
+
+    const handleStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
+        const currentLower = String(ticket.status ?? '').trim().toLowerCase();
+        const nextLower = newStatus.trim().toLowerCase();
+        const isReopenAction =
+            nextLower === 'open' &&
+            (currentLower === 'close' || currentLower === 'closed' || currentLower === 'accepted');
+        const isApproveAction =
+            nextLower === 'inprogress' &&
+            (currentLower === 'received' || currentLower === 'open' || currentLower === 'not accepted' || currentLower === 'new');
+
+        if (isReopenAction || isApproveAction) {
+            setStatusConfirmDialog({
+                isOpen: true,
+                dialogTitle: isApproveAction ? 'Confirm Approve Ticket' : 'Confirm Reopen Ticket',
+                message: isApproveAction
+                    ? `Are you sure you want to approve ticket "${ticket.ticketid}"?`
+                    : `Are you sure you want to reopen ticket "${ticket.ticketid}"?`,
+                targetTicket: ticket,
+                newStatus,
+            });
+            return false;
+        }
+
+        return performStatusChange(ticket, newStatus);
+    };
+
+    const handleDialogStatusYes = () => {
+        const target = statusConfirmDialog.targetTicket;
+        const nextStatus = statusConfirmDialog.newStatus || 'Open';
+        setStatusConfirmDialog((prev) => ({ ...prev, isOpen: false, targetTicket: undefined, newStatus: undefined }));
+        if (target) {
+            void performStatusChange(target, nextStatus);
+        }
+    };
+
+    const handleDialogStatusNo = () => {
+        setStatusConfirmDialog((prev) => ({ ...prev, isOpen: false, targetTicket: undefined, newStatus: undefined }));
     };
 
     const handleAddNote = useCallback(
@@ -902,6 +991,16 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     monitorupdated: new Date().toISOString(),
                     ...(noteEqid ? { eqid: noteEqid } : {}),
                 } as unknown as ITicketNoteDoc);
+                await logTicketActivity(
+                    (actorLogin, actor) =>
+                        ActivityLogMessages.tickets.noteCreated({
+                            actorLogin,
+                            actor,
+                            ticketId: selectedTicketId,
+                        }),
+                    newNote.cid || selectedTicket?.cid,
+                    selectedTicketBid
+                );
                 const notesKey = `${selectedTicketBid}__${selectedTicketId}`;
                 loadedTicketNotesKeys.delete(notesKey);
                 inFlightTicketNotesQueries.delete(notesKey);
@@ -911,6 +1010,34 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             }
         },
         [selectedTicketBid, selectedTicketId, selectedTicket, createTicketNote, getTicketNotes]
+    );
+
+    const handleUpdateNote = useCallback(
+        async (noteId: string, updates: Partial<ITicketNoteDoc>) => {
+            if (!selectedTicketBid || !selectedTicketId || !noteId) return;
+            try {
+                const result = await updateTicketNote(noteId, updates);
+                if (result && result.success !== false) {
+                    await logTicketActivity(
+                        (actorLogin, actor) =>
+                            ActivityLogMessages.tickets.noteUpdated({
+                                actorLogin,
+                                actor,
+                                ticketId: selectedTicketId,
+                            }),
+                        selectedTicket?.cid,
+                        selectedTicketBid
+                    );
+                }
+                const notesKey = `${selectedTicketBid}__${selectedTicketId}`;
+                loadedTicketNotesKeys.delete(notesKey);
+                inFlightTicketNotesQueries.delete(notesKey);
+                void getTicketNotes();
+            } catch (err) {
+                console.error('Failed to update ticket note in Firestore:', err);
+            }
+        },
+        [selectedTicketBid, selectedTicketId, selectedTicket, updateTicketNote, getTicketNotes]
     );
 
     const handleSaveTicket = useCallback(
@@ -970,20 +1097,16 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 FnHideShowSaveIconForForm('hide');
 
                 // 3. Put activity log
-                try {
-                    const logCid = selectedTicket?.cid || (mainAppContext?.authSession as any)?.cid || 'User';
-                    const actor = formatActivityActor(logCid, bid || 'business', {
-                        businesses: smDataContext?.datasets?.businesses,
-                        prospects: smDataContext?.datasets?.prospects,
-                        contacts: smDataContext?.datasets?.contacts,
-                        authSession: mainAppContext?.authSession,
-                    });
-                    await mainAppContext?.createActivityLog?.(
-                        `${actor} updated ticket ${ticketId} successfully.`
-                    );
-                } catch (logErr) {
-                    console.error('TicketCardsPane: createActivityLog failed', logErr);
-                }
+                await logTicketActivity(
+                    (actorLogin, actor) =>
+                        ActivityLogMessages.tickets.updated({
+                            actorLogin,
+                            actor,
+                            ticketId,
+                        }),
+                    selectedTicket?.cid,
+                    bid
+                );
 
                 // 4. Update local state
                 setSelectedTicket((prev) => {
@@ -1116,19 +1239,17 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 }
 
                 // 4. Put activity log
-                const logCid = ticket.cid || (mainAppContext?.authSession as any)?.cid || 'User';
-                const actor = formatActivityActor(logCid, bid || 'business', {
-                    businesses: smDataContext?.datasets?.businesses,
-                    prospects: smDataContext?.datasets?.prospects,
-                    contacts: smDataContext?.datasets?.contacts,
-                    authSession: mainAppContext?.authSession,
-                });
-                const logMsg = `${actor} split ticket ${ticket.ticketid} to create ${newTicketId}.`;
-                try {
-                    await mainAppContext?.createActivityLog?.(logMsg);
-                } catch (logErr) {
-                    console.error('TicketCardsPane: createActivityLog failed', logErr);
-                }
+                await logTicketActivity(
+                    (actorLogin, actor) =>
+                        ActivityLogMessages.tickets.split({
+                            actorLogin,
+                            actor,
+                            ticketId: ticket.ticketid,
+                            newTicketId,
+                        }),
+                    ticket.cid,
+                    bid
+                );
 
                 // 5. Select new ticket
                 setSelectedTicket(clonedTicket);
@@ -1242,18 +1363,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     } catch (fsErr) {
                         console.warn('Failed to delete ticket document from Firestore:', fsErr);
                     }
-                    try {
-                        await firestore.updateDocument({
-                            pathSegments: ['businesses', bid, 'tickets', ticketId],
-                            data: {
-                                status: 'Deleted',
-                                isdeleted: true,
-                                lastupdated: new Date().toISOString(),
-                            },
-                        });
-                    } catch {
-                        // ignore if already deleted
-                    }
+
                 }
 
                 // 2. Remove from global tickets store
@@ -1276,20 +1386,16 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 }
 
                 // 4. Log activity
-                try {
-                    const logCid = ticket.cid || (mainAppContext?.authSession as any)?.cid || 'User';
-                    const actor = formatActivityActor(logCid, bid || 'business', {
-                        businesses: smDataContext?.datasets?.businesses,
-                        prospects: smDataContext?.datasets?.prospects,
-                        contacts: smDataContext?.datasets?.contacts,
-                        authSession: mainAppContext?.authSession,
-                    });
-                    await mainAppContext?.createActivityLog?.(
-                        `${actor} deleted ticket ${ticketId} successfully.`
-                    );
-                } catch (logErr) {
-                    console.error('TicketCardsPane: createActivityLog failed', logErr);
-                }
+                await logTicketActivity(
+                    (actorLogin, actor) =>
+                        ActivityLogMessages.tickets.deleted({
+                            actorLogin,
+                            actor,
+                            ticketId,
+                        }),
+                    ticket.cid,
+                    bid
+                );
 
                 // 5. Update selection if currently selected ticket is the one deleted
                 setSelectedTicket((prev) => {
@@ -1456,6 +1562,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             ticket={selectedTicket}
             ticketnotes={ticketnotes}
             onAddNote={handleAddNote}
+            onUpdateNote={handleUpdateNote}
         />
     ) : featureId === TicketsEnums.ApprovedTickets ? (
         <TicketAndEqidForm
@@ -1580,6 +1687,18 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     handleYesButtonClick={handleDialogDeleteYes}
                     handleNoButtonClick={handleDialogDeleteNo}
                     handleOkButtonClick={handleDialogDeleteOk}
+                />
+            )}
+
+            {statusConfirmDialog.isOpen && (
+                <YesNoFormContainer
+                    uniqueName={`${uniqueName}-status-confirm-dialog`}
+                    isOpen={statusConfirmDialog.isOpen}
+                    dialogTitle={statusConfirmDialog.dialogTitle}
+                    message={statusConfirmDialog.message}
+                    showOkButton={false}
+                    handleYesButtonClick={handleDialogStatusYes}
+                    handleNoButtonClick={handleDialogStatusNo}
                 />
             )}
         </div>

@@ -24,6 +24,7 @@ interface ITicketNotesListProps {
     ticketnotes: ITicketNoteItem[];
     currentUserName?: string;
     onAddNote?: (note: ITicketNoteDoc) => void;
+    onUpdateNote?: (noteId: string, updates: Partial<ITicketNoteDoc>) => void;
 }
 
 /**
@@ -52,6 +53,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
     ticketnotes,
     currentUserName = 'Sales Exec',
     onAddNote,
+    onUpdateNote,
 }) => {
     const [filterText, setFilterText] = useState('');
     const [localNotes, setLocalNotes] = useState<ITicketNoteItem[]>([]);
@@ -257,14 +259,28 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
             if (!noteText || !ticketId) return;
 
             if (editingItem) {
+                const editRecord = editingItem as unknown as Record<string, unknown>;
+                const noteId = String(editRecord.id ?? editRecord.noteid ?? editRecord._id ?? '').trim();
+                const updates = {
+                    notes: noteText,
+                    ...(message.notefileName ? { filename: message.notefileName } : {}),
+                    monitorupdated: new Date().toISOString(),
+                } as Partial<ITicketNoteDoc>;
+
                 // Update existing note
                 setLocalNotes((prev) =>
-                    prev.map((n) =>
-                        n === editingItem
+                    prev.map((n) => {
+                        const nRec = n as unknown as Record<string, unknown>;
+                        const nId = String(nRec.id ?? nRec.noteid ?? nRec._id ?? '').trim();
+                        const isMatch = n === editingItem || (noteId && nId === noteId);
+                        return isMatch
                             ? { ...n, notes: noteText, filename: message.notefileName || n.filename }
-                            : n
-                    )
+                            : n;
+                    })
                 );
+                if (noteId) {
+                    onUpdateNote?.(noteId, updates);
+                }
                 resetEditor();
                 return;
             }
@@ -284,7 +300,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
             onAddNote?.(newDoc);
             resetEditor();
         },
-        [ticketId, ticket, editingItem, onAddNote, resetEditor]
+        [ticketId, ticket, editingItem, onAddNote, onUpdateNote, resetEditor]
     );
 
     const handleDeleteAttachment = useCallback(() => {

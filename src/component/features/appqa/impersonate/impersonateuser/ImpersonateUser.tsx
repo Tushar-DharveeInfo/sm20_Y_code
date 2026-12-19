@@ -6,6 +6,7 @@ import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVar
 import { useMainAppContext } from '../../../../shared/context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../../shared/context/hooks/SmDataHooks';
 import { formatActivityCid } from '../../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../../shared/allcommon/basic/ActivityLogMessages';
 import { CardLayout, ICardLayoutField } from '../../../../shared/cardlayout/CardLayout';
 import { getNZUsers } from '../../../../shared/NZUsers';
 
@@ -207,7 +208,11 @@ const ImpersonateUser: React.FC<IAppqaImpersonateProps> = (props) => {
             { authSession, contacts: smDataContext?.datasets?.contacts }
         );
         void mainAppContext.createActivityLog?.(
-            `${actor} started impersonating ${displayName} (${user.email}).`
+            ActivityLogMessages.auth.impersonateStarted({
+                actor,
+                displayName,
+                email: String(user.email ?? ''),
+            })
         );
 
         props.handleShowUserMessage?.(

@@ -7,6 +7,7 @@ import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useStatusBarContext } from '../../../context/hooks/StatusBarHooks';
 import { FnLogActivity, formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../allcommon/basic/ActivityLogMessages';
 import { Label } from '../../../basic/label/Label';
 import { YesNoFormContainer } from '../../../basic/yesnoformcontainer/YesNoFormContainer';
 import { useMfgCollections } from './MfgCollectionsService';
@@ -577,7 +578,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         contacts: smDataContext?.datasets?.contacts,
         authSession,
       });
-      const message = `${actor} updated EQID record for EQID "${eqidKey}" successfully.`;
+      const message = ActivityLogMessages.rms.eqidUpdated({ actor, eqidKey });
       try {
         await FnLogActivity({
           bid: targetBid,

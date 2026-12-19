@@ -20,6 +20,7 @@ import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../allcommon/UploadRemoteFileHooks';
 import { useReminderNameResolvers } from '../../allcommon/dataset/ContactsDataStore';
 import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import './AddReminder.css';
 import '../../../features/appqa/reminder/Reminder.css';
@@ -653,7 +654,13 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} updated reminder for ${props.selectedNode?.Name} (${reminderId}) successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.updatedForTarget({
+									actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+									targetName: props.selectedNode?.Name,
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -704,7 +711,13 @@ const AddReminder = (props: IAddReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(`${formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} created reminder for ${props.selectedNode?.Name} (${createdId}) successfully.`);
+					await createActivityLogRef.current?.(
+						ActivityLogMessages.reminders.createdForTarget({
+							actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+							targetName: props.selectedNode?.Name,
+							reminderId: createdId,
+						})
+					);
 				} catch (logErr) {
 					console.error('AddReminder: createActivityLog failed', logErr);
 				}
@@ -764,7 +777,13 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(`${formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession })} deleted reminder for ${props.selectedNode?.Name} (${reminderId}) successfully.`);
+							await createActivityLogRef.current?.(
+								ActivityLogMessages.reminders.deletedForTarget({
+									actor: formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
+									targetName: props.selectedNode?.Name,
+									reminderId,
+								})
+							);
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -827,7 +846,7 @@ const AddReminder = (props: IAddReminder) => {
 						/>
 					}
 					w="var(--image-size-2)"
-					tooltip={item.status || 'Info'}
+					tooltip={String(item.status ?? '').trim().toLowerCase().startsWith('close') ? 'Closed' : (item.status || 'Info')}
 				/>
 			</div>
 		);
@@ -862,7 +881,7 @@ const AddReminder = (props: IAddReminder) => {
 
 					<div className="nz-notes-list-scroll" ref={scrollRef}>
 						{loading && (
-							<div className="nz-notes-loading" style={{ padding: '10px', textAlign: 'center' }}>
+							<div className="nz-notes-loading" style={{ padding: '10px' }}>
 								<Label uniqueName="reminder-loading" label="Loading reminders..." />
 							</div>
 						)}
@@ -880,6 +899,9 @@ const AddReminder = (props: IAddReminder) => {
 							const reminderKey = item.id ? item.id : `${item.bid}-${item.cid}-${index}`;
 							const message = item.whattodo ?? '';
 							const isSelected = selectedItem === item || (selectedItem?.id && item.id === selectedItem.id);
+							const normalizedStatus = String(item.status ?? '').trim().toLowerCase();
+							const isClosed = normalizedStatus === 'close' || normalizedStatus === 'closed';
+							const statusLabel = isClosed ? 'Closed' : (item.status || '');
 							const formattedDueDate = formatDueDateDisplay(item.duedate);
 							return (
 								<div
@@ -906,7 +928,7 @@ const AddReminder = (props: IAddReminder) => {
 										<div className="nz-note-date">
 											<Label
 												uniqueName={`${props.uniqueName}-status-${index}`}
-												label={item.status || ''}
+												label={statusLabel}
 											/>
 											{formattedDueDate ? (
 												<span className="nz-reminder-badge-duedate" title={`Due Date: ${formattedDueDate}`}>

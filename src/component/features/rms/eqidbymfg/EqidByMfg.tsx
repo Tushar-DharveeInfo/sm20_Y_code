@@ -565,9 +565,9 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                     <div
                         className={`nz-eqid-by-mfg-tree-body${isLoading ? ' nz-eqid-by-mfg-tree-body-loading' : ''}`}
                     >
-                        {isLoading && <Label uniqueName={`${uniqueName}-loading`} label="loading..." />}
+                        {isLoading && <Label uniqueName={`${uniqueName}-loading`} label="Loading..." />}
                         {!isLoading && filteredTreeData.length === 0 && (
-                            <div style={{ padding: 12 }}>
+                            <div className="nz-wh-100 nz-d-flex-hv-left" style={{ paddingLeft: '12px' }}>
                                 <Label uniqueName={`${uniqueName}-empty`} label="No matching tickets found" />
                             </div>
                         )}
