@@ -21,6 +21,12 @@
     overflow: visible;
 }
 
+.nz-ticket-and-eqid-pane .nz-settings-lib-form-container > .nz-form-action-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+}
+
 .nz-ticket-and-eqid-pane .nz-settings-lib-form-container .nz-settings-lib-form-content,
 .nz-ticket-and-eqid-pane .nz-settings-lib-form-container .nz-settings-lib-form-content.nz-setting-lib-form-external-scroll {
     height: auto;

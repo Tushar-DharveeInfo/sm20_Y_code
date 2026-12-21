@@ -63,22 +63,18 @@ export function hasTicketEqid(ticket?: ITicketDoc | null): boolean {
 }
 
 /**
- * Checks whether a ticket status matches Approved Tickets / In Process statuses (excluding closed).
+ * Checks whether a ticket status matches RMS EQID allowed statuses:
+ * Approved, NeedMoreInfo, Completed, Closed.
  */
-export function isTicketInProcess(status?: string): boolean {
-    if (!status || isTicketClosed(status)) return false;
-    const s = cleanId(status).replace(/[-_]/g, " ");
-    const clean = s.replace(/\s+/g, "");
+export function isTicketInProcess(status?: unknown): boolean {
+    if (!status) return false;
+    const clean = cleanId(status).replace(/[-_\s]+/g, "");
     return (
-        clean === "inprocess" ||
-        clean === "inprogress" ||
-        s === "released" ||
-        s === "approved" ||
-        s === "accepted" ||
-        s === "resolved" ||
-        s === "pending" ||
-        s === "need info" ||
-        s === "completed"
+        clean === "approved" ||
+        clean === "needmoreinfo" ||
+        clean === "completed" ||
+        clean === "closed" ||
+        clean === "close"
     );
 }
 
@@ -198,7 +194,7 @@ export function FnFilterRmsEqidTree(
         }
         const tid = cleanId(t.ticketid || (t as any).TicketId || (t as any).id);
         const status = t.status || (t as any).Status;
-        if (!tid || (!isTicketCompleted(status) && !hasTicketEqid(t))) {
+        if (!tid || !hasTicketEqid(t)) {
             continue;
         }
         if (!isTicketInProcess(status)) {

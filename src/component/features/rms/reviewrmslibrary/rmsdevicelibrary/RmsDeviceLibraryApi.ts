@@ -1064,7 +1064,6 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
     };
 
     const shapeJson = parseJsonArray(record.Shape ?? record.ShapeJson);
-    const connectorJson = parseJsonArray(record.Connector ?? record.ConnectorJson);
     const urlJson = parseUrlJsonArray(record.URL ?? record.URLJson);
 
     const res = await rmsdbapiService.executeStoredProcedure(
@@ -1081,7 +1080,6 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
             ProgressJson: JSON.stringify(progressJson),
             OtherJson: JSON.stringify(otherJson),
             ShapeJson: JSON.stringify(shapeJson),
-            ConnectorJson: JSON.stringify(connectorJson),
             URLJson: JSON.stringify(urlJson),
         },
         { ID: 'BIGINT', ErrorMsg: 'nvarchar' }

@@ -105,35 +105,35 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     };
 
     const rawStatus = (localStatus ?? '').trim();
+    const cleanStatus = rawStatus.toLowerCase().replace(/[-_\s]+/g, '');
     let displayedStatus = rawStatus;
-    if (!rawStatus || rawStatus.toLowerCase() === 'received') {
-        displayedStatus = 'Received';
-    } else if (rawStatus.toLowerCase() === 'open') {
-        displayedStatus = 'Open';
-    } else if (rawStatus.toLowerCase() === 'inprogress' || rawStatus.toLowerCase() === 'in progress') {
-        displayedStatus = 'InProgress';
-    } else if (rawStatus.toLowerCase() === 'close' || rawStatus.toLowerCase() === 'closed') {
-        displayedStatus = 'Close';
-    } else if (rawStatus.toLowerCase() === 'not accepted') {
-        displayedStatus = 'Not Accepted';
-    } else if (rawStatus.toLowerCase() === 'completed') {
+    if (!cleanStatus || cleanStatus === 'new') {
+        displayedStatus = 'New';
+    } else if (cleanStatus === 'needmoreinfo') {
+        displayedStatus = 'NeedMoreInfo';
+    } else if (cleanStatus === 'approved') {
+        displayedStatus = 'Approved';
+    } else if (cleanStatus === 'close' || cleanStatus === 'closed') {
+        displayedStatus = 'Closed';
+    } else if (cleanStatus === 'completed') {
         displayedStatus = 'Completed';
     }
 
-    let actionButton: 'Accept' | 'Close' | 'Reopen' | null = null;
-    const lowerStatus = displayedStatus.toLowerCase();
-    if (lowerStatus === 'received' || lowerStatus === 'open' || lowerStatus === 'not accepted' || lowerStatus === 'new') {
+    const isNewOrEmpty = !cleanStatus || cleanStatus === 'new';
+    const isCompleted = cleanStatus === 'completed';
+    const isClosed = cleanStatus === 'close' || cleanStatus === 'closed';
+    const isCompletedOrClosed = isCompleted || isClosed;
+    const isNeedMoreInfoOrApproved = cleanStatus === 'needmoreinfo' || cleanStatus === 'approved';
+
+    let actionButton: 'Accept' | 'Close' | null = null;
+    if (isNewOrEmpty) {
         actionButton = 'Accept';
-    } else if (lowerStatus === 'inprogress' || lowerStatus === 'in progress' || lowerStatus === "pending") {
+    } else if (isNeedMoreInfoOrApproved) {
         actionButton = 'Close';
-    } else if (lowerStatus === 'close' || lowerStatus === 'closed' || lowerStatus === "accepted") {
-        actionButton = 'Reopen';
     }
 
-    const isClose = lowerStatus === 'close';
-    const isNotAccepted = lowerStatus === 'not accepted';
-    const isCompleted = lowerStatus === 'completed';
-    const showDiscardButton = !isClose && !isNotAccepted && !isCompleted;
+    const showSplitButton = isNewOrEmpty || isNeedMoreInfoOrApproved;
+    const showDiscardButton = isNewOrEmpty;
 
     const statusColor = getStatusColor(displayedStatus);
 
@@ -145,7 +145,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
         },
     ];
 
-    if (purchasedSkus.length > 0 || actionButton || showDiscardButton || isCompleted) {
+    if (purchasedSkus.length > 0 || actionButton || showSplitButton || showDiscardButton || isCompletedOrClosed) {
         fields.push({
             Name: '',
             Value: '',
@@ -175,7 +175,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                         })}
                     </div>
                     <div className="nz-ticket-card-actions">
-                        {!isCompleted && (
+                        {showSplitButton && (
                             <button
                                 type="button"
                                 className="nz-ticket-action-btn nz-ticket-action-btn-split"
@@ -188,15 +188,15 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                                 Split
                             </button>
                         )}
-                        {isCompleted && (
+                        {isCompletedOrClosed && (
                             <button
                                 type="button"
                                 disabled={true}
                                 className="nz-ticket-action-btn nz-ticket-action-btn-completed"
-                                title="Completed"
+                                title={displayedStatus}
                                 onClick={(e) => e.stopPropagation()}
                             >
-                                Completed
+                                {displayedStatus}
                             </button>
                         )}
                         {actionButton && (
@@ -207,11 +207,9 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     if (actionButton === 'Accept') {
-                                        handleStatusUpdate('InProgress');
-                                    } else if (actionButton === 'Reopen') {
-                                        handleStatusUpdate('Open');
+                                        handleStatusUpdate('Approved');
                                     } else if (actionButton === 'Close') {
-                                        handleStatusUpdate('Close');
+                                        handleStatusUpdate('Closed');
                                     }
                                 }}
                             >
@@ -309,7 +307,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
     return (
         <CardLayout
             uniqueName={uniqueName}
-            className={`nz-contact-card nz-ticket-card${isCompleted ? ' nz-ticket-card-completed' : ''}`}
+            className={`nz-contact-card nz-ticket-card${isCompletedOrClosed ? ' nz-ticket-card-completed' : ''}`}
             data={ticket}
             fields={fields}
             isSelected={isSelected}

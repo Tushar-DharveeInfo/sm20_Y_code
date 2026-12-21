@@ -20,7 +20,7 @@ import { useSmDataContext } from "../../../shared/context/hooks/SmDataHooks";
 import type { IBusinessDoc, IContactDoc } from "@n20a/libfsdb";
 import { FnResolvedHtmlVariable } from "../allcommon/FnResolvedHtmlVariable";
 import { FnResolveEmailTemplate } from "../../../shared/allcommon/FnGetEmailVars";
-import { useFileDownload, useFirestore } from "@n20a/libfsdb";
+import { useContacts, useFileDownload, useFirestore } from "@n20a/libfsdb";
 import { getFullContactsCached, loadAllContacts, mergeContactsIntoDataset } from "../../../shared/allcommon/dataset/ContactsDataStore";
 import { Attach24x24, Close24x24, Send24x24 } from "@n20a/libicon";
 import prettier from 'prettier/standalone';
@@ -170,6 +170,9 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
     const smDataContext = useSmDataContext();
     const authSession = mainAppContext?.authSession;
     const bucketName = authSession?.bucketName ?? "n20-bucket-01";
+    const userBid = String(authSession?.bid ?? "").trim();
+    const userCid = String(authSession?.cid ?? "").trim();
+    const { contacts: profileContacts, getContact: getProfileContact } = useContacts(userBid);
 
     const [checkedContactKeys, setCheckedContactKeys] = useState<Key[]>([]);
     const [checkedContacts, setCheckedContacts] = useState<ITreeNode[]>([]);
@@ -217,6 +220,13 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
     const handleRemoveAttachedFile = (index: number) => {
         setAttachedFiles((prev) => prev.filter((_, i) => i !== index));
     };
+
+    // Ensure logged-in user's profile contact is loaded for signature Title and Phone
+    useEffect(() => {
+        if (userBid && userCid) {
+            void getProfileContact(userCid);
+        }
+    }, [userBid, userCid, getProfileContact]);
 
     // Ensure businesses and contacts are available for resolving signature company name & user Title
     useEffect(() => {
@@ -622,11 +632,24 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                     ""
                 ).trim();
 
+                const profileContactsList = Array.isArray(profileContacts)
+                    ? profileContacts
+                    : profileContacts
+                        ? [profileContacts as unknown as IContactDoc]
+                        : [];
+                const matchedProfileContact =
+                    profileContactsList.find((c) => {
+                        const cCid = String(c?.cid || "").trim().toLowerCase();
+                        const cEmail = String(c?.email || "").trim().toLowerCase();
+                        return (userCidLower && cCid === userCidLower) || (userEmailLower && cEmail === userEmailLower);
+                    }) ?? profileContactsList[0];
+
                 const allKnownContacts = [
                     ...getFullContactsCached(),
                     ...(smDataContext?.datasets?.contacts ?? []),
                 ];
                 const matchedUserContact =
+                    matchedProfileContact ??
                     allKnownContacts.find((c) => {
                         const cBid = String(c.bid || "").trim().toLowerCase();
                         const cCid = String(c.cid || "").trim().toLowerCase();
@@ -643,10 +666,17 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                 const contactRec = matchedUserContact as unknown as Record<string, unknown> | undefined;
                 const userTitle = String(
                     contactRec?.title ??
-                    matchedUserContact?.ctitle ??
                     contactRec?.Title ??
+                    matchedUserContact?.ctitle ??
                     contactRec?.jobtitle ??
                     (authSession as unknown as Record<string, unknown> | undefined)?.title ??
+                    ""
+                ).trim();
+                const userPhone = String(
+                    contactRec?.phone ??
+                    contactRec?.Phone ??
+                    contactRec?.mobile ??
+                    authSession?.phoneNumber ??
                     ""
                 ).trim();
 
@@ -660,6 +690,7 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
                         signatureProps: {
                             ...(ourCompanyName ? { company: ourCompanyName } : {}),
                             ...(userTitle ? { title: userTitle } : {}),
+                            ...(userPhone ? { phone: userPhone } : {}),
                         },
                     }
                 );

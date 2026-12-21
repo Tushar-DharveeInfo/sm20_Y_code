@@ -549,7 +549,13 @@ export function buildEqidByTicketTree(
  */
 export function isTicketInProgressOrPending(status?: unknown): boolean {
     const clean = String(status ?? '').trim().toLowerCase().replace(/[-_\s]+/g, '');
-    return clean === 'inprogress' || clean === 'pending' || clean === 'completed';
+    return (
+        clean === 'approved' ||
+        clean === 'needmoreinfo' ||
+        clean === 'completed' ||
+        clean === 'closed' ||
+        clean === 'close'
+    );
 }
 
 interface IMfgBusinessGroup {
@@ -595,8 +601,7 @@ export function buildMfgBusinessTicketTree(
     for (const ticket of tickets) {
         if (isTicketDeleted(ticket)) continue;
         const status = ticket.status ?? (ticket as any).Status;
-        if (isTicketClosed(status)) continue;
-        if (!isTicketCompleted(status) && !hasTicketEqid(ticket)) continue;
+        if (!hasTicketEqid(ticket)) continue;
         if (!isTicketInProgressOrPending(status)) continue;
 
         const rawMfg = String(

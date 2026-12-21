@@ -94,36 +94,21 @@ export function filterTicketsByFeature(
     }
 
     return nonDeleted.filter((t) => {
-        const s = String(t.status ?? "").trim().toLowerCase().replace(/[-_]/g, " ");
+        const clean = String(t.status ?? "")
+            .trim()
+            .toLowerCase()
+            .replace(/[-_\s]+/g, "");
         if (isApproved) {
             return (
-                s === "inprogress" ||
-                s === "in progress" ||
-                s === "released" ||
-                s === "approved" ||
-                s === "accepted" ||
-                s === "close" ||
-                s === "closed" ||
-                s.startsWith("close") ||
-                s === "resolved" ||
-                s === "pending" ||
-                s === "need info" ||
-                s === "completed"
+                clean === "approved" ||
+                clean === "needmoreinfo" ||
+                clean === "completed" ||
+                clean === "closed" ||
+                clean === "close"
             );
         }
-        // Requests received: Open / Received / Request / New
-        return (
-            s === "open" ||
-            s === "received" ||
-            s === "recied" ||
-            s === "receive" ||
-            s.startsWith("receiv") ||
-            s.startsWith("rec") ||
-            s === "request" ||
-            s === "requested" ||
-            s.startsWith("req") ||
-            s === "new"
-        );
+        // Requests received: New or Empty
+        return clean === "" || clean === "new";
     });
 }
 

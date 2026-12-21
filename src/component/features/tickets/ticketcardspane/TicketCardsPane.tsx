@@ -424,8 +424,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         if (isRmsEqidByMfg) {
             return rawTickets.filter((t) => {
                 const status = t.status || (t as any).Status;
-                if (isTicketClosed(status)) return false;
-                if (!isTicketCompleted(status) && !hasTicketEqid(t)) return false;
+                if (!hasTicketEqid(t)) return false;
                 const hasMfg = Boolean(String(t.mfg || (t as any).Mfg || (t as any).Manufacturer || '').trim());
                 if (!hasMfg) return false;
                 return isTicketInProgressOrPending(status);
@@ -434,8 +433,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         if (isRmsEqid) {
             return rawTickets.filter((t) => {
                 const status = t.status || (t as any).Status;
-                if (isTicketClosed(status)) return false;
-                if (!isTicketCompleted(status) && !hasTicketEqid(t)) return false;
+                if (!hasTicketEqid(t)) return false;
                 return isTicketInProcess(status);
             });
         }
@@ -943,8 +941,8 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             nextLower === 'open' &&
             (currentLower === 'close' || currentLower === 'closed' || currentLower === 'accepted');
         const isApproveAction =
-            nextLower === 'inprogress' &&
-            (currentLower === 'received' || currentLower === 'open' || currentLower === 'not accepted' || currentLower === 'new');
+            (nextLower === 'approved' || nextLower === 'inprogress') &&
+            (currentLower === '' || currentLower === 'new' || currentLower === 'received' || currentLower === 'open' || currentLower === 'not accepted');
 
         if (isReopenAction || isApproveAction) {
             setStatusConfirmDialog({
@@ -1564,7 +1562,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             onAddNote={handleAddNote}
             onUpdateNote={handleUpdateNote}
         />
-    ) : featureId === TicketsEnums.ApprovedTickets ? (
+    ) : (featureId === TicketsEnums.ApprovedTickets || featureId === TicketsEnums.RequestsReceived) ? (
         <TicketAndEqidForm
             uniqueName={`${uniqueName}-ticket-eqid-detail`}
             ticket={selectedTicket}
@@ -1574,7 +1572,6 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         <TicketDetailPane
             uniqueName={`${uniqueName}-ticket-detail`}
             ticket={selectedTicket}
-            isReadOnly={isRmsEqid}
             onSaveTicket={handleSaveTicket}
         />
     );

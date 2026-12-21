@@ -138,11 +138,20 @@ function buildTicketControls(isReadOnly: boolean): IControl[] {
     });
 }
 
-const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emptyMessage, isReadOnly = false, onSaveTicket }) => {
+const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emptyMessage, isReadOnly, onSaveTicket }) => {
     console.log('ticket TicketDetailPane', ticket)
     const smDataContext = useSmDataContext();
     const rmsContext = useRmsContext();
-    const controls = useMemo(() => buildTicketControls(Boolean(isReadOnly)), [isReadOnly]);
+    const cleanTicketStatus = String(ticket?.status ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[-_\s]+/g, '');
+    const isTicketClosedOrCompleted =
+        cleanTicketStatus === 'close' ||
+        cleanTicketStatus === 'closed' ||
+        cleanTicketStatus === 'completed';
+    const effectiveReadOnly = isReadOnly ?? isTicketClosedOrCompleted;
+    const controls = useMemo(() => buildTicketControls(Boolean(effectiveReadOnly)), [effectiveReadOnly]);
     const [fullEqidDetails, setFullEqidDetails] = useState<{
         eqid: string;
         data: Record<string, unknown>;
@@ -323,14 +332,14 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
     return (
         <div className="nz-wh-100 nz-ticket-detail-pane">
             <SettingsLibForm
-                key={`${uniqueName}-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || ticket.prodno || 'initial'}-${ticketEqid || 'noeqid'}-${isReadOnly ? 'ro' : 'rw'}`}
+                key={`${uniqueName}-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || ticket.prodno || 'initial'}-${ticketEqid || 'noeqid'}-${effectiveReadOnly ? 'ro' : 'rw'}`}
                 uniqueName={`${uniqueName}-form`}
                 controls={controls}
                 profileString={profileString}
                 allowShowHeader={true}
                 allowShowSectionHeader={true}
                 headerText={headerTitle}
-                isDisableForm={Boolean(isReadOnly)}
+                isDisableForm={Boolean(effectiveReadOnly)}
                 isAutoSave={false}
                 id={formId}
                 handleSaveForm={handleSaveForm}

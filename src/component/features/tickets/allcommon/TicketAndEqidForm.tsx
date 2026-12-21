@@ -21,6 +21,7 @@ interface ITicketAndEqidForm {
     uniqueName: string;
     ticket: ITicketDoc | null;
     emptyMessage?: string;
+    allowEditMoreInfo?: boolean;
     onSaveTicket?: (ticketId: string, updatedFields: Partial<ITicketDoc>) => Promise<void> | void;
 }
 
@@ -88,50 +89,64 @@ function toProfileValue(field: ITicketReadOnlyField, value: unknown): string {
     return value == null ? '' : String(value);
 }
 
-function buildDisabledTicketControls(): IControl[] {
-    return TICKET_READONLY_FIELDS.map((field) => ({
-        CanChange: 0,
-        IsRequired: 0,
-        GroupName: 'TicketDetails',
-        GroupNameDesc: '',
-        SubGroupEntID: '',
-        SubGroupName: 'FormControl',
-        SubGroupNameDesc: '',
-        _AP: field.formName,
-        PropertyLabel: field.label,
-        NameDesc: field.label,
-        DefaultAPValue: '',
-        Value: '',
-        ValueDesc: '',
-        SortOrder: field.sortOrder,
-        MaxInstances: 0,
-        InputMask: '',
-        RegEx: '',
-        DisplayGroupControl: 'Ticket Details',
-        DisplayControl: field.displayControl,
-        ChangeEvent: '',
-        Secured: false,
-        IsNZ: false,
-        EntID: field.formName,
-        RecID: field.formName,
-        LastUpdated: '',
-        EntityName: 'Ticket',
-        Name: field.formName,
-        disabled: true,
-        IsReadOnly: true,
-    }));
+function buildTicketControls(allowEditMoreInfo: boolean): IControl[] {
+    return TICKET_READONLY_FIELDS.map((field) => {
+        const isEditable = allowEditMoreInfo && field.formName === 'MoreInfo';
+        return {
+            CanChange: isEditable ? 1 : 0,
+            IsRequired: 0,
+            GroupName: 'TicketDetails',
+            GroupNameDesc: '',
+            SubGroupEntID: '',
+            SubGroupName: 'FormControl',
+            SubGroupNameDesc: '',
+            _AP: field.formName,
+            PropertyLabel: field.label,
+            NameDesc: field.label,
+            DefaultAPValue: '',
+            Value: '',
+            ValueDesc: '',
+            SortOrder: field.sortOrder,
+            MaxInstances: 0,
+            InputMask: '',
+            RegEx: '',
+            DisplayGroupControl: 'Ticket Details',
+            DisplayControl: field.displayControl,
+            ChangeEvent: '',
+            Secured: false,
+            IsNZ: false,
+            EntID: field.formName,
+            RecID: field.formName,
+            LastUpdated: '',
+            EntityName: 'Ticket',
+            Name: field.formName,
+            disabled: !isEditable,
+            IsReadOnly: !isEditable,
+        };
+    });
 }
 
 const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
     ticket,
     uniqueName,
     emptyMessage,
+    allowEditMoreInfo,
     onSaveTicket,
 }) => {
+    const cleanTicketStatus = String(ticket?.status ?? '')
+        .trim()
+        .toLowerCase()
+        .replace(/[-_\s]+/g, '');
+    const isTicketClosedOrCompleted =
+        cleanTicketStatus === 'close' ||
+        cleanTicketStatus === 'closed' ||
+        cleanTicketStatus === 'completed';
+    const canEditMoreInfo = allowEditMoreInfo ?? !isTicketClosedOrCompleted;
+
     const smDataContext = useSmDataContext();
     const statusBarContext = useStatusBarContext();
     const rmsContext = useRmsContext();
-    const controls = useMemo(() => buildDisabledTicketControls(), []);
+    const controls = useMemo(() => buildTicketControls(canEditMoreInfo), [canEditMoreInfo]);
 
     const [fullEqidDetails, setFullEqidDetails] = useState<{
         eqid: string;
@@ -227,6 +242,59 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
         return JSON.stringify([profile]);
     }, [ticket, lookups]);
 
+    const persistTicketUpdates = async (targetTicketId: string, ticketUpdates: Partial<ITicketDoc>) => {
+        if (onSaveTicket) {
+            await onSaveTicket(targetTicketId, ticketUpdates);
+        } else {
+            const payload = {
+                ...ticketUpdates,
+                lastupdated: new Date().toISOString(),
+            };
+            updateTicketInStore(targetTicketId, payload);
+            if (smDataContext?.updateDataset && Array.isArray(smDataContext.datasets?.tickets)) {
+                const updatedTickets = smDataContext.datasets.tickets.map((item) =>
+                    item.ticketid === targetTicketId ? { ...item, ...payload } : item
+                );
+                smDataContext.updateDataset('tickets', updatedTickets);
+            }
+        }
+    };
+
+    const handleSaveTicketForm = async (profileDataJson: string, formIdArg?: string) => {
+        if (!canEditMoreInfo) return;
+        let parsed: Record<string, unknown> = {};
+        try {
+            const raw = JSON.parse(profileDataJson);
+            parsed = Array.isArray(raw) && raw.length > 0 ? raw[0] : raw;
+        } catch (e) {
+            console.error('TicketAndEqidForm: Failed to parse profile data', e);
+        }
+
+        const source =
+            parsed.TableSections && typeof parsed.TableSections === 'object'
+                ? ((Object.values(parsed.TableSections)[0] as Record<string, unknown>) ?? parsed)
+                : parsed;
+
+        const targetTicketId =
+            ticket?.ticketid ||
+            (source.Ticket as string) ||
+            (source.ticketid as string) ||
+            (parsed.Ticket as string) ||
+            (parsed.ticketid as string) ||
+            formIdArg;
+        if (!targetTicketId) return;
+
+        const updates: Partial<ITicketDoc> = {};
+        if (source.MoreInfo !== undefined) updates.moreinfo = String(source.MoreInfo ?? '').trim();
+        else if (source.moreinfo !== undefined) updates.moreinfo = String(source.moreinfo ?? '').trim();
+
+        if (ticket?.status) {
+            updates.status = ticket.status;
+        }
+
+        await persistTicketUpdates(targetTicketId, updates);
+    };
+
     // Step 3: Save RMS_spAddUpdateEQID first, then update ticket details with the resulting EQID
     const handleSaveEqidForm = async (updatedRecord: IEqidDoc) => {
         if (!ticket?.ticketid) return;
@@ -263,21 +331,7 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
                 eqid: responseEqid,
             };
 
-            if (onSaveTicket) {
-                await onSaveTicket(ticket.ticketid, ticketUpdates);
-            } else {
-                const payload = {
-                    ...ticketUpdates,
-                    lastupdated: new Date().toISOString(),
-                };
-                updateTicketInStore(ticket.ticketid, payload);
-                if (smDataContext?.updateDataset && Array.isArray(smDataContext.datasets?.tickets)) {
-                    const updatedTickets = smDataContext.datasets.tickets.map((item) =>
-                        item.ticketid === ticket.ticketid ? { ...item, ...payload } : item
-                    );
-                    smDataContext.updateDataset('tickets', updatedTickets);
-                }
-            }
+            await persistTicketUpdates(ticket.ticketid, ticketUpdates);
         } catch (err) {
             console.error('TicketAndEqidForm: RMS_spAddUpdateEQID failed:', err);
             statusBarContext.setFetchError?.(['Failed to save EQID details.']);
@@ -341,20 +395,19 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
 
     return (
         <div className="nz-wh-100 nz-ticket-and-eqid-pane">
-            <div className="nz-sub-header nz-ticket-and-eqid-header">
-                <Label uniqueName={`${uniqueName}-h`} label={ticketId} fontSize="14px" />
-            </div>
             <div className="nz-ticket-and-eqid-scroll">
                 <SettingsLibForm
-                    key={`${uniqueName}-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || ticket.prodno || 'initial'}-ro`}
+                    key={`${uniqueName}-${ticket.ticketid || 'ticket'}-${ticket.lastupdated || ticket.prodno || 'initial'}-${canEditMoreInfo ? 'rw' : 'ro'}`}
                     uniqueName={`${uniqueName}-form`}
                     controls={controls}
                     profileString={profileString}
-                    allowShowHeader={false}
+                    allowShowHeader={true}
                     allowShowSectionHeader={true}
-                    isDisableForm={true}
-                    isAutoSave={true}
+                    headerText={ticketId}
+                    isDisableForm={!canEditMoreInfo}
+                    isAutoSave={!canEditMoreInfo}
                     id={formId}
+                    handleSaveForm={canEditMoreInfo ? handleSaveTicketForm : undefined}
                 />
                 {eqidRecord && (
                     isLoadingEqidDetails ? (
