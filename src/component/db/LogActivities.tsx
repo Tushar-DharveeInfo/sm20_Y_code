@@ -17,7 +17,7 @@ function LogActivitiesComponent({ activityData }: { activityData: any }) {
 }
 
 function GetLoggedActivities() {
-  const { loading: activitiesLoading, error: activitiesError, activities, getActivities } = useActivities('b-100');
+  const { loading: activitiesLoading, error: activitiesError, activities, getActivities } = useActivities('');
 
   useEffect(() => {
     getActivities();

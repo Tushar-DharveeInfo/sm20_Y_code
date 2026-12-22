@@ -1,0 +1,263 @@
+[
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Renewal-NetZoom",
+    "Topic": "Renewal-NetZoom",
+    "Markdown": "RENEWAL NOTICE - NetZoom Customer Subscription Expiring on [##EXPIRINGSUBSCRIPTION##]",
+    "Datasource": "fnUserInfo",
+    "Filename": "CustomerRenewalNoticeNZ.html",
+    "LogMessage": "RenewalNotice - NZ Customer renewal notice sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Renewal-VSS",
+    "Topic": "Renewal-VSS",
+    "Markdown": "RENEWAL NOTICE - Customer Subscription Expiring on [##EXPIRINGSUBSCRIPTION##]",
+    "Datasource": "",
+    "Filename": "CustomerRenewalNoticeVSS.html",
+    "LogMessage": "RenewalNotice - VSS Customer renewal notice sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Sales-Stencils",
+    "Topic": "Sales-Stencils",
+    "Markdown": "NetZoom Subscription Usage Notice",
+    "Datasource": "",
+    "Filename": "Device_Count_Notice.html",
+    "LogMessage": "Device Count Notice"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Thankyou-VSS",
+    "Topic": "Thankyou-VSS",
+    "Markdown": "Thank you - More on VisioStencils.com",
+    "Datasource": "",
+    "Filename": "FollowupVSS1.html",
+    "LogMessage": "Thankyou-VSS - Followup email for VSS sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Thankyou-VSS",
+    "Topic": "Thankyou-VSS",
+    "Markdown": "Thank you - VisioStencils.com for equipment stencils",
+    "Datasource": "",
+    "Filename": "FollowupVSS2.html",
+    "LogMessage": "Thankyou-VSS - Followup email for VSS Not Interested sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Thankyou-VSS",
+    "Topic": "Thankyou-VSS",
+    "Markdown": "To order your VisioStencils.com subscription",
+    "Datasource": "",
+    "Filename": "FollowupVSS3.html",
+    "LogMessage": "Thankyou-VSS - Followup email for VSS Order sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Can NetZoom Help Your Business?",
+    "Datasource": "",
+    "Filename": "JT_Email1_Promo.html",
+    "LogMessage": "JT-Promo Introducing NetZoom"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-Stencils",
+    "Topic": "Promo-Stencils",
+    "Markdown": "Can NetZoom Stencils Help Your Business?",
+    "Datasource": "",
+    "Filename": "JT_Email1_Promo.html",
+    "LogMessage": "JT-Promo Introducing Stencils"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Sales-NetZoom",
+    "Topic": "Sales-NetZoom",
+    "Markdown": "NetZoom Follow Up",
+    "Datasource": "",
+    "Filename": "JT_Email2_NetZoom.html",
+    "LogMessage": "JT-NetZoom Follow Up"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Sales-Stencils",
+    "Topic": "Sales-Stencils",
+    "Markdown": "Time to revisit Visio Stencils?",
+    "Datasource": "fnVSSReleased",
+    "Filename": "JT_Email3_Stencils.html",
+    "LogMessage": "JT-Stencils Follow Up"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Sales-Stencils",
+    "Topic": "Sales-Stencils",
+    "Markdown": "Subscription Check In",
+    "Datasource": "",
+    "Filename": "JT_Email4_SubscriptionCheckIn.html",
+    "LogMessage": "JTEmail - Subscription Check In"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Visual Data Center Infrastructure Management and Service Desk",
+    "Datasource": "",
+    "Filename": "PromoEnterprise1.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise1 sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "DCIM for Asset and Capacity Management",
+    "Datasource": "",
+    "Filename": "PromoEnterprise2.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise2 sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Manage your data center in ServiceNow with NetZoom.",
+    "Datasource": "",
+    "Filename": "PromoEnterprise3.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise3 sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Still Managing Infrastructure with Spreadsheets and Static Visio Files?",
+    "Datasource": "",
+    "Filename": "PromoEnterprise4.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise4 sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Is Your Campus Data Center Still Managed in Excel and Visio?",
+    "Datasource": "",
+    "Filename": "PromoEnterprise-edu-excel.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise-edu-excel sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Is Your Campus Data Center Power Infrastructure AI-Ready?",
+    "Datasource": "",
+    "Filename": "PromoEnterprise-edu-power.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise-edu-power sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Can Your Healthcare IT Team See Every Rack, Asset, and Connection?",
+    "Datasource": "",
+    "Filename": "PromoEnterprise-health.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise-health sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Your Data Center Is Closer to a Power Constraint Than You Think",
+    "Datasource": "",
+    "Filename": "PromoEnterprise-power.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise-power sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Your Data Center Has Outgrown Spreadsheets",
+    "Datasource": "",
+    "Filename": "PromoEnterprise-spreadsheets.html",
+    "LogMessage": "PromoEmail - Promo email for NZ Enterprise-spreadsheets sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-MCS",
+    "Topic": "Promo-MCS",
+    "Markdown": "Visio Stencils for Hardware Manufacturers",
+    "Datasource": "",
+    "Filename": "PromoMCS.html",
+    "LogMessage": "PromoEmail - Promo email for MCS sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Create Data Center Presentations in Minutes with NetZoom Add-in",
+    "Datasource": "",
+    "Filename": "PromoPPTAddin.html",
+    "LogMessage": "PromoEmail - Promo NetZoom Add-in sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "New SaaS DCIM Offer: Elevate Your IT Environment, Big or Small",
+    "Datasource": "",
+    "Filename": "PromoSaaS.html",
+    "LogMessage": "PromoEmail - SaaS Promo"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-VSS",
+    "Topic": "Promo-VSS",
+    "Markdown": "NetZoom Visio Stencils - Unlock the Full Potential of Visio",
+    "Datasource": "",
+    "Filename": "PromoVSS1.html",
+    "LogMessage": "PromoEmail - Promo email for VSS sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-VSS",
+    "Topic": "Promo-VSS",
+    "Markdown": "NetZoom Visio Stencils - The Only Source for Stencils You Need",
+    "Datasource": "",
+    "Filename": "PromoVSS2.html",
+    "LogMessage": "PromoEmail - Promo email for VSS sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-VSS",
+    "Topic": "Promo-VSS",
+    "Markdown": "Introducing NetZoom Stencils for PowerPoint",
+    "Datasource": "",
+    "Filename": "PromoVSSAddin.html",
+    "LogMessage": "PromoEmail - Promo Stencils Add-in email sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Support",
+    "Topic": "Support",
+    "Markdown": "NetZoom Support",
+    "Datasource": "",
+    "Filename": "Support.html",
+    "LogMessage": "SupportEmail - Support email sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Promo-NetZoom",
+    "Topic": "Promo-NetZoom",
+    "Markdown": "Announcing the NetZoom YouTube Channel featuring tips, tricks, and tutorials",
+    "Datasource": "",
+    "Filename": "Youtube_Email.html",
+    "LogMessage": "PromoEmail - YouTube Channel sent successfully by [##LOGINOWNER##]"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "System",
+    "Topic": "Charge Credit Card",
+    "Markdown": "Charge Credit Card",
+    "Datasource": "",
+    "Filename": "chargecc.html",
+    "LogMessage": "Charge Credit Card email sent by [##LOGINOWNER##]"
+  }
+]

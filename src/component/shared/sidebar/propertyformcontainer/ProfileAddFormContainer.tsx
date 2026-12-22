@@ -1356,16 +1356,20 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 bname: newDoc.bname,
                 businesses: smDataContext?.datasets?.businesses,
                 prospects: smDataContext?.datasets?.prospects,
+                isProspect,
             });
             const logMsg = ActivityLogMessages.business.savedWithPrimaryContact({
                 actor,
                 action: logAction,
                 businessDisplay,
+                isProspect,
             });
             void FnLogActivity({
                 bid: effectiveBid,
                 cid: userCid,
                 message: logMsg,
+                isProspect,
+                firestore,
                 createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                 createActivityLog: mainAppContext.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,
@@ -1605,15 +1609,30 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
             }, true);
+            const businessDisplay = resolveActivityBname(parentBid, {
+                businesses: smDataContext?.datasets?.businesses,
+                prospects: smDataContext?.datasets?.prospects,
+                isProspect,
+            });
+            const contactName = String(
+                newDoc.cname ||
+                (rawData as Record<string, unknown>)?.cname ||
+                ''
+            ).trim();
             const logMsg = ActivityLogMessages.contacts.saved({
                 actor,
                 action: logAction,
                 cid: effectiveCid,
+                contactName,
+                businessDisplay,
+                isProspect,
             });
             void FnLogActivity({
                 bid: parentBid,
                 cid: userCid,
                 message: logMsg,
+                isProspect,
+                firestore,
                 createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                 createActivityLog: mainAppContext.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,

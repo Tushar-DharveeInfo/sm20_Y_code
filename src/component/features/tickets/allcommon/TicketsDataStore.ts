@@ -229,191 +229,191 @@ export async function loadFullTickets(
     const doLoad = async (): Promise<ITicketDoc[]> => {
         try {
             if (firestore && typeof firestore.queryDocuments === 'function') {
-        try {
-            let rawList: Record<string, unknown>[] = [];
-
-            // 1. Try Collection Group query to fetch all tickets across businesses in 1 single call
-            if (typeof firestore.queryDocumentsGroup === 'function') {
                 try {
-                    const groupRes = await firestore.queryDocumentsGroup({
-                        collectionName: 'tickets',
-                        selectKeys: [
-                            'ticketid',
-                            'bid',
-                            'cid',
-                            'status',
-                            'tickettype',
-                            'subscription',
-                            'eqid',
-                            'mfg',
-                            'eqtype',
-                            'prodno',
-                            'moreinfo',
-                            'daterequested',
-                            'datereleased',
-                            'lastupdated',
-                            'monitor',
-                            'monitorupdated',
-                            'email',
-                            'phone',
-                            'isdeleted',
-                            'isDeleted',
-                            'deleted',
-                            'isDelete',
-                            'isdelete',
-                            'is_deleted',
-                        ],
-                    });
-                    if (notifyUnauthorizedIf401(groupRes)) {
-                        return cachedFullTickets ?? [];
-                    }
-                    const groupItems = Array.isArray(groupRes?.data)
-                        ? (groupRes.data as Record<string, unknown>[])
-                        : Array.isArray((groupRes?.data as any)?.data)
-                            ? ((groupRes.data as any).data as Record<string, unknown>[])
-                            : [];
-                    if (groupItems && groupItems.length > 0) {
-                        rawList = groupItems;
-                    }
-                } catch (groupErr) {
-                    if (notifyUnauthorizedIf401(groupErr)) {
-                        return cachedFullTickets ?? [];
-                    }
-                    console.warn('[loadFullTickets] queryDocumentsGroup fallback:', groupErr);
-                }
-            }
+                    let rawList: Record<string, unknown>[] = [];
 
-            // 2. Fallback to querying per-business if group query returned no items
-            if (rawList.length === 0) {
-                let businessList = knownBusinesses && knownBusinesses.length > 0 ? knownBusinesses : [];
-                if (businessList.length === 0) {
-                    const bRes = await firestore.queryDocuments({ pathSegments: ['businesses'] });
-                    if (notifyUnauthorizedIf401(bRes)) {
-                        return cachedFullTickets ?? [];
-                    }
-                    businessList = Array.isArray(bRes?.data)
-                        ? (bRes.data as any[])
-                        : Array.isArray((bRes?.data as any)?.data)
-                            ? ((bRes.data as any).data as any[])
-                            : [];
-                }
-                const bids = businessList
-                    .map((b: any) => String(b.bid || b.EntID || b.id || '').trim())
-                    .filter(Boolean);
-
-                if (bids.length > 0) {
-                    const results = await Promise.allSettled(
-                        bids.map((bid) => firestore.queryDocuments({ pathSegments: ['businesses', bid, 'tickets'] }))
-                    );
-                    for (const r of results) {
-                        if (r.status === 'rejected' && notifyUnauthorizedIf401(r.reason)) {
-                            return cachedFullTickets ?? [];
-                        }
-                        if (r.status === 'fulfilled' && notifyUnauthorizedIf401(r.value)) {
-                            return cachedFullTickets ?? [];
-                        }
-                    }
-                    results.forEach((r, idx) => {
-                        if (r.status === 'fulfilled' && r.value?.data) {
-                            const bid = bids[idx];
-                            const list = Array.isArray(r.value.data)
-                                ? (r.value.data as Record<string, unknown>[])
-                                : Array.isArray((r.value.data as any)?.data)
-                                    ? ((r.value.data as any).data as Record<string, unknown>[])
+                    // 1. Try Collection Group query to fetch all tickets across businesses in 1 single call
+                    if (typeof firestore.queryDocumentsGroup === 'function') {
+                        try {
+                            const groupRes = await firestore.queryDocumentsGroup({
+                                collectionName: 'tickets',
+                                selectKeys: [
+                                    'ticketid',
+                                    'bid',
+                                    'cid',
+                                    'status',
+                                    'tickettype',
+                                    'subscription',
+                                    'eqid',
+                                    'mfg',
+                                    'eqtype',
+                                    'prodno',
+                                    'moreinfo',
+                                    'daterequested',
+                                    'datereleased',
+                                    'lastupdated',
+                                    'monitor',
+                                    'monitorupdated',
+                                    'email',
+                                    'phone',
+                                    'isdeleted',
+                                    'isDeleted',
+                                    'deleted',
+                                    'isDelete',
+                                    'isdelete',
+                                    'is_deleted',
+                                ],
+                            });
+                            if (notifyUnauthorizedIf401(groupRes)) {
+                                return cachedFullTickets ?? [];
+                            }
+                            const groupItems = Array.isArray(groupRes?.data)
+                                ? (groupRes.data as Record<string, unknown>[])
+                                : Array.isArray((groupRes?.data as any)?.data)
+                                    ? ((groupRes.data as any).data as Record<string, unknown>[])
                                     : [];
-                            for (const d of list) {
-                                rawList.push({ ...d, bid: d.bid || bid });
+                            if (groupItems && groupItems.length > 0) {
+                                rawList = groupItems;
                             }
-                        }
-                    });
-                }
-            }
-
-                if (rawList.length > 0) {
-                    const mapped: ITicketDoc[] = rawList
-                        .filter((d: any) => !isTicketDeleted(d))
-                        .map((d: any) => {
-                            let bid = String(d.bid || d.businessid || d.businessId || d.bId || '').trim();
-                            let cid = String(d.cid || d.contactid || d.contactId || d.cId || '').trim();
-                            const ticketid = String(d.ticketid || d.id || d._id || '').trim();
-
-                            // Extract bid from path if present (e.g. "businesses/bid_104/tickets/ticket_1")
-                            const pathStr = String(d.path || d._path || d.docPath || d.__path || d.ref?.path || '');
-                            if (!bid && pathStr) {
-                                const m = pathStr.match(/businesses\/([^/]+)/i);
-                                if (m) bid = m[1].trim();
+                        } catch (groupErr) {
+                            if (notifyUnauthorizedIf401(groupErr)) {
+                                return cachedFullTickets ?? [];
                             }
-
-                            // Extract bid from ticketid if missing
-                            if (!bid && ticketid) {
-                                const m = ticketid.match(/bid[_-]?\d+/i);
-                                if (m) bid = m[0].trim();
-                            }
-
-                            // If BID is purely digits like "104", normalize to "bid_104"
-                            if (bid && /^\d+$/.test(bid)) {
-                                bid = `bid_${bid}`;
-                            }
-
-                            // Extract cid from ticketid if missing
-                            if (!cid && ticketid) {
-                                const m = ticketid.match(/cid[_-]?bid[_-]?\d+[_-]?\d+/i);
-                                if (m) cid = m[0].trim();
-                            }
-
-                            return {
-                                bid,
-                                cid,
-                                ticketid,
-                                tickettype: String(d.tickettype || ''),
-                                subscription: String(d.subscription || ''),
-                                mfg: String(d.mfg || ''),
-                                eqtype: String(d.eqtype || ''),
-                                prodno: String(d.prodno || ''),
-                                moreinfo: String(d.moreinfo || ''),
-                                status: String(d.status || ''),
-                                daterequested: formatTimestampOrDate(d.daterequested),
-                                datereleased: formatTimestampOrDate(d.datereleased),
-                                lastupdated: formatTimestampOrDate(d.lastupdated),
-                                eqid: d.eqid ? String(d.eqid) : undefined,
-                                monitor: Boolean(d.monitor),
-                                monitorupdated: formatTimestampOrDate(d.monitorupdated),
-                                email: d.email ? String(d.email) : undefined,
-                                phone: d.phone ? String(d.phone) : undefined,
-                                isdeleted: Boolean(d.isdeleted ?? d.isDeleted ?? d.deleted ?? d.isDelete ?? d.isdelete ?? d.is_deleted),
-                            } as unknown as ITicketDoc;
-                        });
-
-                    // If we already had local in-memory status overrides, merge them
-                    if (cachedFullTickets && cachedFullTickets.length > 0) {
-                        const localStatusMap = new Map<string, { status: string; lastupdated?: string }>();
-                        for (const t of cachedFullTickets) {
-                            const tid = String(t.ticketid || (t as any).id || '').trim().toLowerCase();
-                            if (tid && t.status) {
-                                localStatusMap.set(tid, { status: t.status, lastupdated: t.lastupdated });
-                            }
-                        }
-                        for (let i = 0; i < mapped.length; i++) {
-                            const tid = String(mapped[i].ticketid || (mapped[i] as any).id || '').trim().toLowerCase();
-                            const local = localStatusMap.get(tid);
-                            if (local) {
-                                mapped[i] = {
-                                    ...mapped[i],
-                                    status: local.status,
-                                    lastupdated: local.lastupdated || mapped[i].lastupdated,
-                                };
-                            }
+                            console.warn('[loadFullTickets] queryDocumentsGroup fallback:', groupErr);
                         }
                     }
 
-                    isFirestoreLoaded = true;
-                    setFullTicketsCache(mapped);
-                    return mapped;
+                    // 2. Fallback to querying per-business if group query returned no items
+                    if (rawList.length === 0) {
+                        let businessList = knownBusinesses && knownBusinesses.length > 0 ? knownBusinesses : [];
+                        if (businessList.length === 0) {
+                            const bRes = await firestore.queryDocuments({ pathSegments: ['businesses'] });
+                            if (notifyUnauthorizedIf401(bRes)) {
+                                return cachedFullTickets ?? [];
+                            }
+                            businessList = Array.isArray(bRes?.data)
+                                ? (bRes.data as any[])
+                                : Array.isArray((bRes?.data as any)?.data)
+                                    ? ((bRes.data as any).data as any[])
+                                    : [];
+                        }
+                        const bids = businessList
+                            .map((b: any) => String(b.bid || b.EntID || b.id || '').trim())
+                            .filter(Boolean);
+
+                        if (bids.length > 0) {
+                            const results = await Promise.allSettled(
+                                bids.map((bid) => firestore.queryDocuments({ pathSegments: ['businesses', bid, 'tickets'] }))
+                            );
+                            for (const r of results) {
+                                if (r.status === 'rejected' && notifyUnauthorizedIf401(r.reason)) {
+                                    return cachedFullTickets ?? [];
+                                }
+                                if (r.status === 'fulfilled' && notifyUnauthorizedIf401(r.value)) {
+                                    return cachedFullTickets ?? [];
+                                }
+                            }
+                            results.forEach((r, idx) => {
+                                if (r.status === 'fulfilled' && r.value?.data) {
+                                    const bid = bids[idx];
+                                    const list = Array.isArray(r.value.data)
+                                        ? (r.value.data as Record<string, unknown>[])
+                                        : Array.isArray((r.value.data as any)?.data)
+                                            ? ((r.value.data as any).data as Record<string, unknown>[])
+                                            : [];
+                                    for (const d of list) {
+                                        rawList.push({ ...d, bid: d.bid || bid });
+                                    }
+                                }
+                            });
+                        }
+                    }
+
+                    if (rawList.length > 0) {
+                        const mapped: ITicketDoc[] = rawList
+                            .filter((d: any) => !isTicketDeleted(d))
+                            .map((d: any) => {
+                                let bid = String(d.bid || d.businessid || d.businessId || d.bId || '').trim();
+                                let cid = String(d.cid || d.contactid || d.contactId || d.cId || '').trim();
+                                const ticketid = String(d.ticketid || d.id || d._id || '').trim();
+
+                                // Extract bid from path if present (e.g. "businesses/bid_104/tickets/ticket_1")
+                                const pathStr = String(d.path || d._path || d.docPath || d.__path || d.ref?.path || '');
+                                if (!bid && pathStr) {
+                                    const m = pathStr.match(/businesses\/([^/]+)/i);
+                                    if (m) bid = m[1].trim();
+                                }
+
+                                // Extract bid from ticketid if missing
+                                if (!bid && ticketid) {
+                                    const m = ticketid.match(/bid[_-]?\d+/i);
+                                    if (m) bid = m[0].trim();
+                                }
+
+                                // If BID is purely digits like "104", normalize to "bid_104"
+                                if (bid && /^\d+$/.test(bid)) {
+                                    bid = `bid_${bid}`;
+                                }
+
+                                // Extract cid from ticketid if missing
+                                if (!cid && ticketid) {
+                                    const m = ticketid.match(/cid[_-]?bid[_-]?\d+[_-]?\d+/i);
+                                    if (m) cid = m[0].trim();
+                                }
+
+                                return {
+                                    bid,
+                                    cid,
+                                    ticketid,
+                                    tickettype: String(d.tickettype || ''),
+                                    subscription: String(d.subscription || ''),
+                                    mfg: String(d.mfg || ''),
+                                    eqtype: String(d.eqtype || ''),
+                                    prodno: String(d.prodno || ''),
+                                    moreinfo: String(d.moreinfo || ''),
+                                    status: String(d.status || ''),
+                                    daterequested: formatTimestampOrDate(d.daterequested),
+                                    datereleased: formatTimestampOrDate(d.datereleased),
+                                    lastupdated: formatTimestampOrDate(d.lastupdated),
+                                    eqid: d.eqid ? String(d.eqid) : undefined,
+                                    monitor: Boolean(d.monitor),
+                                    monitorupdated: formatTimestampOrDate(d.monitorupdated),
+                                    email: d.email ? String(d.email) : undefined,
+                                    phone: d.phone ? String(d.phone) : undefined,
+                                    isdeleted: Boolean(d.isdeleted ?? d.isDeleted ?? d.deleted ?? d.isDelete ?? d.isdelete ?? d.is_deleted),
+                                } as unknown as ITicketDoc;
+                            });
+
+                        // If we already had local in-memory status overrides, merge them
+                        if (cachedFullTickets && cachedFullTickets.length > 0) {
+                            const localStatusMap = new Map<string, { status: string; lastupdated?: string }>();
+                            for (const t of cachedFullTickets) {
+                                const tid = String(t.ticketid || (t as any).id || '').trim().toLowerCase();
+                                if (tid && t.status) {
+                                    localStatusMap.set(tid, { status: t.status, lastupdated: t.lastupdated });
+                                }
+                            }
+                            for (let i = 0; i < mapped.length; i++) {
+                                const tid = String(mapped[i].ticketid || (mapped[i] as any).id || '').trim().toLowerCase();
+                                const local = localStatusMap.get(tid);
+                                if (local) {
+                                    mapped[i] = {
+                                        ...mapped[i],
+                                        status: local.status,
+                                        lastupdated: local.lastupdated || mapped[i].lastupdated,
+                                    };
+                                }
+                            }
+                        }
+
+                        isFirestoreLoaded = true;
+                        setFullTicketsCache(mapped);
+                        return mapped;
+                    }
+                } catch (err) {
+                    console.warn('Failed to query tickets per business from Firestore:', err);
                 }
-        } catch (err) {
-            console.warn('Failed to query tickets per business from Firestore:', err);
-        }
-    }
+            }
 
             if (!cachedFullTickets || cachedFullTickets.length === 0) {
                 setFullTicketsCache([]);

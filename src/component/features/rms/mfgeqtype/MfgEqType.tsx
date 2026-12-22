@@ -16,6 +16,10 @@ import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { logActivityWithActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
 import { TreeForHierarchicalDataContainer } from '../../../shared/tree/treeforhierarchicaldatacontainer/TreeForHierarchicalDataContainer';
@@ -67,6 +71,29 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
 
     const rmsContext = useRmsContext();
     const statusBarContext = useStatusBarContext();
+    const mainAppContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
+
+    const logMfgEqTypeActivity = useCallback((action: 'added' | 'updated' | 'deleted', eqtype: string) => {
+        logActivityWithActor({
+            authSession: mainAppContext?.authSession,
+            businesses: smDataContext?.datasets?.businesses,
+            prospects: smDataContext?.datasets?.prospects,
+            contacts: smDataContext?.datasets?.contacts,
+            buildMessage: (actor) => ActivityLogMessages.rms.mfgEqTypeAction({ actor, action, eqtype }),
+            createActivityLog: mainAppContext?.createActivityLog,
+            updateDataset: smDataContext?.updateDataset,
+            currentActivities: smDataContext?.datasets?.activities,
+        });
+    }, [
+        mainAppContext?.authSession,
+        mainAppContext?.createActivityLog,
+        smDataContext?.datasets?.activities,
+        smDataContext?.datasets?.businesses,
+        smDataContext?.datasets?.contacts,
+        smDataContext?.datasets?.prospects,
+        smDataContext?.updateDataset,
+    ]);
 
     // List of eqtypes loaded from RMS_spGetMfgEQTypes
     const [eqtypesList, setEqtypesList] = useState<string[]>([]);
@@ -347,6 +374,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                             showMessageDialog(res.errorMsg || `Failed to delete MfgEqType "${target}".`);
                             return;
                         }
+                        logMfgEqTypeActivity('deleted', target);
                         const updatedList = eqtypesList.filter(
                             (item) => item.trim().toLowerCase() !== target.toLowerCase()
                         );
@@ -378,7 +406,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                     });
             }
         );
-    }, [eqtypesList, formMode, saveEqtypesList, selectedMfgEqtype, showConfirmDeleteDialog, showMessageDialog, statusBarContext]);
+    }, [eqtypesList, formMode, logMfgEqTypeActivity, saveEqtypesList, selectedMfgEqtype, showConfirmDeleteDialog, showMessageDialog, statusBarContext]);
 
     // Tree action panel handler: Add and Delete buttons below tree
     const handleTreeAIClick = useCallback((_e: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>, actionCode?: string) => {
@@ -549,6 +577,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
 
                 const updatedList = [...eqtypesList, val].sort((a, b) => a.localeCompare(b));
                 saveEqtypesList(updatedList);
+                logMfgEqTypeActivity('added', val);
                 setEqtypeMetaMap((prev) => ({
                     ...prev,
                     [normalizeMfgKey(val)]: { description: effectiveDesc, zType: effectiveZType ?? '' },
@@ -598,6 +627,7 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
                     item.trim().toLowerCase() === oldVal.toLowerCase() ? val : item
                 ).sort((a, b) => a.localeCompare(b));
                 saveEqtypesList(updatedList);
+                logMfgEqTypeActivity('updated', val);
                 setEqtypeMetaMap((prev) => {
                     const next = { ...prev };
                     if (normalizeMfgKey(oldVal) !== normalizeMfgKey(val)) {

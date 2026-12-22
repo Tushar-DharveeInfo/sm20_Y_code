@@ -6,6 +6,10 @@ import type { IExpandedNodeInfo, ISelectedNodeInfo, ITreeNode } from '../../../s
 import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHierarchicalDataContainer';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { FnLogActivity, formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
 import { RmsEqidDevicePane } from '../allcommon/RmsEqidDevicePane';
 import { TreeForHierarchicalDataContainer } from '../../../shared/tree/treeforhierarchicaldatacontainer/TreeForHierarchicalDataContainer';
@@ -325,6 +329,41 @@ const Manufacturer = (props: IManufacturerProps) => {
 
     const rmsContext = useRmsContext();
     const statusBarContext = useStatusBarContext();
+    const mainAppContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
+
+    const logMfgOrProdlineActivity = useCallback((buildMessage: (actor: string) => string) => {
+        try {
+            const authSession = mainAppContext?.authSession;
+            const userCid = String(authSession?.cid ?? authSession?.email ?? authSession?.username ?? '').trim();
+            const userBid = String(authSession?.bid ?? '').trim();
+            const actor = formatActivityActor(userCid, userBid, {
+                businesses: smDataContext?.datasets?.businesses,
+                prospects: smDataContext?.datasets?.prospects,
+                contacts: smDataContext?.datasets?.contacts,
+                authSession,
+            });
+            const message = buildMessage(actor);
+            void FnLogActivity({
+                bid: userBid,
+                cid: userCid,
+                message,
+                createActivityLog: mainAppContext?.createActivityLog,
+                updateDataset: smDataContext?.updateDataset,
+                currentActivities: smDataContext?.datasets?.activities,
+            });
+        } catch (err) {
+            console.warn('Manufacturer: Failed to log activity:', err);
+        }
+    }, [
+        mainAppContext?.authSession,
+        mainAppContext?.createActivityLog,
+        smDataContext?.datasets?.activities,
+        smDataContext?.datasets?.businesses,
+        smDataContext?.datasets?.contacts,
+        smDataContext?.datasets?.prospects,
+        smDataContext?.updateDataset,
+    ]);
 
     // Ensure status bar loading indicator is cleared when unmounting
     useEffect(() => {
@@ -603,7 +642,7 @@ const Manufacturer = (props: IManufacturerProps) => {
     }, [manufacturers]);
 
     const prodlineOptions = useMemo(() => {
-        const targetAcronym = (SelectedMfgAcronym || initialFormData.acronym || enteredAcronym || '').trim();
+        const targetAcronym = (SelectedMfgAcronym || initialFormData.acronym || '').trim();
         const normAcr = normalizeMfgKey(targetAcronym);
         if (!normAcr) {
             return [];
@@ -640,7 +679,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         }
 
         // 4. Currently selected / initial prodline value
-        const currentVal = (initialFormData.prodline || SelectedMfgProdline || enteredProdline || '').trim();
+        const currentVal = (initialFormData.prodline || SelectedMfgProdline || '').trim();
         if (currentVal) {
             names.add(currentVal);
         }
@@ -653,8 +692,6 @@ const Manufacturer = (props: IManufacturerProps) => {
         return options;
     }, [
         SelectedMfgAcronym,
-        enteredAcronym,
-        enteredProdline,
         initialFormData.acronym,
         initialFormData.prodline,
         SelectedMfgProdline,
@@ -663,8 +700,8 @@ const Manufacturer = (props: IManufacturerProps) => {
     ]);
 
     const eqtypeOptions = useMemo(() => {
-        const targetProdline = (SelectedMfgProdline || initialFormData.prodline || enteredProdline || '').trim();
-        const targetAcronym = (SelectedMfgAcronym || initialFormData.acronym || enteredAcronym || '').trim();
+        const targetProdline = (SelectedMfgProdline || initialFormData.prodline || '').trim();
+        const targetAcronym = (SelectedMfgAcronym || initialFormData.acronym || '').trim();
         const normAcr = normalizeMfgKey(targetAcronym);
 
         const names = new Set<string>();
@@ -697,7 +734,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             }
 
             // 4. Current selected / initial eqtype value
-            const currentVal = (initialFormData.eqtype || SelectedMfgEqtype || enteredEqtype || '').trim();
+            const currentVal = (initialFormData.eqtype || SelectedMfgEqtype || '').trim();
             if (currentVal) {
                 names.add(currentVal);
             }
@@ -727,9 +764,6 @@ const Manufacturer = (props: IManufacturerProps) => {
         SelectedMfgAcronym,
         SelectedMfgEqtype,
         SelectedMfgProdline,
-        enteredAcronym,
-        enteredEqtype,
-        enteredProdline,
         initialFormData.acronym,
         initialFormData.eqtype,
         initialFormData.prodline,
@@ -967,8 +1001,18 @@ const Manufacturer = (props: IManufacturerProps) => {
             showMessageDialog('Acronym and Mfg is in use.');
             return;
         }
+        const mfgRecord = findMfg(cleanAcronym);
+        const deletedMfgName = mfgRecord?.mfgname || cleanAcronym;
         const res = await deleteManufacturer(cleanAcronym);
         if (res.success) {
+            logMfgOrProdlineActivity((actor) =>
+                ActivityLogMessages.rms.mfgAction({
+                    actor,
+                    action: 'deleted',
+                    mfgName: deletedMfgName,
+                    acronym: cleanAcronym,
+                })
+            );
             setSelectedMfgAcronym('');
             setSelectedMfgProdline('');
             setSelectedMfgEqtype('');
@@ -1001,7 +1045,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         } else if (res.error) {
             showMessageDialog(res.error);
         }
-    }, [deleteManufacturer, isManufacturerInUse, showMessageDialog]);
+    }, [deleteManufacturer, findMfg, isManufacturerInUse, logMfgOrProdlineActivity, showMessageDialog]);
 
     const handleDeleteProdline = useCallback(async (targetAcronym: string, prodlineToDelete: string) => {
         const cleanAcronym = targetAcronym.trim();
@@ -1009,6 +1053,14 @@ const Manufacturer = (props: IManufacturerProps) => {
         if (!cleanAcronym || !cleanProdline) return;
         const res = await deleteProdline(cleanAcronym, cleanProdline);
         if (res.success) {
+            logMfgOrProdlineActivity((actor) =>
+                ActivityLogMessages.rms.prodlineAction({
+                    actor,
+                    action: 'deleted',
+                    prodline: cleanProdline,
+                    acronym: cleanAcronym,
+                })
+            );
             setTreeData((prev) => removeChildFromNodeInTree(prev, mfgNodeKey(cleanAcronym), prodlineNodeKey(cleanAcronym, cleanProdline)));
             const mfgRecord = findMfg(cleanAcronym);
             const mfgTitle = mfgRecord?.mfgname || cleanAcronym;
@@ -1070,7 +1122,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         } else if (res.error) {
             showMessageDialog(res.error);
         }
-    }, [deleteProdline, findMfg, showMessageDialog]);
+    }, [deleteProdline, findMfg, logMfgOrProdlineActivity, showMessageDialog]);
 
     const handleDeleteEqtype = useCallback(async (targetAcronym: string, eqtypeToDelete: string, targetProdline?: string) => {
         const cleanAcronym = targetAcronym.trim();
@@ -1079,6 +1131,15 @@ const Manufacturer = (props: IManufacturerProps) => {
         const res = await deleteMfgEqtype(cleanAcronym, cleanEqtype);
         if (res.success) {
             const parentProdline = String(targetProdline ?? commandNodeRef.current?.prodline ?? SelectedMfgProdline).trim();
+            logMfgOrProdlineActivity((actor) =>
+                ActivityLogMessages.rms.mfgEqTypeAction({
+                    actor,
+                    action: 'deleted',
+                    eqtype: cleanEqtype,
+                    acronym: cleanAcronym,
+                    prodline: parentProdline,
+                })
+            );
             const parentKey = prodlineNodeKey(cleanAcronym, parentProdline);
             const eKey = eqtypeNodeKey(cleanAcronym, parentProdline, cleanEqtype);
             setTreeData((prev) => removeChildFromNodeInTree(prev, parentKey, eKey));
@@ -1131,7 +1192,113 @@ const Manufacturer = (props: IManufacturerProps) => {
         } else if (res.error) {
             showMessageDialog(res.error);
         }
-    }, [SelectedMfgProdline, deleteMfgEqtype, showMessageDialog]);
+    }, [SelectedMfgProdline, deleteMfgEqtype, logMfgOrProdlineActivity, showMessageDialog]);
+
+    const openAddMfgForm = useCallback(() => {
+        setFormMode('mfg');
+        formAcronymRef.current = '';
+        formMfgNameRef.current = '';
+        formMfgURLRef.current = '';
+        formAddressRef.current = defaultAddAddress;
+        setEnteredAcronym('');
+        setEnteredMfgName('');
+        setEnteredProdline('');
+        setEnteredEqtype('');
+        setInitialFormData({
+            mode: 'mfg',
+            acronym: '',
+            mfgName: '',
+            mfgURL: '',
+            address: defaultAddAddress,
+            isExisting: false,
+            prodline: '',
+            eqtype: '',
+            relation: '',
+        });
+        setIsFieldsFilled(false);
+        setIsFormChanged(false);
+        FnHideShowSaveIconForForm('hide');
+    }, []);
+
+    const openAddProdlineForm = useCallback((acronym: string) => {
+        const cleanAcronym = acronym.trim();
+        setSelectedMfgAcronym(cleanAcronym);
+        setSelectedMfgProdline('');
+        setSelectedMfgEqtype('');
+        setFormMode('prodline');
+        formProdlineRef.current = '';
+        setEnteredAcronym(cleanAcronym);
+        setEnteredMfgName('');
+        setEnteredProdline('');
+        setEnteredEqtype('');
+        setInitialFormData({
+            mode: 'prodline',
+            acronym: cleanAcronym,
+            mfgName: '',
+            mfgURL: '',
+            address: emptyAddress,
+            isExisting: false,
+            prodline: '',
+            eqtype: '',
+            relation: '',
+        });
+        setIsFieldsFilled(false);
+        setIsFormChanged(false);
+        FnHideShowSaveIconForForm('hide');
+    }, []);
+
+    const confirmDeleteNode = useCallback((activeNode: ITreeNode) => {
+        const nodeTypeLower = String(activeNode.NodeType ?? '').toLowerCase();
+        const acronym = String(activeNode.mfgAcronym ?? SelectedMfgAcronym ?? '').trim();
+        const prodline = String(activeNode.prodline ?? SelectedMfgProdline ?? '').trim();
+        const eqtype = String(activeNode.eqtype ?? SelectedMfgEqtype ?? '').trim();
+
+        if (nodeTypeLower === 'mfg' && acronym) {
+            void (async () => {
+                const treeChildren = activeNode.children ?? [];
+                const treeProdlines = findProdlinesForMfgInTree(treeData, acronym);
+                const loadedProdlines = await loadProdlines(acronym);
+                if (treeChildren.length > 0 || treeProdlines.length > 0 || loadedProdlines.length > 0) {
+                    showMessageDialog('Only manufacturer node having no prodline can be deleted!');
+                    return;
+                }
+                const inUse = await isManufacturerInUse(acronym);
+                if (inUse) {
+                    showMessageDialog('Acronym and Mfg is in use.');
+                    return;
+                }
+                const mfgRecord = findMfg(acronym);
+                const displayName = mfgRecord?.mfgname || acronym;
+                showConfirmDeleteDialog(
+                    `Are you sure you want to delete manufacturer "${displayName}"?`,
+                    () => { void handleDeleteMfg(acronym); }
+                );
+            })();
+        } else if (nodeTypeLower === 'prodline' && acronym && prodline) {
+            showConfirmDeleteDialog(
+                `Are you sure you want to delete product line "${prodline}"?`,
+                () => { void handleDeleteProdline(acronym, prodline); }
+            );
+        } else if (nodeTypeLower === 'mfgeqtype' && acronym && eqtype) {
+            showConfirmDeleteDialog(
+                `Are you sure you want to delete equipment type "${eqtype}"?`,
+                () => { void handleDeleteEqtype(acronym, eqtype, prodline); }
+            );
+        }
+    }, [
+        SelectedMfgAcronym,
+        SelectedMfgEqtype,
+        SelectedMfgProdline,
+        findMfg,
+        handleDeleteEqtype,
+        handleDeleteMfg,
+        handleDeleteProdline,
+        isManufacturerInUse,
+        loadProdlines,
+        showConfirmDeleteDialog,
+        showMessageDialog,
+        treeData,
+    ]);
 
     // Handle kebab menu selection (switches right side form directly, prompts for delete!)
     const handleKebabMenuSelect = useCallback((selectedItem: unknown, node?: ITreeNode) => {
@@ -1161,50 +1328,9 @@ const Manufacturer = (props: IManufacturerProps) => {
 
         if (nodeTypeLower === 'mfg') {
             if (label === kebabMenuEnums.Add) {
-                setFormMode('mfg');
-                formAcronymRef.current = '';
-                formMfgNameRef.current = '';
-                formMfgURLRef.current = '';
-                formAddressRef.current = emptyAddress;
-                setEnteredAcronym('');
-                setEnteredMfgName('');
-                setEnteredProdline('');
-                setEnteredEqtype('');
-                setInitialFormData({
-                    mode: 'mfg',
-                    acronym: '',
-                    mfgName: '',
-                    mfgURL: '',
-                    address: emptyAddress,
-                    isExisting: false,
-                    prodline: '',
-                    eqtype: '',
-                    relation: '',
-                });
-                setIsFieldsFilled(false);
-                setIsFormChanged(false);
-                FnHideShowSaveIconForForm('hide');
+                openAddMfgForm();
             } else if (label === kebabMenuEnums.Delete) {
-                void (async () => {
-                    const treeChildren = activeNode.children ?? [];
-                    const treeProdlines = findProdlinesForMfgInTree(treeData, acronym);
-                    const loadedProdlines = await loadProdlines(acronym);
-                    if (treeChildren.length > 0 || treeProdlines.length > 0 || loadedProdlines.length > 0) {
-                        showMessageDialog('Only manufacturer node having no prodline can be deleted!');
-                        return;
-                    }
-                    const inUse = await isManufacturerInUse(acronym);
-                    if (inUse) {
-                        showMessageDialog('Acronym and Mfg is in use.');
-                        return;
-                    }
-                    const mfgRecord = findMfg(acronym);
-                    const displayName = mfgRecord?.mfgname || acronym;
-                    showConfirmDeleteDialog(
-                        `Are you sure you want to delete manufacturer "${displayName}"?`,
-                        () => { void handleDeleteMfg(acronym); }
-                    );
-                })();
+                confirmDeleteNode(activeNode);
             } else if (label === kebabMenuEnums.EditMfgRelation || label === kebabMenuEnums.Relate) {
                 setFormMode('mfgrelation');
                 const cachedRels = rmsContext.mfgRelation[normalizeMfgKey(acronym)] ?? [];
@@ -1261,10 +1387,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 setIsFormChanged(false);
                 FnHideShowSaveIconForForm('hide');
             } else if (label === kebabMenuEnums.Delete) {
-                showConfirmDeleteDialog(
-                    `Are you sure you want to delete product line "${prodline}"?`,
-                    () => { void handleDeleteProdline(acronym, prodline); }
-                );
+                confirmDeleteNode(activeNode);
             }
         } else if (nodeTypeLower === 'mfgeqtype') {
             if (label === kebabMenuEnums.EditMfgEqType || label === kebabMenuEnums.Edit) {
@@ -1285,27 +1408,55 @@ const Manufacturer = (props: IManufacturerProps) => {
                 setIsFormChanged(false);
                 FnHideShowSaveIconForForm('hide');
             } else if (label === kebabMenuEnums.Delete) {
-                showConfirmDeleteDialog(
-                    `Are you sure you want to delete equipment type "${eqtype}"?`,
-                    () => { void handleDeleteEqtype(acronym, eqtype, prodline); }
-                );
+                confirmDeleteNode(activeNode);
             }
         }
     }, [
         applySelection,
+        confirmDeleteNode,
         findMfg,
-        handleDeleteEqtype,
-        handleDeleteMfg,
-        handleDeleteProdline,
-        isManufacturerInUse,
         loadMfgRelations,
-        loadProdlines,
+        openAddMfgForm,
         rmsContext.mfgRelation,
         setCommandNode,
         setStatusMessage,
-        showConfirmDeleteDialog,
-        showMessageDialog,
-        treeData,
+    ]);
+
+    const handleTreeAIClick = useCallback((
+        _e: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>,
+        actionCode?: string
+    ) => {
+        const activeNode = commandNodeRef.current;
+        const rawNodeType = String(activeNode?.NodeType ?? '').toLowerCase();
+        const isRoot =
+            rawNodeType === 'root' ||
+            (!rawNodeType && !SelectedMfgAcronym);
+        const isMfg =
+            rawNodeType === 'mfg' ||
+            (!isRoot && Boolean(SelectedMfgAcronym) && !SelectedMfgProdline && !SelectedMfgEqtype);
+
+        if (actionCode === 'add') {
+            setStatusMessage('');
+            setFormSessionId(`add-${String(activeNode?.key ?? ROOT_KEY)}-${Date.now()}`);
+            if (isMfg) {
+                const acronym = String(activeNode?.mfgAcronym ?? SelectedMfgAcronym ?? '').trim();
+                if (acronym) {
+                    openAddProdlineForm(acronym);
+                }
+            } else if (isRoot) {
+                openAddMfgForm();
+            }
+        } else if (actionCode === 'delete' && activeNode) {
+            confirmDeleteNode(activeNode);
+        }
+    }, [
+        SelectedMfgAcronym,
+        SelectedMfgEqtype,
+        SelectedMfgProdline,
+        confirmDeleteNode,
+        openAddMfgForm,
+        openAddProdlineForm,
+        setStatusMessage,
     ]);
 
     // Synchronize DOM inputs and React state when typing into form fields
@@ -1380,7 +1531,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 FnHideShowSaveIconForForm(isFilled ? 'show' : 'hide');
             }
         } else if (formMode === 'prodline') {
-            if (identifier.includes('prodline')) {
+            if (!identifier.includes('acronym')) {
                 const typedVal = target.value;
                 formProdlineRef.current = typedVal;
                 setEnteredProdline(typedVal);
@@ -1390,7 +1541,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 FnHideShowSaveIconForForm(isFilled ? 'show' : 'hide');
             }
         } else if (formMode === 'mfgeqtype') {
-            if (identifier.includes('eqtype') || identifier.includes('mfgeqtype')) {
+            if (!identifier.includes('acronym') && !identifier.includes('prodline')) {
                 const typedVal = target.value;
                 formEqtypeRef.current = typedVal;
                 setEnteredEqtype(typedVal);
@@ -1673,6 +1824,14 @@ const Manufacturer = (props: IManufacturerProps) => {
                 }
                 const res = await updateManufacturer({ acronym, mfgName, address, ...addressFields, mfgURL }, originalRecord);
                 if (res.success) {
+                    logMfgOrProdlineActivity((actor) =>
+                        ActivityLogMessages.rms.mfgAction({
+                            actor,
+                            action: 'updated',
+                            mfgName,
+                            acronym,
+                        })
+                    );
                     setSelectedMfgAcronym(acronym);
                     formAcronymRef.current = acronym;
                     formMfgNameRef.current = mfgName;
@@ -1708,6 +1867,14 @@ const Manufacturer = (props: IManufacturerProps) => {
 
                 const res = await addManufacturer({ acronym, mfgName, address, ...addressFields, mfgURL });
                 if (res.success) {
+                    logMfgOrProdlineActivity((actor) =>
+                        ActivityLogMessages.rms.mfgAction({
+                            actor,
+                            action: 'added',
+                            mfgName,
+                            acronym,
+                        })
+                    );
                     setSelectedMfgAcronym(acronym);
                     formAcronymRef.current = acronym;
                     formMfgNameRef.current = mfgName;
@@ -1749,6 +1916,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         initialFormData.mfgName,
         initialFormData.mfgURL,
         isMfgUnique,
+        logMfgOrProdlineActivity,
         manufacturers,
         setSelectedMfgAcronym,
         showMessageDialog,
@@ -1774,6 +1942,14 @@ const Manufacturer = (props: IManufacturerProps) => {
             );
 
             if (isMatchInCombo) {
+                logMfgOrProdlineActivity((actor) =>
+                    ActivityLogMessages.rms.prodlineAction({
+                        actor,
+                        action: 'updated',
+                        prodline: val,
+                        acronym: SelectedMfgAcronym,
+                    })
+                );
                 setSelectedMfgProdline(val);
                 formProdlineRef.current = val;
                 setEnteredProdline(val);
@@ -1784,6 +1960,14 @@ const Manufacturer = (props: IManufacturerProps) => {
             } else {
                 const res = await addProdline(SelectedMfgAcronym, val);
                 if (res.success) {
+                    logMfgOrProdlineActivity((actor) =>
+                        ActivityLogMessages.rms.prodlineAction({
+                            actor,
+                            action: 'added',
+                            prodline: val,
+                            acronym: SelectedMfgAcronym,
+                        })
+                    );
                     const newProdlineNode: ITreeNode = {
                         key: prodlineNodeKey(SelectedMfgAcronym, val),
                         NodeEntityname: 'Prodline',
@@ -1835,6 +2019,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         SelectedMfgProdline,
         addProdline,
         initialFormData.prodline,
+        logMfgOrProdlineActivity,
         prodlineIcon,
         prodlineOptions,
         showMessageDialog,
@@ -1859,6 +2044,15 @@ const Manufacturer = (props: IManufacturerProps) => {
             );
 
             if (isMatchInCombo) {
+                logMfgOrProdlineActivity((actor) =>
+                    ActivityLogMessages.rms.mfgEqTypeAction({
+                        actor,
+                        action: 'updated',
+                        eqtype: val,
+                        acronym: SelectedMfgAcronym,
+                        prodline: SelectedMfgProdline,
+                    })
+                );
                 setSelectedMfgEqtype(val);
                 formEqtypeRef.current = val;
                 setEnteredEqtype(val);
@@ -1869,6 +2063,15 @@ const Manufacturer = (props: IManufacturerProps) => {
             } else {
                 const res = await addMfgEqtype(SelectedMfgAcronym, val);
                 if (res.success) {
+                    logMfgOrProdlineActivity((actor) =>
+                        ActivityLogMessages.rms.mfgEqTypeAction({
+                            actor,
+                            action: 'added',
+                            eqtype: val,
+                            acronym: SelectedMfgAcronym,
+                            prodline: SelectedMfgProdline,
+                        })
+                    );
                     const parentKey = prodlineNodeKey(SelectedMfgAcronym, SelectedMfgProdline);
                     const newEqtypeNode: ITreeNode = {
                         key: eqtypeNodeKey(SelectedMfgAcronym, SelectedMfgProdline, val),
@@ -1926,6 +2129,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         eqtypeIcon,
         eqtypeOptions,
         initialFormData.eqtype,
+        logMfgOrProdlineActivity,
         showMessageDialog,
     ]);
 
@@ -1945,6 +2149,14 @@ const Manufacturer = (props: IManufacturerProps) => {
             const exists = currentList.some((r) => r.trim().toLowerCase() === val.toLowerCase());
 
             if (exists) {
+                logMfgOrProdlineActivity((actor) =>
+                    ActivityLogMessages.rms.mfgRelationAction({
+                        actor,
+                        action: 'updated',
+                        relation: val,
+                        acronym: SelectedMfgAcronym,
+                    })
+                );
                 formRelationRef.current = val;
                 setInitialFormData((prev) => ({ ...prev, relation: val }));
                 setIsFormChanged(false);
@@ -1953,6 +2165,14 @@ const Manufacturer = (props: IManufacturerProps) => {
             } else {
                 const res = await addMfgRelation(SelectedMfgAcronym, val);
                 if (res.success) {
+                    logMfgOrProdlineActivity((actor) =>
+                        ActivityLogMessages.rms.mfgRelationAction({
+                            actor,
+                            action: 'added',
+                            relation: val,
+                            acronym: SelectedMfgAcronym,
+                        })
+                    );
                     formRelationRef.current = val;
                     setInitialFormData((prev) => ({ ...prev, relation: val }));
                     setIsFormChanged(false);
@@ -1971,7 +2191,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 FnHideShowSaveIconForForm('hide');
             }
         }
-    }, [SelectedMfgAcronym, addMfgRelation, initialFormData.relation, rmsContext.mfgRelation, showMessageDialog]);
+    }, [SelectedMfgAcronym, addMfgRelation, initialFormData.relation, logMfgOrProdlineActivity, rmsContext.mfgRelation, showMessageDialog]);
 
     // Unified Save dispatcher from SettingsLibForm
     const handleSaveCurrentForm = useCallback(async (profileData?: string) => {
@@ -2709,6 +2929,13 @@ const Manufacturer = (props: IManufacturerProps) => {
     }, [SelectedMfgAcronym, SelectedMfgEqtype, SelectedMfgProdline, filteredMfg.length, findMfg, formMode, headerText, initialFormData.acronym, initialFormData.eqtype, initialFormData.isExisting, initialFormData.mfgName, initialFormData.prodline, selectedKey]);
 
     const showTreeLoading = loading && manufacturers.length === 0;
+    const selectedNodeType = String(commandNode?.NodeType ?? '').toLowerCase();
+    const isRootSelected = selectedKey === ROOT_KEY || selectedNodeType === 'root';
+    const isMfgSelected =
+        selectedNodeType === 'mfg' ||
+        (!isRootSelected && Boolean(SelectedMfgAcronym) && !SelectedMfgProdline && !SelectedMfgEqtype);
+    const disableAdd = !isRootSelected && !isMfgSelected;
+    const disableDelete = isRootSelected || !commandNode || !['mfg', 'prodline', 'mfgeqtype'].includes(selectedNodeType);
 
     return (
         <div className="nz-mfg-feature" key={uniqueName}>
@@ -2770,6 +2997,11 @@ const Manufacturer = (props: IManufacturerProps) => {
                                 defaultSelectedKeys={defaultSelectedKeys}
                                 defaultSelectedNodeInfo={defaultSelectedNodeInfo}
                                 autoFocus={false}
+                                allowAdd={true}
+                                allowDelete={true}
+                                disableAdd={disableAdd}
+                                disableDelete={disableDelete}
+                                handleAIClick={handleTreeAIClick}
                                 handleNodeSelect={handleNodeSelect}
                                 handleNodeExpand={handleNodeExpand}
                                 handleKebabMenuSelect={handleKebabMenuSelect}

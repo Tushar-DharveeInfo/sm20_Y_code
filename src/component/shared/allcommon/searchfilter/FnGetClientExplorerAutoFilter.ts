@@ -23,9 +23,11 @@ const FnGetClientExplorerAutoFilter = (
         case ClientEnums.Reseller:
             return { btype: "reseller" };
         case ClientEnums.Mcs:
-        case RmsEnums.McsDevelopment:
-        case "feature-mcsdevelopment":
             return { btype: "mcs" };
+        case ClientEnums.PastClient:
+            return { btype: "pastclient" };
+
+
 
         // Requests Received & Approved Tickets: BS Tree is dynamically filtered based on tickets (bid & cid)
         case TicketsEnums.RequestsReceived:
@@ -34,11 +36,6 @@ const FnGetClientExplorerAutoFilter = (
 
         // [Prospect] Review Deleted & [Setting] Delete: businesses that have at least one contact where status == deleted
         case ProspectEnums.ReviewDeleted:
-        case "258":
-        case SettingEnums.Delete:
-        case "920":
-        case "review deleted":
-        case "delete":
             return {};
 
         default:
@@ -78,12 +75,7 @@ const FnIsClientOrProspectFeature = (
     featureRecords?: Array<{ _Feature?: string; Feature?: string; EntID?: string; MenuID?: string; Label?: string }>
 ): boolean => {
     if (!featureId) return false;
-    if (
-        featureId === SettingEnums.Delete
-        || String(featureId).toLowerCase() === "delete"
-    ) {
-        return true;
-    }
+
     if (FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId)) {
         return true;
     }

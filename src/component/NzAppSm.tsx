@@ -137,7 +137,7 @@ function NzLoadContextAndVariables({ uniqueName, user, onError, onSuccess }: INz
                 });
 
                 mainAppContext.setAuthSession(authSession);
-                console.log("YADAV [NzAppSm] - Auth session initialized:", authSession);
+                // console.log("YADAV [NzAppSm] - Auth session initialized:", authSession);
 
                 const initialFilteredFeatures = fnFilterPermittedFeatures(featureRecords, authSession, {
                     authSession,

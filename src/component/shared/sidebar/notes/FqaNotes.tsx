@@ -11,7 +11,7 @@ import '@n20a/libavnotes/style.css';
 import { FilterKeywordControl } from '../../searchfilter/filterkeywordcontrol/FilterKeywordControl';
 import { FnConvertTimestampToDate, FnParseTimestampToISO } from '../../../appcontainer/allcommon/FnConvertTimestampToDate';
 import { FnGetSessionVariableFromStorage } from '../../allcommon/basic/FnGetSessionVariableFromStorage';
-import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
+import { FnLogActivity, formatActivityActor } from '../../allcommon/basic/FnLogActivity';
 import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormContainer';
@@ -330,7 +330,9 @@ const FqaNotes = (props: IFqaNotes) => {
 		try {
 			const res = await downloadSingleFile(storagePath);
 			if (!res?.success) {
+				const errMsg = String(res?.error || res?.message || 'Failed to download file.');
 				console.error('FqaNotes: downloadSingleFile failed', res?.error, res?.message);
+				statusBarContext?.setFetchError?.([errMsg]);
 				return;
 			}
 			const downloadUrl = res?.blobUrl;
@@ -343,10 +345,14 @@ const FqaNotes = (props: IFqaNotes) => {
 				link.click();
 				document.body.removeChild(link);
 			} else {
+				const errMsg = String(res?.error || res?.message || 'Failed to download file.');
 				console.error('FqaNotes: downloadSingleFile failed', res?.error);
+				statusBarContext?.setFetchError?.([errMsg]);
 			}
 		} catch (err) {
+			const errMsg = err instanceof Error ? err.message : 'Failed to download file.';
 			console.error('FqaNotes: handleDownloadFile error', err);
+			statusBarContext?.setFetchError?.([errMsg]);
 		} finally {
 			statusBarContext?.setIsLoading?.(false);
 			statusBarContext?.setLoadingLabel?.('');
@@ -713,13 +719,29 @@ const FqaNotes = (props: IFqaNotes) => {
 				const result = await updateNote(noteIdToUpdate, updatePayload);
 				if (result && result.success !== false) {
 					try {
-						await createActivityLogRef.current?.(
-							ActivityLogMessages.notes.updatedForTarget({
-								actor: formatActivityActor(cid || userName, businessId, { authSession }),
-								targetName: props.selectedNode.Name,
-								noteId: noteIdToUpdate,
-							})
-						);
+						const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || userName || '').trim();
+						const actorBid = String(authSession?.bid || businessId || '').trim();
+						const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+						const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+						const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+							? `${rawTargetName} (${targetId})`
+							: (rawTargetName || targetId);
+						const logMessage = ActivityLogMessages.notes.updatedForTarget({
+							actor: formatActivityActor(actorCid, actorBid, { authSession, isProspect }),
+							targetName: targetDisplay,
+							noteId: noteIdToUpdate,
+							noteMessage: noteText,
+						});
+						await FnLogActivity({
+							bid: isProspect ? businessId : actorBid,
+							cid: actorCid,
+							message: logMessage,
+							isProspect,
+							firestore,
+							createActivityLog: createActivityLogRef.current,
+							updateDataset: smDataContext?.updateDataset,
+							currentActivities: smDataContext?.datasets?.activities,
+						});
 					} catch (logErr) {
 						console.error('FqaNotes: createActivityLog failed', logErr);
 					}
@@ -775,13 +797,29 @@ const FqaNotes = (props: IFqaNotes) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || noteid;
 				try {
-					await createActivityLogRef.current?.(
-						ActivityLogMessages.notes.createdForTarget({
-							actor: formatActivityActor(cid || userName, businessId, { authSession }),
-							targetName: props.selectedNode.Name,
-							noteId: createdId,
-						})
-					);
+					const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || userName || '').trim();
+					const actorBid = String(authSession?.bid || businessId || '').trim();
+					const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+					const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+					const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+						? `${rawTargetName} (${targetId})`
+						: (rawTargetName || targetId);
+					const logMessage = ActivityLogMessages.notes.createdForTarget({
+						actor: formatActivityActor(actorCid, actorBid, { authSession, isProspect }),
+						targetName: targetDisplay,
+						noteId: createdId,
+						noteMessage: noteText,
+					});
+					await FnLogActivity({
+						bid: isProspect ? businessId : actorBid,
+						cid: actorCid,
+						message: logMessage,
+						isProspect,
+						firestore,
+						createActivityLog: createActivityLogRef.current,
+						updateDataset: smDataContext?.updateDataset,
+						currentActivities: smDataContext?.datasets?.activities,
+					});
 				} catch (logErr) {
 					console.error('FqaNotes: createActivityLog failed', logErr);
 				}
@@ -856,13 +894,29 @@ const FqaNotes = (props: IFqaNotes) => {
 					if (result && result.success !== false) {
 						try {
 							const userName = authSession?.displayName || authSession?.username || authSession?.cid || 'User';
-							await createActivityLogRef.current?.(
-								ActivityLogMessages.notes.importantRemovedForTarget({
-									actor: formatActivityActor(cid || userName, businessId, { authSession }),
-									targetName: props.selectedNode.Name,
-									noteId,
-								})
-							);
+							const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || userName || '').trim();
+							const actorBid = String(authSession?.bid || businessId || '').trim();
+							const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+							const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+							const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+								? `${rawTargetName} (${targetId})`
+								: (rawTargetName || targetId);
+							const logMessage = ActivityLogMessages.notes.importantRemovedForTarget({
+								actor: formatActivityActor(actorCid, actorBid, { authSession, isProspect }),
+								targetName: targetDisplay,
+								noteId,
+								noteMessage: String(item.NotesMAX ?? (item as unknown as Record<string, unknown>).message ?? '').trim(),
+							});
+							await FnLogActivity({
+								bid: isProspect ? businessId : actorBid,
+								cid: actorCid,
+								message: logMessage,
+								isProspect,
+								firestore,
+								createActivityLog: createActivityLogRef.current,
+								updateDataset: smDataContext?.updateDataset,
+								currentActivities: smDataContext?.datasets?.activities,
+							});
 						} catch (logErr) {
 							console.error('FqaNotes: createActivityLog failed', logErr);
 						}
@@ -958,13 +1012,29 @@ const FqaNotes = (props: IFqaNotes) => {
 						const result = await deleteNote(noteid);
 						if (result && result.success !== false) {
 							try {
-								await createActivityLogRef.current?.(
-									ActivityLogMessages.notes.deletedForTarget({
-										actor: formatActivityActor(cid, businessId, { authSession }),
-										targetName: props.selectedNode.Name,
-										noteId: noteid,
-									})
-								);
+								const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || '').trim();
+								const actorBid = String(authSession?.bid || businessId || '').trim();
+								const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+								const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+								const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+									? `${rawTargetName} (${targetId})`
+									: (rawTargetName || targetId);
+								const logMessage = ActivityLogMessages.notes.deletedForTarget({
+									actor: formatActivityActor(actorCid, actorBid, { authSession, isProspect }),
+									targetName: targetDisplay,
+									noteId: noteid,
+									noteMessage: String(itemToDelete.NotesMAX ?? (itemToDelete as unknown as Record<string, unknown>).message ?? '').trim(),
+								});
+								await FnLogActivity({
+									bid: isProspect ? businessId : actorBid,
+									cid: actorCid,
+									message: logMessage,
+									isProspect,
+									firestore,
+									createActivityLog: createActivityLogRef.current,
+									updateDataset: smDataContext?.updateDataset,
+									currentActivities: smDataContext?.datasets?.activities,
+								});
 							} catch (logErr) {
 								console.error('FqaNotes: createActivityLog failed', logErr);
 							}
@@ -1011,7 +1081,6 @@ const FqaNotes = (props: IFqaNotes) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectCardToEdit(item);
 					}}
 				>
 					<Image
@@ -1038,7 +1107,6 @@ const FqaNotes = (props: IFqaNotes) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectCardToEdit(item);
 					}}
 				>
 					<Image
@@ -1065,7 +1133,6 @@ const FqaNotes = (props: IFqaNotes) => {
 					onClick={(e) => {
 						e.stopPropagation();
 						void handleDownloadFile(item, e);
-						void handleSelectCardToEdit(item);
 					}}
 				>
 					<Image

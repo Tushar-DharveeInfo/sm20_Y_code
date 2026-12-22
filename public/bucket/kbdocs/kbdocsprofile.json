@@ -1,0 +1,37 @@
+[
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Employee",
+    "Topic": "Leave Application",
+    "Markdown": "# Leave Application",
+    "Filename": "HR-030-Leave_Application_Form.pdf"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "NetZoom",
+    "Topic": "NetZoom Demo Checklist",
+    "Markdown": "# NetZoom Demo Checklist",
+    "Filename": "NetZoom_Demo_Checklist_2026.pdf"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "NetZoom",
+    "Topic": "NetZoom After Demo Survey",
+    "Markdown": "# NetZoom After Demo Survey",
+    "Filename": "NetZoom_Application_Survey.pdf"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Payment",
+    "Topic": "W-9",
+    "Markdown": "# W-9",
+    "Filename": "W9_Form.pdf"
+  },
+  {
+    "ProductKey": "netzoom",
+    "GroupName": "Bank",
+    "Topic": "Bank Information",
+    "Markdown": "# Bank Information",
+    "Filename": "NetZoom_Bank_Information_Letterhead.pdf"
+  }
+]

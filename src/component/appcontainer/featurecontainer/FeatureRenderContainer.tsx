@@ -7,24 +7,19 @@ import { IMenuItem } from '../../shared/allinterface/menu/IMainMenu.ts'
 import { ITreeNode } from '../../shared/allinterface/tree/ITreeControl.ts'
 
 import { useMainAppContext } from '../../shared/context/hooks/MainAppHooks.ts'
-
+import { useSmDataContext } from '../../shared/context/hooks/SmDataHooks';
 import { getFirebaseServices } from '@n20a/libauth'
 
 import { CatalogAndDiscounts } from '../../features/faq/cataloganddiscounts/CatalogAndDiscounts.tsx'
 import { DownloadXlsxImportTemplates } from '../../features/faq/downloadxlsximporttemplates/DownloadXlsxImportTemplates.tsx'
-import "../../features/settings/libclientidentity/ClientIdentity.css"
+import "../../features/settings/clientidentity/ClientIdentity.css"
 
 const DashboardChartsContainer = lazy(() => import('../../features/home/home/dashboardchartscontainer/DashboardChartsContainer.tsx'))
 const FqaNotes = lazy(() => import('../../shared/sidebar/notes/FqaNotes.tsx'))
 
-// Client Features
-// const ClientIdentity = lazy(() => import('@n20a/libclientidentity'))
-
-import { ClientIdentity } from "../../features/settings/libclientidentity/ClientIdentity.tsx"
-import { type IClientIdentityProps } from "../../features/settings/libclientidentity/ClientIdentity.tsx"
-
 const MyProfile = lazy(() => import('../../features/home/myprofile/MyProfile.tsx'))
 const MyActivities = lazy(() => import('../../features/home/myactivities/MyActivities.tsx'))
+
 
 // Library Features
 const DeviceLibrary = lazy(() => import('../../features/tickets/devicelibrary/DeviceLibrary.tsx'))
@@ -34,20 +29,14 @@ const McsDevelopment = lazy(() => import('../../features/rms/McsDevelopment.tsx'
 const RmsEqid = lazy(() => import('../../features/rms/RmsEqid.tsx'))
 const Manufacturer = lazy(() => import('../../features/rms/manufacturer/Manufacturer.tsx'))
 const EditMfgRelation = lazy(() => import('../../features/rms/relatedeqidbymfg/EditMfgRelation.tsx'))
-const RelateEQID = lazy(() => import('../../features/rms/relateeqid/RelatedEQIDByMfg.tsx'))
+const RelatedEQIDByMfg = lazy(() => import('../../features/rms/relatedeqidbymfg/RelatedEQIDByMfg.tsx'))
 const MfgEqType = lazy(() => import('../../features/rms/mfgeqtype/MfgEqType.tsx'))
 const EqidByMfg = lazy(() => import('../../features/rms/eqidbymfg/EqidByMfg.tsx'))
 const ReviewDeviceLibrary = lazy(() => import('../../features/rms/reviewdevicelibrary/ReviewDeviceLibrary.tsx'))
 const ReviewVisioStencils = lazy(() => import('../../features/rms/reviewvisiostencils/ReviewVisioStencils.tsx'))
 const ReviewRmsLibrary = lazy(() => import('../../features/rms/reviewrmslibrary/ReviewRmsLibrary.tsx'))
 
-const DailyScheduler = lazy(() => import('../../features/settings/dailyscheduler/DailyScheduler.tsx'))
-const SaasInstance = lazy(() => import('../../features/settings/saasinstance/SaasInstance.tsx'))
-// const ImportCollections = lazy(() => import('../../features/settings/importcollections/ImportCollections.tsx'))
-const ImportCollectionsFromXlsx = lazy(() => import('../../features/settings/importcollections/ImportCollectionsFromXlsx.tsx'))
 const ExportCollections = lazy(() => import('../../features/settings/importcollections/ExportCollections.tsx'))
-const NewClients = lazy(() => import('../../features/settings/importcollections/NewClients.tsx'))
-// const ImpersonateService = lazy(() => import('../../features/appqa/impersonate/impersonateservice/ImpersonateService.tsx'))
 
 // FAQ & About Features
 const Faq = lazy(() => import('../../features/faq/Faq.tsx'))
@@ -55,7 +44,6 @@ const DownloadKbdocs = lazy(() => import('../../features/faq/kbdocs/DownloadKbdo
 const AboutNetZoom = lazy(() => import('../../features/about/About.tsx'))
 
 import { OrderList } from '../../shared/sidebar/orderlist/OrderList.tsx'
-import { SlowProgressBarPage } from '../../shared/slowprogressbar/SlowProgressBarPage.tsx'
 
 interface IFeatureRenderTarget {
     uniqueName: string;
@@ -88,12 +76,8 @@ const FeaturesWithOwnLayout: string[] = [
     TicketsEnums.DeviceLibrary,
     RmsEnums.ReviewDeviceLibrary,
     RmsEnums.ReviewVisioStencils,
-    SettingEnums.DailyScheduler,
-    SettingEnums.ImportCollectionsFromXlsx,
+
     SettingEnums.ExportCollections,
-    SettingEnums.NewClients,
-    SettingEnums.NewProspects,
-    SettingEnums.Test,
     // SettingEnums.ImpersonateService,
     FAQEnums.CatalogAndDiscounts,
     FAQEnums.DownloadExcelTemplates,
@@ -103,12 +87,11 @@ const FeaturesWithOwnLayout: string[] = [
     AboutEnums.AboutNetZoom,
 
     RmsEnums.Manufacturer,
-    RmsEnums.Relate,
-    RmsEnums.RelateEQID,
+    RmsEnums.RelatedManufacturer,
     RmsEnums.MfgEqType,
     RmsEnums.EQIDByMfg,
+    RmsEnums.RelatedEQIDByMfg,
     RmsEnums.ReviewRMSLibrary,
-    HomeEnums.Export
 ];
 
 const getAuthToken = async (): Promise<string> => {
@@ -165,6 +148,7 @@ const isContactVerified = (node?: ITreeNode): boolean => {
    Returns null if no matching feature module exists. */
 function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderContainer) {
     const mainContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
     const {
         featureContainerProps,
         handleShowUserMessage,
@@ -178,19 +162,19 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
     }
 
     switch (featureContainerProps.featureId) {
-        case HomeEnums.Home:
-        case HomeEnums.HomeDashboard:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <DashboardChartsContainer
-                            uniqueName={'feature-home-dashboard'}
-                            featureId={featureContainerProps.featureId}
-                            headerText={featureContainerProps.headerText ?? 'Home'}
-                            handleShowUserMessage={handleShowUserMessage} />
-                    </Suspense>
-                </ErrorBoundary>
-            );
+        // case HomeEnums.Home:
+        // case HomeEnums.HomeDashboard:
+        //     return (
+        //         <ErrorBoundary>
+        //             <Suspense fallback={<Loader />}>
+        //                 <DashboardChartsContainer
+        //                     uniqueName={'feature-home-dashboard'}
+        //                     featureId={featureContainerProps.featureId}
+        //                     headerText={featureContainerProps.headerText ?? 'Home'}
+        //                     handleShowUserMessage={handleShowUserMessage} />
+        //             </Suspense>
+        //         </ErrorBoundary>
+        //     );
 
         case HomeEnums.MyProfile:
             return (
@@ -220,35 +204,18 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
-
-        case SettingEnums.ClientIdentity:
-            // console.log('Y-[FeatureRenderContainer] Selected Node:', selectedNode, mainContext.authSession?.tenantNickname!);
-
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <ClientIdentity
-                            isAdmin={mainContext.authSession?.authrole == 'admin'}
-                            toolboxRole={mainContext.authSession?.toolboxRole as IClientIdentityProps['toolboxRole']}
-                            getAuthToken={getAuthToken}
-                            selectedtenantshortname={mainContext.authSession?.tenantNickname ?? ''}
-                        />
-                    </Suspense>
-                </ErrorBoundary>
-            );
-
-
         case ClientEnums.Client:
         case ClientEnums.NetZoom:
         case ClientEnums.VisioStencils:
         case ClientEnums.SSIAndOtherServices:
         case ClientEnums.Reseller:
+
         case ProspectEnums.Prospect:
         case ProspectEnums.Followup:
         case ProspectEnums.Recent:
         case ProspectEnums.Past:
         case ProspectEnums.ReviewDeleted:
-        case SettingEnums.Delete:
+
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
@@ -384,27 +351,14 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
-        case RmsEnums.Relate:
+        case RmsEnums.RelatedManufacturer:
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
                         <EditMfgRelation
-                            uniqueName={'feature-rms-relate'}
+                            uniqueName={'feature-rms-related-manufacturer'}
                             featureId={featureContainerProps.featureId}
-                            headerText={featureContainerProps.headerText ?? 'Relate Manufacturers'}
-                        />
-                    </Suspense>
-                </ErrorBoundary>
-            );
-
-        case RmsEnums.RelateEQID:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <RelateEQID
-                            uniqueName={'feature-rms-relate-eqid'}
-                            featureId={featureContainerProps.featureId}
-                            headerText={featureContainerProps.headerText ?? 'Related EQID'}
+                            headerText={featureContainerProps.headerText ?? 'Related Manufacturers'}
                         />
                     </Suspense>
                 </ErrorBoundary>
@@ -427,6 +381,20 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
+
+        case RmsEnums.EQIDByMfg:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <EqidByMfg
+                            uniqueName={'feature-rms-eqid-by-mfg'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText ?? '[RMS] EQID by Mfg'}
+                        />
+                    </Suspense>
+                </ErrorBoundary>
+            );
+
         case RmsEnums.MfgEqType:
             return (
                 <ErrorBoundary>
@@ -440,17 +408,38 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
-        case RmsEnums.EQIDByMfg:
+        case RmsEnums.RelatedEQIDByMfg:
             return (
                 <ErrorBoundary>
                     <Suspense fallback={<Loader />}>
-                        <EqidByMfg
-                            uniqueName={'feature-rms-eqid-by-mfg'}
+                        <RelatedEQIDByMfg
+                            uniqueName={'feature-rms-related-eqid-by-mfg'}
                             featureId={featureContainerProps.featureId}
-                            headerText={featureContainerProps.headerText ?? '[RMS] EQID by Mfg'}
+                            headerText={featureContainerProps.headerText ?? '[RMS] Related EQID by Mfg'}
                         />
                     </Suspense>
                 </ErrorBoundary>
+            );
+
+        case RmsEnums.ReviewRMSLibrary:
+            return (
+                <div
+                    className="nz-wh-100 nz-d-flex-hv-center"
+                    style={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                    }}
+                >
+                    <Label
+                        uniqueName="feature-review-rms-library-info"
+                        label="Y will provide details"
+                        fontSize="16px"
+                        fontWeight="bold"
+                    />
+                </div>
             );
 
         // case FAQEnums.Services:
@@ -489,70 +478,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
-        case SettingEnums.DailyScheduler:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <DailyScheduler
-                            uniqueName={'feature-settings-daily-scheduler'}
-                            featureId={featureContainerProps.featureId}
-                            headerText={featureContainerProps.headerText} />
-                    </Suspense>
-                </ErrorBoundary>
-            );
-
-        case SettingEnums.Test:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <SlowProgressBarPage />
-                    </Suspense>
-                </ErrorBoundary>
-            );
-
-        case SettingEnums.SAASInstance:
-            {
-                const isContact = isContactNode(selectedNode);
-                const isVerified = isContactVerified(selectedNode);
-
-                if (isContact && !isVerified) {
-                    return (
-                        <div
-                            className="nz-no-data-found nz-wh-100 nz-d-flex-hv-left"
-                            style={{ padding: '20px', textAlign: 'center', height: '100%', width: '100%' }}
-                        >
-                            <Label
-                                uniqueName="unverified-contact-saas-instance-error"
-                                label="A verified contact is required to create a SAAS instance"
-                                fontWeight="500"
-                            />
-                        </div>
-                    );
-                }
-                else {
-                    return (
-                        <ErrorBoundary>
-                            <Suspense fallback={<Loader />}>
-                                <SaasInstance
-                                    uniqueName={'feature-settings-saas-instance'}
-                                    featureId={featureContainerProps.featureId}
-                                    headerText={featureContainerProps.headerText}
-                                    tenantshortname={String(featureContainerProps.selectedFeatureData?.bid ?? '')}
-                                    userid={String(featureContainerProps.selectedFeatureData?.cid ?? '')} />
-                            </Suspense>
-                        </ErrorBoundary>
-                    );
-                }
-            }
-
-        case SettingEnums.ImportCollectionsFromXlsx:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <ImportCollectionsFromXlsx />
-                    </Suspense>
-                </ErrorBoundary>
-            );
 
         case SettingEnums.ExportCollections:
             return (
@@ -563,23 +488,6 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                 </ErrorBoundary>
             );
 
-        case SettingEnums.NewClients:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <NewClients bstatus={'Active'} />
-                    </Suspense>
-                </ErrorBoundary>
-            );
-
-        case SettingEnums.NewProspects:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <NewClients bstatus={'Prospect'} />
-                    </Suspense>
-                </ErrorBoundary>
-            );
 
         case FAQEnums.FAQ:
             return (
@@ -612,14 +520,7 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
                     </Suspense>
                 </ErrorBoundary>
             );
-        case HomeEnums.Export:
-            return (
-                <ErrorBoundary>
-                    <Suspense fallback={<Loader />}>
-                        <ExportCollections />
-                    </Suspense>
-                </ErrorBoundary>
-            );
+
         default:
             {
                 const parentName = featureContainerProps.selectedFeatureData?.parentName?.toLowerCase();

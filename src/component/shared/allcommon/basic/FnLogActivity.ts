@@ -19,6 +19,7 @@ export interface IFormatActivityActorOptions {
     authSession?: IUserAuthSession | null;
     impersonatedUserName?: string;
     loginUserName?: string;
+    isProspect?: boolean;
 }
 
 /**
@@ -86,11 +87,13 @@ export function resolveActivityBname(
     if (explicit) return explicit;
 
     const bidLower = cleanBid.toLowerCase();
-    const bizSources = [
-        ...(options?.businesses ?? []),
-        ...(options?.prospects ?? []),
-        ...cachedActivityBusinesses,
-    ];
+    const bizSources = options?.isProspect
+        ? [...(options?.prospects ?? [])]
+        : [
+            ...(options?.businesses ?? []),
+            ...(options?.prospects ?? []),
+            ...cachedActivityBusinesses,
+        ];
     const matched = bizSources.find((b) => {
         const rec = b as unknown as Record<string, unknown>;
         return String(b?.bid || rec?.id || '').trim().toLowerCase() === bidLower;
@@ -169,6 +172,8 @@ interface IFnLogActivityParams {
     bid: string;
     cid?: string;
     message: string;
+    isProspect?: boolean;
+    firestore?: { createDocument: (req: any) => Promise<any> };
     createActivity?: (activity: Record<string, unknown>) => Promise<unknown>;
     createActivityLog?: (message: string) => Promise<void>;
     updateDataset?: <K extends CollectionName>(name: K, records: ICollectionDocMap[K][]) => void;
@@ -183,6 +188,8 @@ const FnLogActivity = async ({
     bid,
     cid = '',
     message,
+    isProspect = false,
+    firestore,
     createActivity,
     createActivityLog,
     updateDataset,
@@ -200,17 +207,25 @@ const FnLogActivity = async ({
         datecreated: now,
     };
 
-    // 1. Write to Firestore subcollection via useActivities createActivity hook
-    if (createActivity) {
+    // 1. Write to Firestore subcollection once (prospects if isProspect, else target business createActivity or createActivityLog)
+    if (isProspect && firestore && bid) {
+        try {
+            await firestore.createDocument({
+                pathSegments: ['prospects', bid, 'activities'],
+                docId: activityDoc.activityid,
+                data: activityDoc as unknown as Record<string, unknown>,
+                allowedKeys: Object.keys(activityDoc),
+            });
+        } catch (err) {
+            console.warn('FnLogActivity: prospect createDocument failed:', err);
+        }
+    } else if (createActivity) {
         try {
             await createActivity(activityDoc as unknown as Record<string, unknown>);
         } catch (err) {
             console.warn('FnLogActivity: createActivity hook failed (offline/mock mode):', err);
         }
-    }
-
-    // 2. Write to activity log via MainApp context
-    if (createActivityLog) {
+    } else if (createActivityLog) {
         try {
             await createActivityLog(message);
         } catch (err) {
@@ -230,6 +245,49 @@ const FnLogActivity = async ({
         }
     }
 };
+
+/**
+ * Convenience helper that resolves the acting user (including impersonation)
+ * and logs an activity message via FnLogActivity.
+ */
+export function logActivityWithActor(params: {
+    authSession?: IUserAuthSession | null;
+    businesses?: IBusinessDoc[];
+    prospects?: IBusinessDoc[];
+    contacts?: IContactDoc[];
+    bidOverride?: string;
+    isProspect?: boolean;
+    firestore?: { createDocument: (req: any) => Promise<any> };
+    buildMessage: (actor: string) => string;
+    createActivityLog?: (message: string) => Promise<void>;
+    updateDataset?: <K extends CollectionName>(name: K, records: ICollectionDocMap[K][]) => void;
+    currentActivities?: IActivityDoc[];
+}): void {
+    try {
+        const authSession = params.authSession;
+        const userCid = String(authSession?.cid ?? authSession?.email ?? authSession?.username ?? '').trim();
+        const userBid = String(params.bidOverride ?? authSession?.bid ?? '').trim();
+        const actor = formatActivityActor(userCid, userBid, {
+            businesses: params.businesses,
+            prospects: params.prospects,
+            contacts: params.contacts,
+            authSession,
+        });
+        const message = params.buildMessage(actor);
+        void FnLogActivity({
+            bid: userBid,
+            cid: userCid,
+            message,
+            isProspect: params.isProspect,
+            firestore: params.firestore,
+            createActivityLog: params.createActivityLog,
+            updateDataset: params.updateDataset,
+            currentActivities: params.currentActivities,
+        });
+    } catch (err) {
+        console.warn('logActivityWithActor: Failed to log activity:', err);
+    }
+}
 
 export { FnLogActivity };
 export type { IFnLogActivityParams };

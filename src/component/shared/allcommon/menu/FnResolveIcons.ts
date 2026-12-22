@@ -27,7 +27,18 @@ import {
     Reminder24x24,
     MyProfile24x24,
     MyActivities24x24,
+    NZLicenseKey24x24,
+    BusinessServiceNodeLink24x24,
 
+    FindinInventory24x24,
+    ManageDeviceData24x24,
+    Unapprove24x24,
+    BlockAll24x24,
+    OptIn24x24,
+
+    Details24x24,
+    ChosenPlacement24x24,
+  
     // smFeatures Labels that have matching libicon exports
     Signout24x24,
     Help24x24,
@@ -224,6 +235,22 @@ const featureIconMap: IconMap = {
     MCS24x24: BusinessServices24x24,
     MCS: BusinessServices24x24,
 
+    FindinInventory24x24,
+    FindinInventory: FindinInventory24x24,
+    ManageDeviceData24x24,
+    ManageDeviceData: ManageDeviceData24x24,
+    Unapprove24x24,
+    Unapprove: Unapprove24x24,
+    BlockAll24x24,
+    BlockAll: BlockAll24x24,
+    OptIn24x24,
+    OptIn: OptIn24x24,
+
+    Details24x24,
+    Details: Details24x24,
+    ChosenPlacement24x24,
+    ChosenPlacement: ChosenPlacement24x24,
+
     InboundAssets24x24,
     InboundAssets: InboundAssets24x24,
     InbountAssets24x24: InboundAssets24x24,
@@ -358,6 +385,8 @@ const featureIconMap: IconMap = {
     AssetAssigment24x24: AssetAssignment24x24,
     AssetAssigment: AssetAssignment24x24,
 
+     NZLicenseKey: NZLicenseKey24x24,
+    BusinessServiceNodeLink: BusinessServiceNodeLink24x24,
 
     Accessory24x24,
     Appliance24x24,

@@ -13,6 +13,14 @@ import { useStatusBarContext } from "../../../context/hooks/StatusBarHooks";
 import { useFirestore, useActivities } from "@n20a/libfsdb";
 import { FnLogActivity, formatActivityActor } from "../../../allcommon/basic/FnLogActivity";
 import { ActivityLogMessages } from "../../../allcommon/basic/ActivityLogMessages";
+import {
+  deleteDataPort,
+  deletePowerPort,
+  setNetworkPorts,
+  setPowerPorts,
+  setRelatedEQID,
+  setURLs,
+} from "../../../../features/rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi";
 import type { ITreeNode } from "../../../allinterface/tree/ITreeControl";
 
 export interface IEQIDOneToManyContainerProps {
@@ -28,7 +36,7 @@ function getLastValue(value: string): string {
 }
 
 /**
- * Sanitizes and normalizes row values to conform with INetworkPort, IPowerPort, ISlot, and IInOutPort.
+ * Sanitizes and normalizes row values to conform with INetworkPort and IPowerPort.
  */
 function sanitizeRow(row: Record<string, unknown>, tableName: string, defaultShapeId?: string): IPortOrSlotRow {
   const isUrl = tableName.toLowerCase() === "urls" || tableName.toLowerCase() === "url";
@@ -73,11 +81,6 @@ function sanitizeRow(row: Record<string, unknown>, tableName: string, defaultSha
     sanitized.PortIndex = isNaN(pIdx) ? 0 : pIdx;
   }
 
-  if ("SlotIndex" in row || tableName.toLowerCase().includes("slot")) {
-    const sIdx = Number(row.SlotIndex);
-    sanitized.SlotIndex = isNaN(sIdx) ? 0 : sIdx;
-  }
-
   if ("IsPortFiber" in row) {
     sanitized.IsPortFiber = row.IsPortFiber === true || row.IsPortFiber === "true";
   }
@@ -88,14 +91,6 @@ function sanitizeRow(row: Record<string, unknown>, tableName: string, defaultSha
 
   if ("PortType" in row && row.PortType !== undefined) {
     sanitized.PortType = String(row.PortType);
-  }
-
-  if ("SlotMountType" in row && row.SlotMountType !== undefined) {
-    sanitized.SlotMountType = String(row.SlotMountType);
-  }
-
-  if ("SlotUse" in row && row.SlotUse !== undefined) {
-    sanitized.SlotUse = row.SlotUse ? String(row.SlotUse) : null;
   }
 
   return sanitized as IPortOrSlotRow;
@@ -274,7 +269,9 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
       record: Record<string, unknown>
     ) => {
       try {
-        const recordName = String(record.Name || "").trim();
+        const recordName = String(
+          record.Name || record.EQIDRelation || record.URL || ""
+        ).trim();
         const recordId = String(record.RecID || record.ShapeID || "").trim();
         const recordIdentifier =
           recordName && recordId && recordName !== recordId
@@ -285,7 +282,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
           businesses: smDataContext?.datasets?.businesses,
           prospects: smDataContext?.datasets?.prospects,
           contacts: smDataContext?.datasets?.contacts,
-          authSession,
+          authSession: mainAppContext?.authSession,
         });
         const message = ActivityLogMessages.rms.eqidRelationAction({
           actor,
@@ -311,6 +308,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
     [
       targetBid,
       userCid,
+      mainAppContext?.authSession,
       menuConfig.tableLabel,
       effectiveEqid,
       createActivity,
@@ -428,15 +426,68 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
       };
 
       try {
-        if (firestore) {
-          await firestore.upsertDocument({
-            pathSegments: ["eqid", docId],
-            data: payload,
-            merge: true,
+        if (menuConfig.fieldKey === "Urls") {
+          const urlPayload = cleanList
+            .map((item) => ({ URL: String((item as { URL?: string }).URL ?? "").trim() }))
+            .filter((item) => item.URL.length > 0);
+          const urlSpResult = await setURLs(docId, urlPayload);
+          if (!urlSpResult.success) {
+            throw new Error(urlSpResult.errorMsg || "Failed to save URLs.");
+          }
+        } else if (menuConfig.fieldKey === "NetworkPorts") {
+          const networkPayload = cleanList.map((item) => {
+            const row = item as Record<string, unknown>;
+            const rawFiber = row.IsPortFiber ?? row.isFiber;
+            const isFiber: 0 | 1 =
+              rawFiber === true || rawFiber === 1 || String(rawFiber).trim().toLowerCase() === "true" || String(rawFiber).trim() === "1"
+                ? 1
+                : 0;
+            return {
+              ShapeID: String(row.ShapeID ?? "").trim(),
+              PortName: String(row.Name ?? row.PortName ?? "").trim(),
+              PortIndex: Number(row.PortIndex ?? 0) || 0,
+              Gender: String(row.Gender ?? "").trim(),
+              PortType: String(row.PortType ?? "").trim(),
+              isFiber,
+            };
           });
+          const netSpResult = await setNetworkPorts(docId, networkPayload);
+          if (!netSpResult.success) {
+            throw new Error(netSpResult.errorMsg || "Failed to save network ports.");
+          }
+        } else if (menuConfig.fieldKey === "PowerPorts") {
+          const powerPayload = cleanList.map((item) => {
+            const row = item as Record<string, unknown>;
+            return {
+              ShapeID: String(row.ShapeID ?? "").trim(),
+              PortName: String(row.Name ?? row.PortName ?? "").trim(),
+              PortIndex: Number(row.PortIndex ?? 0) || 0,
+              Gender: String(row.Gender ?? "").trim(),
+            };
+          });
+          const pwrSpResult = await setPowerPorts(docId, powerPayload);
+          if (!pwrSpResult.success) {
+            throw new Error(pwrSpResult.errorMsg || "Failed to save power ports.");
+          }
+        } else if (menuConfig.fieldKey === "EQIDRelation") {
+          for (const item of cleanList) {
+            const row = item as Record<string, unknown>;
+            const relatedEqid = String(row.EQIDRelation ?? row.eqidrelation ?? row.EqidRelation ?? row.Name ?? "").trim();
+            if (!relatedEqid) continue;
+            const relSpResult = await setRelatedEQID({
+              EQID: docId,
+              RelatedEQID: relatedEqid,
+              RelationType: String(row.RelationType ?? "").trim(),
+              Remarks: String(row.Remarks ?? "").trim(),
+            });
+            if (!relSpResult.success) {
+              throw new Error(relSpResult.errorMsg || "Failed to save EQID relation.");
+            }
+          }
         }
       } catch (err) {
-        console.error(`Failed to persist ${menuConfig.tableName} to eqid collection:`, err);
+        console.error(`Failed to persist ${menuConfig.tableName}:`, err);
+        throw err;
       }
 
       setDirectDoc((prev: any) => ({ ...(prev || {}), ...payload }));
@@ -521,12 +572,12 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
           nextList.push(sanitized);
         }
 
+        await persistRecords(nextList);
         tableDataRef.current = nextList;
         setTableData(nextList);
-        await persistRecords(nextList);
 
         // Log Add or Edit operation
-        void logOperation(isUpdate ? "updated" : "added", sanitized);
+        await logOperation(isUpdate ? "updated" : "added", sanitized);
 
         return sanitized;
       } finally {
@@ -555,18 +606,38 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
           return r !== recordToDelete;
         });
 
+        if (menuConfig.fieldKey === "PowerPorts") {
+          const shapeId = String(recordToDelete.ShapeID ?? "").trim();
+          const powerPortName = String(
+            recordToDelete.Name ?? recordToDelete.PortName ?? recordToDelete.PowerPortName ?? ""
+          ).trim();
+          const delRes = await deletePowerPort(shapeId, powerPortName);
+          if (!delRes.success) {
+            throw new Error(delRes.errorMsg || "Failed to delete power port.");
+          }
+        } else if (menuConfig.fieldKey === "NetworkPorts") {
+          const shapeId = String(recordToDelete.ShapeID ?? "").trim();
+          const dataPortName = String(
+            recordToDelete.Name ?? recordToDelete.PortName ?? recordToDelete.DataPortName ?? ""
+          ).trim();
+          const delRes = await deleteDataPort(shapeId, dataPortName);
+          if (!delRes.success) {
+            throw new Error(delRes.errorMsg || "Failed to delete network port.");
+          }
+        } else {
+          await persistRecords(nextList);
+        }
         tableDataRef.current = nextList;
         setTableData(nextList);
-        await persistRecords(nextList);
 
         // Log Delete operation
-        void logOperation("deleted", recordToDelete);
+        await logOperation("deleted", recordToDelete);
       } finally {
         statusBarContext?.setIsLoading?.(false);
         statusBarContext?.setLoadingLabel?.(undefined);
       }
     },
-    [persistRecords, logOperation, statusBarContext]
+    [menuConfig.fieldKey, persistRecords, logOperation, statusBarContext]
   );
 
   // Synchronize internal state when grid updates without duplicate Firestore writes

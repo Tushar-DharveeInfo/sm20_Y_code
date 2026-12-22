@@ -108,9 +108,6 @@ export default defineConfig({
             if (id.includes('@n20a/libreport')) {
               return 'vendor-libreport';
             }
-            if (id.includes('@n20a/libform')) {
-              return 'vendor-libform';
-            }
             if (id.includes('@n20a/libchart')) {
               return 'vendor-libchart';
             }
@@ -122,12 +119,16 @@ export default defineConfig({
             // PrimeReact/libform pull in axios/lodash-style utilities) — keeping
             // them in one chunk avoids a circular chunk reference (this project's
             // previous config hit exactly this: "n20a-libform -> n20a-utils ->
-            // n20a-libform") and cuts down on small requests.
+            // n20a-libform") and cuts down on small requests. libform itself must
+            // stay here too (not its own chunk) because it depends back on
+            // vendor-core modules (e.g. axios/lodash) — isolating it previously
+            // created a vendor-core <-> vendor-libform chunk cycle that threw
+            // "Cannot access '...' before initialization" at runtime.
             // react-router + MUI/Emotion + PrimeReact + libicon + libauth +
             // libavnotes + libaxios + libalerts + libmiscfn + libfsdb +
-            // libmcpclient + liblayout + markdown-it + lodash + axios + dompurify +
-            // file-saver + html-react-parser + styled-components + rc-tree +
-            // react-zoom-pan-pinch + react-error-boundary
+            // libmcpclient + liblayout + libform + markdown-it + lodash + axios +
+            // dompurify + file-saver + html-react-parser + styled-components +
+            // rc-tree + react-zoom-pan-pinch + react-error-boundary
             if (
               id.includes('react-router') ||
               id.includes('@mui') ||

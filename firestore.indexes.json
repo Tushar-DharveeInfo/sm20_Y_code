@@ -1,0 +1,40 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "tickets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bid", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activities",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bid", "order": "ASCENDING" },
+        { "fieldPath": "datecreated", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "activities",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bid", "order": "ASCENDING" },
+        { "fieldPath": "cid", "order": "ASCENDING" },
+        { "fieldPath": "datecreated", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "notes",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "bid", "order": "ASCENDING" },
+        { "fieldPath": "cid", "order": "ASCENDING" },
+        { "fieldPath": "lastupdated", "order": "DESCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": [],
+  "collectionGroups": []
+}

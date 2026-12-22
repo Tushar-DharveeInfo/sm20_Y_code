@@ -1,9 +1,9 @@
 window.appSettings = {
   TENANT_NICKNAME: 'n-netzoomcom-47jrj',
-  TENANT_DISPLAY_NAME: 'NetZoom',
+  TENANT_DISPLAY_NAME: 'NetZoom Inc.',
   AUTH_TYPE: 'fb',
   API_AT: 'n20api',
-  NODE_ENV: 'development',
+  NODE_ENV: 'production',
   DEPLOYMENT: 'OnPremises',
   CLOUDRUN_URL: 'https://n20-storage-cloudrun-mkvwooi2sa-uc.a.run.app',
   VALIDATION_CODE: 'test123',

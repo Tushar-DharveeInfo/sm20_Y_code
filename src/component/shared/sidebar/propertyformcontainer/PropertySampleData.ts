@@ -58,7 +58,7 @@ const sampleEqidPropertyKebabMenuResponse = {
                 Tooltip: "Hardware Properties",
                 Description: "Hardware Properties",
                 SortOrder: 1,
-                TotalCount: 8,
+                TotalCount: 6,
             },
             {
                 ID: 2,
@@ -67,7 +67,7 @@ const sampleEqidPropertyKebabMenuResponse = {
                 Tooltip: "Hardware Shapes",
                 Description: "Hardware Shapes",
                 SortOrder: 2,
-                TotalCount: 8,
+                TotalCount: 6,
             },
             {
                 ID: 3,
@@ -76,7 +76,7 @@ const sampleEqidPropertyKebabMenuResponse = {
                 Tooltip: "Hardware Power Ports (Optional)",
                 Description: "Hardware Power Ports (Optional)",
                 SortOrder: 3,
-                TotalCount: 8,
+                TotalCount: 6,
             },
             {
                 ID: 4,
@@ -85,43 +85,25 @@ const sampleEqidPropertyKebabMenuResponse = {
                 Tooltip: "Hardware Network Ports (Optional)",
                 Description: "Hardware Network Ports (Optional)",
                 SortOrder: 4,
-                TotalCount: 8,
+                TotalCount: 6,
             },
             {
                 ID: 5,
-                Name: "Slot",
-                Label: "Slot",
-                Tooltip: "Slot",
-                Description: "Slot",
-                SortOrder: 5,
-                TotalCount: 8,
-            },
-            {
-                ID: 6,
-                Name: "InOutport",
-                Label: "InOutport",
-                Tooltip: "InOutport",
-                Description: "InOutport",
-                SortOrder: 6,
-                TotalCount: 8,
-            },
-            {
-                ID: 7,
                 Name: "url",
                 Label: "URL",
                 Tooltip: "Hardware URLs",
                 Description: "Hardware URLs",
-                SortOrder: 7,
-                TotalCount: 8,
+                SortOrder: 5,
+                TotalCount: 6,
             },
             {
-                ID: 8,
+                ID: 6,
                 Name: "eqidrelation",
                 Label: "EQIDRelation",
                 Tooltip: "EQID Relation",
                 Description: "EQID Relation",
-                SortOrder: 8,
-                TotalCount: 8,
+                SortOrder: 6,
+                TotalCount: 6,
             },
         ],
     }),
@@ -167,8 +149,8 @@ interface IPropertyFormPackage {
 
 const toPropertyLabel = (key: string): string => {
     const k = key.toLowerCase();
-    if (k === "bid") return "BID";
-    if (k === "cid") return "CID";
+    if (k === "bid") return "Company ID";
+    if (k === "cid") return "Contact ID";
     if (k === "bname") return "Company Name";
     if (k === "btype") return "Business Type";
     if (k === "salesexec") return "Sales Executive";
@@ -248,7 +230,7 @@ const buildEditTextPropertyFormFromRecord = (
     const keys = Object.keys(record);
     const visibleKeys = keys.filter((key) => {
         const lowerKey = key.toLowerCase();
-        return lowerKey !== "bid" && lowerKey !== "cid" && lowerKey !== "bname";
+        return lowerKey !== "bname";
     });
 
     const properties = visibleKeys.map((key, index) => {

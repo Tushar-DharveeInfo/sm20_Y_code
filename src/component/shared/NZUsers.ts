@@ -47,6 +47,8 @@ const getNZUsers = async (): Promise<TenantUser[]> => {
 
     const payload = await response.json() as { result: GetNZUsersResult };
 
+console.log('Y-[getNZUsers] getNZUsers payload:', payload);
+
     if (!payload.result?.success) {
         throw new Error(payload.result?.error || 'Failed to fetch NZ users');
     }

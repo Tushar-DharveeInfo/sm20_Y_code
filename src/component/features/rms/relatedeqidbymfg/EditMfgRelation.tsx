@@ -8,6 +8,10 @@ import { SearchControl } from '../../../shared/searchfilter/searchcontrol/Search
 import type { IListItem } from '../../../shared/allinterface/basic/ICheckedListPanel';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { logActivityWithActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import {
     deleteMfgRelation,
     extractMfgAcronym,
@@ -52,6 +56,25 @@ const EditMfgRelation: React.FC<IEditMfgRelationProps> = ({
     const statusBarContext = useStatusBarContext();
     const statusBarRef = useRef(statusBarContext);
     statusBarRef.current = statusBarContext;
+    const mainAppContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
+    const mainAppContextRef = useRef(mainAppContext);
+    const smDataContextRef = useRef(smDataContext);
+    mainAppContextRef.current = mainAppContext;
+    smDataContextRef.current = smDataContext;
+
+    const logMfgRelationActivity = useCallback((action: 'added' | 'deleted', relation: string, acronym: string) => {
+        logActivityWithActor({
+            authSession: mainAppContextRef.current?.authSession,
+            businesses: smDataContextRef.current?.datasets?.businesses,
+            prospects: smDataContextRef.current?.datasets?.prospects,
+            contacts: smDataContextRef.current?.datasets?.contacts,
+            buildMessage: (actor) => ActivityLogMessages.rms.mfgRelationAction({ actor, action, relation, acronym }),
+            createActivityLog: mainAppContextRef.current?.createActivityLog,
+            updateDataset: smDataContextRef.current?.updateDataset,
+            currentActivities: smDataContextRef.current?.datasets?.activities,
+        });
+    }, []);
 
     const [mfgList, setMfgList] = useState<IMfgItem[]>([]);
     const [selectedMfg, setSelectedMfg] = useState<IMfgItem | null>(null);
@@ -229,6 +252,7 @@ const EditMfgRelation: React.FC<IEditMfgRelationProps> = ({
                 });
                 return;
             }
+            logMfgRelationActivity('deleted', target.acronym, selectedMfg.acronym);
             await loadRelations(selectedMfg.acronym);
         } catch (err) {
             console.error('EditMfgRelation: deleteMfgRelation failed:', err);
@@ -264,6 +288,7 @@ const EditMfgRelation: React.FC<IEditMfgRelationProps> = ({
                 });
                 return;
             }
+            logMfgRelationActivity('added', target.acronym, selectedMfg.acronym);
             await loadRelations(selectedMfg.acronym);
         } catch (err) {
             console.error('EditMfgRelation: setMfgRelation failed:', err);

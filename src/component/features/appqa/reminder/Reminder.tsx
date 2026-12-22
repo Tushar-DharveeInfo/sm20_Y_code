@@ -250,6 +250,8 @@ const Reminder = (reminderProps: IReminder) => {
 	const [selectedItem, setSelectedItem] = useState<IReminderItem | null>(null);
 	const [deleteItem, setDeleteItem] = useState<IReminderItem | null>(null);
 	const [deleteOpen, setDeleteOpen] = useState(false);
+	const [closeItem, setCloseItem] = useState<IReminderItem | null>(null);
+	const [closeOpen, setCloseOpen] = useState(false);
 	const [notesKey, setNotesKey] = useState(0);
 	const [fileUploading, setFileUploading] = useState(false);
 
@@ -353,7 +355,9 @@ const Reminder = (reminderProps: IReminder) => {
 		try {
 			const res = await downloadSingleFile(storagePath);
 			if (!res?.success) {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('Reminder: downloadSingleFile failed', res?.error, res?.message);
+				statusBarContext?.setFetchError?.([errMsg]);
 				return;
 			}
 			const downloadUrl = res?.blobUrl;
@@ -365,10 +369,14 @@ const Reminder = (reminderProps: IReminder) => {
 				link.click();
 				document.body.removeChild(link);
 			} else {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('Reminder: no downloadUrl returned', res);
+				statusBarContext?.setFetchError?.([errMsg]);
 			}
 		} catch (err) {
+			const errMsg = err instanceof Error ? err.message : 'Failed to download attachment.';
 			console.error('Reminder: handleDownloadFile error', err);
+			statusBarContext?.setFetchError?.([errMsg]);
 		} finally {
 			statusBarContext?.setIsLoading?.(false);
 			statusBarContext?.setLoadingLabel?.('');
@@ -648,6 +656,7 @@ const Reminder = (reminderProps: IReminder) => {
 								ActivityLogMessages.reminders.updated({
 									actor: formatActivityActor(userCid || noteby, userBid, { authSession }),
 									reminderId,
+									reminderText: content,
 								})
 							);
 						} catch (logErr) {
@@ -704,6 +713,7 @@ const Reminder = (reminderProps: IReminder) => {
 						ActivityLogMessages.reminders.created({
 							actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
 							reminderId: createdId,
+							reminderText: content,
 						})
 					);
 				} catch (logErr) {
@@ -786,6 +796,7 @@ const Reminder = (reminderProps: IReminder) => {
 								ActivityLogMessages.reminders.deleted({
 									actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
 									reminderId,
+									reminderText: String(deleteItem.whattodo ?? '').trim(),
 								})
 							);
 						} catch (logErr) {
@@ -808,8 +819,7 @@ const Reminder = (reminderProps: IReminder) => {
 	};
 
 	// Close reminder: update status to Close and refresh ui
-	const handleCloseTodo = useCallback(async (item: IReminderItem, event?: React.MouseEvent | React.KeyboardEvent) => {
-		event?.stopPropagation?.();
+	const performCloseTodo = useCallback(async (item: IReminderItem) => {
 		const reminderId = item.id;
 		if (!reminderId) return;
 
@@ -853,6 +863,7 @@ const Reminder = (reminderProps: IReminder) => {
 						ActivityLogMessages.reminders.closed({
 							actor: formatActivityActor(userCid || noteby, userBid, { authSession }, true),
 							reminderId,
+							reminderText: String(item.whattodo ?? '').trim(),
 						})
 					);
 				} catch (logErr) {
@@ -869,6 +880,22 @@ const Reminder = (reminderProps: IReminder) => {
 			statusBarContext?.setLoadingLabel?.('');
 		}
 	}, [selectedItem, userInfo, authSession, userBid, userCid, noteby, updateReminder, getReminders, statusBarContext]);
+
+	const handleCloseTodo = useCallback((item: IReminderItem, event?: React.MouseEvent | React.KeyboardEvent) => {
+		event?.stopPropagation?.();
+		if (!item?.id) return;
+		setCloseItem(item);
+		setCloseOpen(true);
+	}, []);
+
+	const handleConfirmClose = async () => {
+		const target = closeItem;
+		setCloseOpen(false);
+		setCloseItem(null);
+		if (target) {
+			await performCloseTodo(target);
+		}
+	};
 
 	const renderTodoIcon = (item: IReminderItem, index: number) => {
 		const rawFileName = String(item.filename || '').trim();
@@ -1090,14 +1117,20 @@ const Reminder = (reminderProps: IReminder) => {
 				</div>
 			</div>
 			<YesNoFormContainer
-				isOpen={deleteOpen}
-				uniqueName={`${reminderProps.uniqueName}-delete`}
-				message="Are you sure you want to delete this reminder?"
+				isOpen={deleteOpen || closeOpen}
+				uniqueName={`${reminderProps.uniqueName}-${closeOpen ? 'close' : 'delete'}`}
+				dialogTitle={closeOpen ? 'Confirm Close' : 'Confirm Delete'}
+				message={closeOpen ? 'Are you sure you want to close this reminder?' : 'Are you sure you want to delete this reminder?'}
 				showOkButton={false}
-				handleYesButtonClick={handleConfirmDelete}
+				handleYesButtonClick={closeOpen ? handleConfirmClose : handleConfirmDelete}
 				handleNoButtonClick={() => {
-					setDeleteOpen(false);
-					setDeleteItem(null);
+					if (closeOpen) {
+						setCloseOpen(false);
+						setCloseItem(null);
+					} else {
+						setDeleteOpen(false);
+						setDeleteItem(null);
+					}
 				}}
 			/>
 		</div>

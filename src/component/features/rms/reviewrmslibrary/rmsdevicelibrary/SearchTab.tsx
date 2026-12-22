@@ -190,7 +190,7 @@ export const SearchTab = (searchTabProps: ISearchTab) => {
 				},
 				{
 					id: 'Equipment Type',
-					label: 'Manufacturer Equipment Type',
+					label: 'Equipment Type',
 					populateOptions: () => buildComboOptions(optionData, 'mty'),
 					onChange: (value) => {
 						searchTabProps.handeleValueChangeForForm(value ?? '', 'Equipment Type', false);

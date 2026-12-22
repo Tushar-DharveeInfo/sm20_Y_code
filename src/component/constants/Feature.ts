@@ -34,7 +34,6 @@ enum HomeEnums {
     HomeDashboard = "102",
     MyProfile = "104",
     MyActivities = "106",
-    Export = '108'
 }
 
 // Client menu feature ids — match public/smFeatures.json MenuID 200
@@ -45,6 +44,7 @@ enum ClientEnums {
     SSIAndOtherServices = "216",
     Reseller = "218",
     Mcs = "220",
+    PastClient = "230",
 }
 
 // Prospect menu feature ids — match public/smFeatures.json MenuID 250
@@ -69,9 +69,10 @@ enum RmsEnums {
     RMS = "400",
     EQIDByTicket = "402",
     EQIDByMfg = "404",
+    RelatedEQIDByMfg = "406",
+    
     Manufacturer = "408",
-    Relate = "410",
-    RelateEQID = "406",
+    RelatedManufacturer = "410",
     MfgEqType = "412",
     ReviewDeviceLibrary = "416",
     ReviewVisioStencils = "420",
@@ -91,15 +92,7 @@ enum FAQEnums {
 // Setting menu feature ids — match public/smFeatures.json MenuID 900
 enum SettingEnums {
     Setting = "900",
-    ClientIdentity = "904",
-    DailyScheduler = "908",
-    SAASInstance = "912",
-    ImportCollectionsFromXlsx = "916",
     ExportCollections = "918",
-    NewClients = "920",
-    NewProspects = "922",
-    Delete = "924",
-    Test = "929",
 }
 
 // About menu feature ids — match public/smFeatures.json MenuID 990
@@ -110,14 +103,14 @@ enum AboutEnums {
 
 // Kebab Services menu feature ids — match public/smFeatures.json
 enum KebabServicesEnums {
-    NetZoomServices = "13208",
-    VisioStencilsServices = "13212",
-    SSIAndOtherServices = "13216",
-    ResellerServices = "13218",
-    McsServices = "13220",
-    RequestsReceivedServices = "13308",
-    ApprovedTicketsServices = "13312",
-    ClientIdentityManagementServices = "13904",
+    NetZoomServices = "10208",
+    VisioStencilsServices = "10212",
+    SSIAndOtherServices = "10216",
+    ResellerServices = "10218",
+    McsServices = "10220",
+    RequestsReceivedServices = "10308",
+    ApprovedTicketsServices = "10312",
+    ClientIdentityManagementServices = "10904",
 }
 
 // EQID feature QA ids — match public/smFeatures.json MenuID 404
@@ -178,7 +171,7 @@ enum FeatureProfileEnums {
     ProspectFollowup = "2522",
     ProspectRecent = "2542",
     ProspectPast = "2562",
-    ProspectReviewDeleted = "2582",
+    ProspectReviewDeleted = "2584",
     RequestsReceived = "3084",
     ApprovedTickets = "3124",
     SAASInstance = "9124",
@@ -222,7 +215,7 @@ enum FeatureLogEnums {
     ProspectFollowup = "2526",
     ProspectRecent = "2546",
     ProspectPast = "2566",
-    ProspectReviewDeleted = "2584",
+    ProspectReviewDeleted = "2582",
     RequestsReceived = "3090",
     ApprovedTickets = "3130",
     SAASInstance = "9130",

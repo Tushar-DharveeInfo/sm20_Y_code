@@ -113,7 +113,6 @@ export const loadFeatureRecords = async (): Promise<IFeatureItem[]> => {
 
 export const createAuthSession = ({ user, deploymentVars, availableApps, smRoles }: ICreateAuthSessionArgs): IUserAuthSession => {
     debugger
-
     return {
         id: user.id,
         username: user.username,

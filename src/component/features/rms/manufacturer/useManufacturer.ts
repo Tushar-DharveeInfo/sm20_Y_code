@@ -204,7 +204,7 @@ export function useManufacturer(): IUseManufacturerResult {
             return records;
         } catch (err) {
             console.error('Error loading manufacturers via RMS_spGetAllMfg:', err);
-            setSpError('Failed to load manufacturers.');
+            setSpError('Failed to load manufacturers via RMS_spGetAllMfg: ' + (err instanceof Error ? err.message : String(err)));
             return null;
         } finally {
             stopLoading();

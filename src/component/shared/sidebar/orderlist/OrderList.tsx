@@ -113,6 +113,8 @@ const OrderList = (props: IOrderList) => {
 
     const { loading, error, getOrders, orders } = useOrders(bid);
 
+
+
     useEffect(() => {
         if (bid) {
             void getOrders();
@@ -152,6 +154,7 @@ const OrderList = (props: IOrderList) => {
         }
     }, [businessOrders]);
 
+
     const filteredOrders = useMemo(() => {
         const query = filterKeyword.trim().toLowerCase();
         if (!query) {
@@ -174,6 +177,9 @@ const OrderList = (props: IOrderList) => {
         });
     }, [businessOrders, filterKeyword]);
 
+if (businessOrders.length > 0) {
+  console.log('Business Orders:', businessOrders, 'Filtered Orders:', filteredOrders);
+}
     return (
         <div
             className="nz-sidebar-order-list-container"

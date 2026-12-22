@@ -7,6 +7,23 @@ import { ITreeNode } from '../../shared/allinterface/tree/ITreeControl';
 import { DevicePreview } from './devicepreview/DevicePreview';
 import { ITab } from '../../shared/allinterface/deviceview/ITab';
 import { OverlayTab } from '../../shared/basic/overlaytab/OverlayTab';
+import { F24x24, N, R24x24, ThreeD24x24 } from '@n20a/libicon';
+import { FnGetCssVariable } from '../../appcontainer/allcommon/FnGetCssVariable';
+
+function getDeviceViewTabIcon(text: string): React.ReactNode {
+    const lower = (text || '').toLowerCase();
+    const size = FnGetCssVariable('--image-size-2');
+    if (lower.includes('3d')) {
+        return <ThreeD24x24 size={size} fill="none" strokeWidth={1} />;
+    }
+    if (lower.includes('front')) {
+        return <F24x24 size={size} fill="none" strokeWidth={1} />;
+    }
+    if (lower.includes('rear')) {
+        return <R24x24 size={size} fill="none" strokeWidth={1} />;
+    }
+    return <N size={size} fill="none" strokeWidth={1} />;
+}
 
 interface IViewImageItem {
     uniqueName: string;
@@ -97,6 +114,9 @@ const ViewContainer = (props: IViewContainer) => {
 			tabs.push(element.tab)
 		}
 
+		const frontTab = tabs.find((t) => `${t.label || ''} ${t.tooltip || ''}`.toLowerCase().includes('front'));
+		defaultSelectedTab = frontTab?.label ?? tabs[0]?.label ?? '';
+
 		return {
 			tabsObj: tabs.length > 1 ? tabs : undefined,
 			SvgImageObj: deviceView,
@@ -106,7 +126,30 @@ const ViewContainer = (props: IViewContainer) => {
 
 	useEffect(() => {
 		if (!props.views?.length) return;
-		setSelectedTabName(props.selectedTabName || defaultSelectedTab)
+		const requested = (props.selectedTabName || '').trim();
+		if (requested) {
+			const exact = props.views.find((v) => v.tab.label === requested);
+			if (exact) {
+				setSelectedTabName(exact.tab.label);
+				return;
+			}
+			const reqLower = requested.toLowerCase();
+			if (reqLower === 'f' || reqLower.includes('front')) {
+				const frontView = props.views.find((v) => `${v.tab.label || ''} ${v.tab.tooltip || ''}`.toLowerCase().includes('front'));
+				if (frontView) {
+					setSelectedTabName(frontView.tab.label);
+					return;
+				}
+			}
+			if (reqLower === 'r' || reqLower.includes('rear')) {
+				const rearView = props.views.find((v) => `${v.tab.label || ''} ${v.tab.tooltip || ''}`.toLowerCase().includes('rear'));
+				if (rearView) {
+					setSelectedTabName(rearView.tab.label);
+					return;
+				}
+			}
+		}
+		setSelectedTabName(defaultSelectedTab);
 	}, [defaultSelectedTab, props.selectedTabName, props.views])
 
 	const handleSelectedTab = useCallback((actionCode: string[]) => {
@@ -144,6 +187,7 @@ const ViewContainer = (props: IViewContainer) => {
 							label: t.label,
 							tooltip: t.tooltip
 						},
+						iconSource: getDeviceViewTabIcon(`${t.label || ''} ${t.tooltip || ''}`),
 						w: "auto",
 						h: "calc(var(--node_height) - var(--spacing-1))",
 						actionCode: t.label,

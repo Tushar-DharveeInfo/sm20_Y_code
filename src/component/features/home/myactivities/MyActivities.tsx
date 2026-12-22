@@ -5,7 +5,7 @@ import { saveAs } from 'file-saver'
 import { AgGridReact } from 'ag-grid-react'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { Filter24x24 } from '@n20a/libicon'
-import { useContactActivities, type IFirestoreQueryFilter } from '@n20a/libfsdb'
+import { useContactActivities, type IFirestoreQueryFilter, type IFirestoreOrderBy } from '@n20a/libfsdb'
 import { DisplayControlEnums } from '../../../shared/alldefaultprops/basic/DefaultPropsFormContainer'
 import { Label } from '../../../shared/basic/label/Label'
 import { ActionImage } from '../../../shared/basic/actionimage/ActionImage'
@@ -217,10 +217,12 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
                 filters?: IFirestoreQueryFilter[],
                 fetchByFilter?: unknown,
                 limit?: number,
+                orderBy?: IFirestoreOrderBy,
             ) => Promise<Record<string, unknown>[] | null>)(
                 filters,
                 undefined,
-                limitcount
+                limitcount,
+                { field: 'datecreated', direction: 'desc' }
             );
             const rows = data ?? [];
             setActivities(rows);
@@ -362,8 +364,11 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
         }
 
         if (appliedFilter.message?.trim()) {
-            const fMsg = appliedFilter.message.trim().toLowerCase();
-            list = list.filter((row) => String(row.message || '').toLowerCase().includes(fMsg));
+            const words = appliedFilter.message.trim().toLowerCase().split(/\s+/).filter(Boolean);
+            list = list.filter((row) => {
+                const msgLower = String(row.message || '').toLowerCase();
+                return words.every((w) => msgLower.includes(w));
+            });
         }
 
         return list.sort((a, b) => {
@@ -427,7 +432,11 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
             });
         }
         if (message) {
-            list = list.filter((row) => String(row.message || '').toLowerCase().includes(message.toLowerCase()));
+            const words = message.toLowerCase().split(/\s+/).filter(Boolean);
+            list = list.filter((row) => {
+                const msgLower = String(row.message || '').toLowerCase();
+                return words.every((w) => msgLower.includes(w));
+            });
         }
         if (list.length >= maxLogFetch) {
             setPopupMessage(`More than ${maxLogLimit} records exist. Please use filter to refine your search.`);
@@ -538,7 +547,7 @@ const MyActivities = (myActivitiesProps: IMyActivities) => {
                                 ...values,
                                 ...(startDate ? { StartDate: startDate, startDate } : {}),
                                 ...(endDate ? { EndDate: endDate, endDate } : {}),
-                                ...(msgVal ? { message: msgVal } : {}),
+                                message: msgVal,
                             };
                         }}
                         onClose={() => setIsFilterOpen(false)}

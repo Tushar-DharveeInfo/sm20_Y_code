@@ -335,7 +335,9 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (err) {
+      const errMsg = err instanceof Error ? err.message : 'Failed to download file.';
       console.error('EQIDNotesPane: download error', err);
+      statusBarContext?.setFetchError?.([errMsg]);
       const noteText = item.notes || item.NotesMAX || item.message || '';
       const fileText = `Attachment: ${cleanName}\nTicket ID: ${item.ticketid || selectedTicketId}\nDate: ${item.datecreated || item.LastUpdated}\nNote: ${noteText}`;
       const blob = new Blob([fileText], { type: 'text/plain;charset=utf-8' });
@@ -761,6 +763,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
               ActivityLogMessages.notes.updated({
                 actor: formatActivityActor(targetCid || selectedCid || userName, targetBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
                 noteId: noteIdToUpdate,
+                noteMessage: noteText,
               })
             );
           } catch (logErr) {
@@ -895,6 +898,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
             ActivityLogMessages.notes.created({
               actor: formatActivityActor(targetCid || selectedCid || userName, targetBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
               noteId: createdId,
+              noteMessage: noteText,
             })
           );
         } catch (logErr) {
@@ -972,6 +976,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
                 ActivityLogMessages.notes.importantRemoved({
                   actor: formatActivityActor(selectedCid || userName, selectedBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
                   noteId,
+                  noteMessage: String(item.NotesMAX ?? (item as unknown as Record<string, unknown>).message ?? '').trim(),
                 })
               );
             } catch (logErr) {
@@ -1112,7 +1117,6 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
                         onClick={(e) => {
                           e.stopPropagation();
                           void handleDownloadFile(item, e);
-                          handleSelectCardToEdit(item);
                         }}
                       >
                         <Image

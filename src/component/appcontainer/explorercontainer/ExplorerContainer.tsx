@@ -12,7 +12,7 @@ import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeH
 import { useSessionContext } from '../../shared/context/hooks/SessionHooks'
 import { useStatusBarContext } from '../../shared/context/hooks/StatusBarHooks'
 import { useFirestore } from '@n20a/libfsdb'
-import { formatActivityCid, resolveActivityBname } from '../../shared/allcommon/basic/FnLogActivity'
+import { FnLogActivity, resolveActivityBname, resolveActivityCname } from '../../shared/allcommon/basic/FnLogActivity'
 import { ActivityLogMessages } from '../../shared/allcommon/basic/ActivityLogMessages'
 import { ISession } from '../../shared/context/allinterface/ISession'
 import { IFeatureItem } from '../../shared/context/allinterface/IMainApp'
@@ -411,21 +411,39 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         cid?: string
     ): Promise<void> => {
         try {
+            const isProspect = FnIsProspectMenuFeature(explorerContainerProps.featureId);
             const actorOpts = {
                 businesses: smDataContext?.datasets?.businesses,
                 prospects: smDataContext?.datasets?.prospects,
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
+                isProspect,
             };
             const bnameDisplay = resolveActivityBname(bid, actorOpts);
-            const cidDisplay = formatActivityCid(cid, bid, actorOpts);
+            const cleanCid = String(cid ?? '').trim();
+            const cname = cleanCid ? resolveActivityCname(cleanCid, bid, actorOpts) : '';
+            const cidDisplay = cname ? `${cname} (${cleanCid})` : cleanCid;
             const message = ActivityLogMessages.business.statusChanged({
                 action,
                 nodeType,
                 bidDisplay: bnameDisplay,
                 cidDisplay,
+                isProspect,
             });
-            await mainAppContext.createActivityLog?.(message);
+            if (isProspect && bid) {
+                const userCid = String(mainAppContext.authSession?.cid || mainAppContext.authSession?.username || 'User').trim();
+                await FnLogActivity({
+                    bid,
+                    cid: userCid,
+                    message,
+                    isProspect: true,
+                    firestore,
+                    updateDataset: smDataContext?.updateDataset,
+                    currentActivities: smDataContext?.datasets?.activities,
+                });
+            } else {
+                await mainAppContext.createActivityLog?.(message);
+            }
         } catch (err) {
             console.warn('createStatusChangeLog failed:', err);
         }
@@ -998,10 +1016,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         }
 
         const isSettingDeleteFeature =
-            String(explorerContainerProps.featureId) === SettingEnums.Delete ||
-            String(explorerContainerProps.featureId) === '920' ||
-            String(explorerContainerProps.featureId).toLowerCase() === 'delete';
-
+            String(explorerContainerProps.featureId) === SettingEnums.Delete
         if (isSettingDeleteFeature && isDelete) {
             if (!targetNode || FnIsRootBusinessNode(targetNode)) return;
 

@@ -231,6 +231,8 @@ const EQIDReminder = (props: IEQIDReminder) => {
 	const [selectedItem, setSelectedItem] = useState<IReminderItem | null>(null);
 	const [deleteItem, setDeleteItem] = useState<IReminderItem | null>(null);
 	const [deleteOpen, setDeleteOpen] = useState(false);
+	const [closeItem, setCloseItem] = useState<IReminderItem | null>(null);
+	const [closeOpen, setCloseOpen] = useState(false);
 	const [notesKey, setNotesKey] = useState(0);
 	const [fileUploading, setFileUploading] = useState(false);
 
@@ -323,7 +325,9 @@ const EQIDReminder = (props: IEQIDReminder) => {
 		try {
 			const res = await downloadSingleFile(storagePath);
 			if (!res?.success) {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('FqaEqidReminder: downloadSingleFile failed', res?.error, res?.message);
+				statusBarContext?.setFetchError?.([errMsg]);
 				return;
 			}
 			const downloadUrl = res?.blobUrl;
@@ -335,10 +339,14 @@ const EQIDReminder = (props: IEQIDReminder) => {
 				link.click();
 				document.body.removeChild(link);
 			} else {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('FqaEqidReminder: no downloadUrl returned', res);
+				statusBarContext?.setFetchError?.([errMsg]);
 			}
 		} catch (err) {
+			const errMsg = err instanceof Error ? err.message : 'Failed to download attachment.';
 			console.error('FqaEqidReminder: handleDownloadFile error', err);
+			statusBarContext?.setFetchError?.([errMsg]);
 		} finally {
 			statusBarContext?.setIsLoading?.(false);
 			statusBarContext?.setLoadingLabel?.('');
@@ -594,6 +602,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 								ActivityLogMessages.reminders.updated({
 									actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
 									reminderId,
+									reminderText: finalContent,
 								})
 							);
 						} catch (logErr) {
@@ -651,6 +660,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 						ActivityLogMessages.reminders.created({
 							actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
 							reminderId: createdId,
+							reminderText: finalContent,
 						})
 					);
 				} catch (logErr) {
@@ -733,6 +743,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 								ActivityLogMessages.reminders.deleted({
 									actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
 									reminderId,
+									reminderText: messageWithoutBoundEqid(String(deleteItem.whattodo ?? '')).trim(),
 								})
 							);
 						} catch (logErr) {
@@ -747,8 +758,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 		}
 	};
 
-	const handleCloseTodo = useCallback(async (item: IReminderItem, event?: React.MouseEvent | React.KeyboardEvent) => {
-		event?.stopPropagation?.();
+	const performCloseTodo = useCallback(async (item: IReminderItem) => {
 		const reminderId = item.id;
 		if (!reminderId) return;
 
@@ -792,6 +802,7 @@ const EQIDReminder = (props: IEQIDReminder) => {
 						ActivityLogMessages.reminders.closed({
 							actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
 							reminderId,
+							reminderText: messageWithoutBoundEqid(item.whattodo || '').trim(),
 						})
 					);
 				} catch (logErr) {
@@ -806,6 +817,22 @@ const EQIDReminder = (props: IEQIDReminder) => {
 			statusBarContext?.setLoadingLabel?.('');
 		}
 	}, [selectedItem, userInfo, authSession, userBid, userCid, noteby, effectiveEqid, updateReminder, getReminders, statusBarContext]);
+
+	const handleCloseTodo = useCallback((item: IReminderItem, event?: React.MouseEvent | React.KeyboardEvent) => {
+		event?.stopPropagation?.();
+		if (!item?.id) return;
+		setCloseItem(item);
+		setCloseOpen(true);
+	}, []);
+
+	const handleConfirmClose = async () => {
+		const target = closeItem;
+		setCloseOpen(false);
+		setCloseItem(null);
+		if (target) {
+			await performCloseTodo(target);
+		}
+	};
 
 	const renderTodoIcon = (item: IReminderItem, index: number) => {
 		const rawFileName = String(item.filename || '').trim();
@@ -1006,14 +1033,20 @@ const EQIDReminder = (props: IEQIDReminder) => {
 				</div>
 			</div>
 			<YesNoFormContainer
-				isOpen={deleteOpen}
-				uniqueName={`${uniqueName}-delete`}
-				message="Are you sure you want to delete this reminder?"
+				isOpen={deleteOpen || closeOpen}
+				uniqueName={`${uniqueName}-${closeOpen ? 'close' : 'delete'}`}
+				dialogTitle={closeOpen ? 'Confirm Close' : 'Confirm Delete'}
+				message={closeOpen ? 'Are you sure you want to close this reminder?' : 'Are you sure you want to delete this reminder?'}
 				showOkButton={false}
-				handleYesButtonClick={handleConfirmDelete}
+				handleYesButtonClick={closeOpen ? handleConfirmClose : handleConfirmDelete}
 				handleNoButtonClick={() => {
-					setDeleteOpen(false);
-					setDeleteItem(null);
+					if (closeOpen) {
+						setCloseOpen(false);
+						setCloseItem(null);
+					} else {
+						setDeleteOpen(false);
+						setDeleteItem(null);
+					}
 				}}
 			/>
 		</div>

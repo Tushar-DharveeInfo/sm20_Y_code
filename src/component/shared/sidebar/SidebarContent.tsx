@@ -330,7 +330,6 @@ const SidebarContent = (sidebarProps: ISidebarContent) => {
                 );
 
             case SidebarEnum.Reminder:
-            case SidebarEnum.ToDo:
             case "Reminder":
             case "ToDo":
                 return (

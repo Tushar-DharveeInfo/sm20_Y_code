@@ -18,10 +18,6 @@ export enum SubMenuKey {
   HardwareShapes = 'hardwareshapes',
   PowerPorts = 'powerports',
   NetworkPorts = 'networkports',
-  Slot = 'slot',
-  Slots = 'slots',
-  InOutPort = 'inoutport',
-  InOutPorts = 'inoutports',
   Url = 'url',
   Urls = 'urls',
   EqidRelation = 'eqidrelation',
@@ -272,26 +268,6 @@ export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, se
           />
         );
       }
-      if (subMenuKey === SubMenuKey.Slot || subMenuKey === SubMenuKey.Slots) {
-        return (
-          <EQIDOneToManyContainer
-            ticket={activeTicket}
-            menuKey={SubMenuKey.Slot}
-            selectedNode={selectedNode}
-            featureId={featureId}
-          />
-        );
-      }
-      if (subMenuKey === SubMenuKey.InOutPort || subMenuKey === SubMenuKey.InOutPorts || subMenuKey.includes('inout')) {
-        return (
-          <EQIDOneToManyContainer
-            ticket={activeTicket}
-            menuKey={SubMenuKey.InOutPort}
-            selectedNode={selectedNode}
-            featureId={featureId}
-          />
-        );
-      }
       if (subMenuKey === SubMenuKey.Url || subMenuKey === SubMenuKey.Urls || subMenuKey.includes('url')) {
         return (
           <EQIDOneToManyContainer
@@ -370,26 +346,6 @@ export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, se
         <EQIDOneToManyContainer
           ticket={activeTicket}
           menuKey={SubMenuKey.NetworkPorts}
-          selectedNode={selectedNode}
-          featureId={featureId}
-        />
-      );
-
-    case cleanLabel.includes('slot'):
-      return (
-        <EQIDOneToManyContainer
-          ticket={activeTicket}
-          menuKey={SubMenuKey.Slot}
-          selectedNode={selectedNode}
-          featureId={featureId}
-        />
-      );
-
-    case cleanLabel.includes('inout') || cleanLabel.includes('plug'):
-      return (
-        <EQIDOneToManyContainer
-          ticket={activeTicket}
-          menuKey={SubMenuKey.InOutPort}
           selectedNode={selectedNode}
           featureId={featureId}
         />

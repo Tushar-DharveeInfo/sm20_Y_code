@@ -3,6 +3,10 @@ import type { IEqidDoc } from '@n20a/libfsdb';
 import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
+import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { logActivityWithActor } from '../../../shared/allcommon/basic/FnLogActivity';
+import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import { EQIDEditFormContainer } from '../../../shared/sidebar/rms/rmscollection/EQIDEditFormContainer';
 import {
     getEQIDDetails,
@@ -64,6 +68,12 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
     const statusBarContext = useStatusBarContext();
     const statusBarContextRef = useRef(statusBarContext);
     statusBarContextRef.current = statusBarContext;
+    const mainAppContext = useMainAppContext();
+    const smDataContext = useSmDataContext();
+    const mainAppContextRef = useRef(mainAppContext);
+    const smDataContextRef = useRef(smDataContext);
+    mainAppContextRef.current = mainAppContext;
+    smDataContextRef.current = smDataContext;
     const onSavedRef = useRef(onSaved);
     onSavedRef.current = onSaved;
     const requestIdRef = useRef(0);
@@ -179,6 +189,16 @@ const RmsEqidDevicePane: React.FC<IRmsEqidDevicePaneProps> = ({
                 showDialog(result.errorMsg || 'Failed to save EQID details.', 'Error');
                 return;
             }
+            logActivityWithActor({
+                authSession: mainAppContextRef.current?.authSession,
+                businesses: smDataContextRef.current?.datasets?.businesses,
+                prospects: smDataContextRef.current?.datasets?.prospects,
+                contacts: smDataContextRef.current?.datasets?.contacts,
+                buildMessage: (actor) => ActivityLogMessages.rms.eqidDeviceSaved({ actor, eqid: payload.EQID }),
+                createActivityLog: mainAppContextRef.current?.createActivityLog,
+                updateDataset: smDataContextRef.current?.updateDataset,
+                currentActivities: smDataContextRef.current?.datasets?.activities,
+            });
 
             setActiveEqid(payload.EQID);
             setDeviceData((prev) => ({

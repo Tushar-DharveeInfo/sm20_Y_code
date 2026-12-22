@@ -1238,6 +1238,125 @@ export async function deleteMfgEQType(MfgEQType: string): Promise<ISpDeleteResul
     return parseSpDeleteResult(res, 'Failed to delete MfgEqType.');
 }
 
+/* 20. RMS_spSetShapeStyles */
+export interface IShapeStyleSpItem {
+    style: string;
+    styleAcronym: string;
+    description: string;
+    selected: 0 | 1;
+}
+
+export async function setShapeStyles(
+    EQID: string,
+    shapeStyles: IShapeStyleSpItem[] | string
+): Promise<ISpSetResult> {
+    const ShapeStyleJson = typeof shapeStyles === 'string' ? shapeStyles : JSON.stringify(shapeStyles);
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spSetShapeStyles',
+        { EQID, ShapeStyleJson },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpSetResult(res, 'Failed to save shape styles.');
+}
+
+/* 21. RMS_spSetURLs */
+export interface IUrlSpItem {
+    URL: string;
+}
+
+export async function setURLs(
+    EQID: string,
+    urls: IUrlSpItem[] | string
+): Promise<ISpSetResult> {
+    const URLJson = typeof urls === 'string' ? urls : JSON.stringify(urls);
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spSetURLs',
+        { EQID, URLJson },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpSetResult(res, 'Failed to save URLs.');
+}
+
+/* 22. RMS_spSetNetworkPorts */
+export interface INetworkPortSpItem {
+    ShapeID: string;
+    PortName: string;
+    PortIndex: number;
+    Gender: string;
+    PortType: string;
+    isFiber: 0 | 1;
+}
+
+export async function setNetworkPorts(
+    EQID: string,
+    networkPorts: INetworkPortSpItem[] | string
+): Promise<ISpSetResult> {
+    const NetworkPortJson = typeof networkPorts === 'string' ? networkPorts : JSON.stringify(networkPorts);
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spSetNetworkPorts',
+        { EQID, NetworkPortJson },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpSetResult(res, 'Failed to save network ports.');
+}
+
+/* 23. RMS_spSetPowerPorts */
+export interface IPowerPortSpItem {
+    ShapeID: string;
+    PortName: string;
+    PortIndex: number;
+    Gender: string;
+}
+
+export async function setPowerPorts(
+    EQID: string,
+    powerPorts: IPowerPortSpItem[] | string
+): Promise<ISpSetResult> {
+    const PowerPortJson = typeof powerPorts === 'string' ? powerPorts : JSON.stringify(powerPorts);
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spSetPowerPorts',
+        { EQID, PowerPortJson },
+        { ID: 'BIGINT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpSetResult(res, 'Failed to save power ports.');
+}
+
+/* 24. RMS_spDeleteShapeStyle */
+export async function deleteShapeStyle(ShapeID: string): Promise<ISpDeleteResult> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spDeleteShapeStyle',
+        { ShapeID },
+        { isDeleted: 'BIT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpDeleteResult(res, 'Failed to delete shape style.');
+}
+
+/* 25. RMS_spDeleteDataPort */
+export async function deleteDataPort(
+    ShapeID: string,
+    DataPortName: string
+): Promise<ISpDeleteResult> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spDeleteDataPort',
+        { ShapeID, DataPortName },
+        { isDeleted: 'BIT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpDeleteResult(res, 'Failed to delete network port.');
+}
+
+/* 26. RMS_spDeletePowerPort */
+export async function deletePowerPort(
+    ShapeID: string,
+    PowerPortName: string
+): Promise<ISpDeleteResult> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spDeletePowerPort',
+        { ShapeID, PowerPortName },
+        { isDeleted: 'BIT', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpDeleteResult(res, 'Failed to delete power port.');
+}
+
 /* Downloads a raw text/SVG file from sm20-fileserver-bridge. */
 export async function downloadRmsFileText(fileName: string): Promise<string | null> {
     if (!fileName?.trim()) {

@@ -599,10 +599,8 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             }
 
             if (smDataContext?.updateDataset && smDataContext.datasets?.contacts) {
-                const nextContacts = smDataContext.datasets.contacts.map((c) =>
-                    c.cid?.toLowerCase() === contactId.toLowerCase()
-                        ? ({ ...c, ...mergedRecord, status: nextStatus, verified: nextVerified, monitor: nextVerified } as unknown as IContactDoc)
-                        : c
+                const nextContacts = smDataContext.datasets.contacts.filter(
+                    (c) => String(c.cid ?? "").toLowerCase() !== contactId.toLowerCase()
                 );
                 smDataContext.updateDataset("contacts", nextContacts);
             }
@@ -655,7 +653,9 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             void FnLogActivity({
                 bid: parentBid,
                 cid: userCid,
-                message: ActivityLogMessages.contacts.markedInactiveDeleted({ actor, contactName, cid: contactId }),
+                message: ActivityLogMessages.contacts.markedInactiveDeleted({ actor, contactName, cid: contactId, isProspect }),
+                isProspect,
+                firestore,
                 createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                 createActivityLog: mainAppContext.createActivityLog,
                 updateDataset: smDataContext?.updateDataset,
@@ -665,10 +665,13 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             if (propertyFormContainerProps.featureId) {
                 commonVariableContext.setReloadTreeFor({
                     featureId: propertyFormContainerProps.featureId,
-                    entId: parentBid || contactId,
+                    entId: contactId,
+                    dropNodeEntId: parentBid,
+                    timestamp: Date.now(),
                 });
+                propertyFormContainerProps.handleReloadTree?.(propertyFormContainerProps.featureId, parentBid);
             }
-            propertyFormContainerProps.handleRefreshUpdatedRecord?.(contactId, contactName, "save");
+            propertyFormContainerProps.handleRefreshUpdatedRecord?.(contactId, contactName, "delete");
 
             statusBarContext.setUserActionData(`Contact "${contactName}" deleted / status updated to Inactive.`);
         } catch (err) {
@@ -1349,11 +1352,30 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     contacts: smDataContext?.datasets?.contacts,
                     authSession: mainAppContext.authSession,
                 });
-                const logMsg = ActivityLogMessages.contacts.updated({ actor, cid: contactId });
+                const businessDisplay = resolveActivityBname(parentBid, {
+                    businesses: smDataContext?.datasets?.businesses,
+                    prospects: smDataContext?.datasets?.prospects,
+                    isProspect,
+                });
+                const contactName = String(
+                    (mergedRecord as Record<string, unknown>)?.cname ||
+                    (mergedRecord as Record<string, unknown>)?.contact ||
+                    selectedNode?.Name ||
+                    ''
+                ).trim();
+                const logMsg = ActivityLogMessages.contacts.updated({
+                    actor,
+                    cid: contactId,
+                    contactName,
+                    businessDisplay,
+                    isProspect,
+                });
                 void FnLogActivity({
                     bid: parentBid,
                     cid: userCid,
                     message: logMsg,
+                    isProspect,
+                    firestore,
                     createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                     createActivityLog: mainAppContext.createActivityLog,
                     updateDataset: smDataContext?.updateDataset,
@@ -1466,12 +1488,15 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                     bname: String((mergedRecord as Record<string, unknown>)?.bname ?? ''),
                     businesses: smDataContext?.datasets?.businesses,
                     prospects: smDataContext?.datasets?.prospects,
+                    isProspect,
                 });
-                const logMsg = ActivityLogMessages.business.updated({ actor, businessDisplay });
+                const logMsg = ActivityLogMessages.business.updated({ actor, businessDisplay, isProspect });
                 void FnLogActivity({
                     bid: businessId,
                     cid: userCid,
                     message: logMsg,
+                    isProspect,
+                    firestore,
                     createActivity: createActivity as unknown as (activity: Record<string, unknown>) => Promise<unknown>,
                     createActivityLog: mainAppContext.createActivityLog,
                     updateDataset: smDataContext?.updateDataset,

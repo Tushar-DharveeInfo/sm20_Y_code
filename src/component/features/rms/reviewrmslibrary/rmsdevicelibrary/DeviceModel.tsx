@@ -633,14 +633,16 @@ const DeviceModel = (props: IDeviceModel) => {
 
 					if (shapes?.length) {
 						const viewTabs = createViewsForShape(shapes, (name as string) || eqid)
+						const frontTabLabel = viewTabs.find((v) => v.tab.label.toLowerCase().includes('front'))?.tab.label;
 						if (info.node.treetype === "View") {
-							setSelectedTabViewName(String(info.node.ViewShortName ?? info.node.Name ?? shapes[0].ViewShortName ?? 'F'))
+							const viewMeta = getShapeViewMeta(String(info.node.ViewShortName ?? info.node.Name ?? 'F'));
+							setSelectedTabViewName(viewMeta.label || frontTabLabel || viewTabs[0]?.tab.label || '2D Front View')
 						} else {
-							setSelectedTabViewName(String(shapes[0].ViewShortName ?? 'F'))
+							setSelectedTabViewName(frontTabLabel || viewTabs[0]?.tab.label || '2D Front View')
 						}
 						setView([...viewTabs])
 					} else {
-						setSelectedTabViewName("F")
+						setSelectedTabViewName("2D Front View")
 						setView([])
 					}
 					if (viewRequestId === viewRequestIdRef.current && isMountedRef.current) {
@@ -1908,8 +1910,10 @@ const DeviceModel = (props: IDeviceModel) => {
 						const resolvedShapes = (await getCachedResolvedShapes(eqid)) ?? [];
 
 						if (resolvedShapes.length) {
-							setView(createViewsForShape(resolvedShapes, String(info.node.Name || eqid)));
-							setSelectedTabViewName(String(resolvedShapes[0].ViewShortName ?? 'F'));
+							const builtViews = createViewsForShape(resolvedShapes, String(info.node.Name || eqid));
+							const frontTabLabel = builtViews.find((v) => v.tab.label.toLowerCase().includes('front'))?.tab.label;
+							setView(builtViews);
+							setSelectedTabViewName(frontTabLabel || builtViews[0]?.tab.label || '2D Front View');
 						}
 					} finally {
 						if (viewRequestId === viewRequestIdRef.current && isMountedRef.current) {

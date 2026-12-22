@@ -15,11 +15,12 @@ import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormCont
 import { useMainAppContext } from '../../context/hooks/MainAppHooks';
 import { useStatusBarContext } from '../../context/hooks/StatusBarHooks';
 import { useSmDataContext } from '../../context/hooks/SmDataHooks';
-import { useReminders, useFileDownload, useFileDelete } from '@n20a/libfsdb';
+import { useReminders, useFileDownload, useFileDelete, useFirestore } from '@n20a/libfsdb';
 import type { IReminderDoc } from '@n20a/libfsdb';
 import { useUploadRemoteFile } from '../../allcommon/UploadRemoteFileHooks';
 import { useReminderNameResolvers } from '../../allcommon/dataset/ContactsDataStore';
-import { formatActivityActor } from '../../allcommon/basic/FnLogActivity';
+import { FnLogActivity, formatActivityActor } from '../../allcommon/basic/FnLogActivity';
+import { FnIsProspectMenuFeature } from '../../allcommon/searchfilter/FnGetClientExplorerAutoFilter';
 import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import { ITreeNode } from '../../allinterface/tree/ITreeControl';
 import './AddReminder.css';
@@ -245,6 +246,8 @@ const AddReminder = (props: IAddReminder) => {
 	const mainAppContext = useMainAppContext();
 	const statusBarContext = useStatusBarContext();
 	const smDataContext = useSmDataContext();
+	const firestore = useFirestore();
+	const isProspect = FnIsProspectMenuFeature(props.featureId);
 	const { formatReminderMetaLabel, resolveBusinessName } = useReminderNameResolvers();
 	const userInfo = mainAppContext.authSession;
 	const authSession = mainAppContext.authSession;
@@ -278,7 +281,10 @@ const AddReminder = (props: IAddReminder) => {
 		return `${bucketName}/${baseFolder}/smfiles/tickets/${filename}`;
 	}, [bucketName, baseFolder]);
 
-	const { loading, error, reminders, getReminders, createReminder, updateReminder, deleteReminder } = useReminders();
+	const { loading, error, reminders, getReminders, createReminder, updateReminder, deleteReminder } = useReminders(
+		selectedBid || undefined,
+		selectedCid || undefined
+	);
 	const { upload: uploadRemoteFile, uploading: remoteUploading } = useUploadRemoteFile();
 	const { downloadSingleFile, downloading } = useFileDownload();
 	const { deleteFiles, deleting } = useFileDelete();
@@ -308,24 +314,22 @@ const AddReminder = (props: IAddReminder) => {
 	});
 
 	useEffect(() => {
+		if (!selectedBid && !selectedCid) {
+			setReminderItems([]);
+			return;
+		}
 		void getReminders();
-	}, [getReminders]);
+	}, [getReminders, selectedBid, selectedCid]);
 
-	// Filter and sort reminders for selected bid / cid
+	// Map and sort reminders returned by scoped useReminders(selectedBid, selectedCid)
 	useEffect(() => {
+		if (!selectedBid && !selectedCid) {
+			setReminderItems([]);
+			return;
+		}
 		if (Array.isArray(reminders)) {
 			const mapped = reminders.map((item, index) => mapToTodoItem(item as unknown as Record<string, unknown>, index, userBid, userCid));
-			// Filter by selected bid / cid if available
-			const filtered = mapped.filter((item) => {
-				if (selectedBid && selectedCid) {
-					return item.bid === selectedBid && item.cid === selectedCid;
-				}
-				if (selectedBid) {
-					return item.bid === selectedBid;
-				}
-				return true;
-			});
-			const sorted = [...filtered].sort((a, b) => parseTodoDate(a) - parseTodoDate(b));
+			const sorted = [...mapped].sort((a, b) => parseTodoDate(a) - parseTodoDate(b));
 			setReminderItems(sorted);
 		} else if (reminders === null) {
 			setReminderItems([]);
@@ -366,7 +370,9 @@ const AddReminder = (props: IAddReminder) => {
 		try {
 			const res = await downloadSingleFile(storagePath);
 			if (!res?.success) {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('AddReminder: downloadSingleFile failed', res?.error, res?.message);
+				statusBarContext?.setFetchError?.([errMsg]);
 				return;
 			}
 			const downloadUrl = res?.blobUrl;
@@ -378,10 +384,14 @@ const AddReminder = (props: IAddReminder) => {
 				link.click();
 				document.body.removeChild(link);
 			} else {
+				const errMsg = String(res?.error || res?.message || 'Failed to download attachment.');
 				console.error('AddReminder: no downloadUrl returned', res);
+				statusBarContext?.setFetchError?.([errMsg]);
 			}
 		} catch (err) {
+			const errMsg = err instanceof Error ? err.message : 'Failed to download attachment.';
 			console.error('AddReminder: handleDownloadFile error', err);
+			statusBarContext?.setFetchError?.([errMsg]);
 		} finally {
 			statusBarContext?.setIsLoading?.(false);
 			statusBarContext?.setLoadingLabel?.('');
@@ -654,13 +664,27 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await updateReminder(reminderId, updatedDoc);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(
-								ActivityLogMessages.reminders.updatedForTarget({
-									actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
-									targetName: props.selectedNode?.Name,
-									reminderId,
-								})
-							);
+							const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+							const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+							const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+								? `${rawTargetName} (${targetId})`
+								: (rawTargetName || targetId);
+							const logMessage = ActivityLogMessages.reminders.updatedForTarget({
+								actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession, isProspect }),
+								targetName: targetDisplay,
+								reminderId,
+								reminderText: content,
+							});
+							await FnLogActivity({
+								bid: isProspect ? (effectiveBid || userBid) : userBid,
+								cid: userCid || noteby,
+								message: logMessage,
+								isProspect,
+								firestore,
+								createActivityLog: createActivityLogRef.current,
+								updateDataset: smDataContext?.updateDataset,
+								currentActivities: smDataContext?.datasets?.activities,
+							});
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}
@@ -711,13 +735,27 @@ const AddReminder = (props: IAddReminder) => {
 			if (result && result.success !== false) {
 				const createdId = result.id || newDocId;
 				try {
-					await createActivityLogRef.current?.(
-						ActivityLogMessages.reminders.createdForTarget({
-							actor: formatActivityActor(effectiveCid || noteby, effectiveBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
-							targetName: props.selectedNode?.Name,
-							reminderId: createdId,
-						})
-					);
+					const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+					const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+					const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+						? `${rawTargetName} (${targetId})`
+						: (rawTargetName || targetId);
+					const logMessage = ActivityLogMessages.reminders.createdForTarget({
+						actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession, isProspect }),
+						targetName: targetDisplay,
+						reminderId: createdId,
+						reminderText: content,
+					});
+					await FnLogActivity({
+						bid: isProspect ? (effectiveBid || userBid) : userBid,
+						cid: userCid || noteby,
+						message: logMessage,
+						isProspect,
+						firestore,
+						createActivityLog: createActivityLogRef.current,
+						updateDataset: smDataContext?.updateDataset,
+						currentActivities: smDataContext?.datasets?.activities,
+					});
 				} catch (logErr) {
 					console.error('AddReminder: createActivityLog failed', logErr);
 				}
@@ -777,13 +815,27 @@ const AddReminder = (props: IAddReminder) => {
 					const result = await deleteReminder(reminderId);
 					if (result && result.success !== false) {
 						try {
-							await createActivityLogRef.current?.(
-								ActivityLogMessages.reminders.deletedForTarget({
-									actor: formatActivityActor(selectedCid || noteby, selectedBid || userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession }),
-									targetName: props.selectedNode?.Name,
-									reminderId,
-								})
-							);
+							const targetId = String(props.selectedNode?.cid || props.selectedNode?.bid || props.selectedNode?.NodeEntID || '').trim();
+							const rawTargetName = String(props.selectedNode?.Name ?? '').trim();
+							const targetDisplay = rawTargetName && targetId && !rawTargetName.includes(targetId)
+								? `${rawTargetName} (${targetId})`
+								: (rawTargetName || targetId);
+							const logMessage = ActivityLogMessages.reminders.deletedForTarget({
+								actor: formatActivityActor(userCid || noteby, userBid, { businesses: smDataContext?.datasets?.businesses, prospects: smDataContext?.datasets?.prospects, contacts: smDataContext?.datasets?.contacts, authSession, isProspect }),
+								targetName: targetDisplay,
+								reminderId,
+								reminderText: String(deleteItem.whattodo ?? '').trim(),
+							});
+							await FnLogActivity({
+								bid: isProspect ? (selectedBid || userBid) : userBid,
+								cid: userCid || noteby,
+								message: logMessage,
+								isProspect,
+								firestore,
+								createActivityLog: createActivityLogRef.current,
+								updateDataset: smDataContext?.updateDataset,
+								currentActivities: smDataContext?.datasets?.activities,
+							});
 						} catch (logErr) {
 							console.error('AddReminder: createActivityLog failed', logErr);
 						}

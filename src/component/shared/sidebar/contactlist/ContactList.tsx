@@ -8,6 +8,9 @@ import { CardLayout } from "../../cardlayout/CardLayout";
 import { ICardLayoutField } from "../../cardlayout/CardLayout";
 import type { IContactDoc } from "@n20a/libfsdb";
 import { useSmDataContext } from "../../context/hooks/SmDataHooks";
+import { useMainAppContext } from "../../context/hooks/MainAppHooks";
+import { logActivityWithActor } from "../../allcommon/basic/FnLogActivity";
+import { ActivityLogMessages } from "../../allcommon/basic/ActivityLogMessages";
 import { useCommonVariableContext } from "../../context/hooks/CommonVariableHooks";
 import { YesNoFormContainer } from "../../basic/yesnoformcontainer/YesNoFormContainer";
 import "./ContactList.css";
@@ -201,6 +204,7 @@ const buildContactCardFields = (
 
 const ContactList = (props: IContactList) => {
     const smDataContext = useSmDataContext();
+    const mainAppContext = useMainAppContext();
     const commonVariableContext = useCommonVariableContext();
     const [selectedContactId, setSelectedContactId] = useState<string>("");
     const [filterKeyword, setFilterKeyword] = useState<string>("");
@@ -294,6 +298,25 @@ const ContactList = (props: IContactList) => {
         try {
             if (deleteContact) {
                 await deleteContact(targetContact.cid);
+                logActivityWithActor({
+                    authSession: mainAppContext?.authSession,
+                    businesses: smDataContext?.datasets?.businesses,
+                    prospects: smDataContext?.datasets?.prospects,
+                    contacts: smDataContext?.datasets?.contacts,
+                    bidOverride: targetContact.bid || bid,
+                    isProspect,
+                    firestore,
+                    buildMessage: (actor) =>
+                        ActivityLogMessages.contacts.deleted({
+                            actor,
+                            contactName: targetContact.cname || targetContact.cid,
+                            cid: targetContact.cid,
+                            isProspect,
+                        }),
+                    createActivityLog: mainAppContext?.createActivityLog,
+                    updateDataset: smDataContext?.updateDataset,
+                    currentActivities: smDataContext?.datasets?.activities,
+                });
             }
             if (smDataContext?.updateDataset && smDataContext.datasets?.contacts) {
                 const remaining = smDataContext.datasets.contacts.filter((c) => c.cid !== targetContact.cid);
