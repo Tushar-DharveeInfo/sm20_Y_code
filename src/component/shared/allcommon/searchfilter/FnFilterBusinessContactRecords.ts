@@ -405,7 +405,14 @@ function matchesBusinessFilters(
             continue;
         }
         if (key === "btype") {
-            if (String(recordVal ?? "").trim().toLowerCase() !== String(filterVal).trim().toLowerCase()) {
+            const normalizeBtype = (val: unknown): string => {
+                const lower = String(val ?? "").trim().toLowerCase();
+                if (lower === "pastclient" || lower === "pastclients" || lower === "past clients") {
+                    return "pastclients";
+                }
+                return lower;
+            };
+            if (normalizeBtype(recordVal) !== normalizeBtype(filterVal)) {
                 return false;
             }
             continue;

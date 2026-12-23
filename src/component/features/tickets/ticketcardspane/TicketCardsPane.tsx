@@ -391,7 +391,18 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         let baseTickets: ITicketDoc[] = [];
         const cachedAll = getFullTicketsCached();
         if (effectiveBid && (!ticketQueryFilters || ticketQueryFilters.length === 0) && mappedApiTickets && mappedApiTickets.length > 0) {
-            baseTickets = mappedApiTickets.filter(isNotDeleted);
+            const apiIds = new Set(
+                mappedApiTickets.map((t) => String(t.ticketid || (t as any).id || '').trim().toLowerCase()).filter(Boolean)
+            );
+            const cleanBid = effectiveBid.trim().toLowerCase();
+            const normBid = normalizeBidKey(cleanBid);
+            const extraCached = cachedAll.filter((t) => {
+                const tid = String(t.ticketid || (t as any).id || '').trim().toLowerCase();
+                if (!tid || apiIds.has(tid)) return false;
+                const tBid = String(t.bid || '').trim().toLowerCase();
+                return tBid === cleanBid || normalizeBidKey(tBid) === normBid;
+            });
+            baseTickets = [...extraCached, ...mappedApiTickets].filter(isNotDeleted);
         } else if (cachedAll.length > 0) {
             baseTickets = cachedAll.filter(isNotDeleted);
         } else if (effectiveBid && mappedApiTickets && mappedApiTickets.length > 0) {
@@ -505,6 +516,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         return sortTicketsNewestFirst(scopedTickets.filter(isNotDeleted));
     }, [scopedTickets, deletedTicketIds]);
 
+    console.log('sortedScopedTickets', sortedScopedTickets)
     // Selected ticket state
     const [selectedTicket, setSelectedTicket] = useState<ITicketDoc | null>(() => {
         const fromCtx =
@@ -552,12 +564,14 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         isOpen: boolean;
         dialogTitle: string;
         message: string;
+        showOkButton?: boolean;
         targetTicket?: ITicketDoc;
         newStatus?: string;
     }>({
         isOpen: false,
         dialogTitle: 'Confirm',
         message: '',
+        showOkButton: false,
     });
 
     const prevNodeKeyRef = useRef<string>('');
@@ -823,7 +837,11 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         }
     }, [isRmsEqid, rmsContext?.eqid, selectedNodeContext, rmsContext]);
 
-    const logTicketActivity = async (
+    const logTicketActivityImplRef = useRef<
+        (actionMessage: (actorLogin: string, actor: string) => string, cid?: string, bid?: string) => Promise<void>
+    >(async () => {});
+
+    logTicketActivityImplRef.current = async (
         actionMessage: (actorLogin: string, actor: string) => string,
         cid?: string,
         bid?: string
@@ -844,6 +862,15 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
             console.error('TicketCardsPane: createActivityLog failed', logErr);
         }
     };
+
+    const logTicketActivity = useCallback(
+        (
+            actionMessage: (actorLogin: string, actor: string) => string,
+            cid?: string,
+            bid?: string
+        ) => logTicketActivityImplRef.current(actionMessage, cid, bid),
+        []
+    );
 
     const performStatusChange = async (ticket: ITicketDoc, newStatus: string): Promise<boolean> => {
         const nowIso = new Date().toISOString();
@@ -938,11 +965,64 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
         const currentLower = String(ticket.status ?? '').trim().toLowerCase();
         const nextLower = newStatus.trim().toLowerCase();
         const isReopenAction =
-            nextLower === 'open' &&
-            (currentLower === 'close' || currentLower === 'closed' || currentLower === 'accepted');
+            (nextLower === 'open' || nextLower === 'approved') &&
+            (currentLower === 'close' || currentLower === 'closed' || currentLower === 'completed' || currentLower === 'accepted');
         const isApproveAction =
+            !isReopenAction &&
             (nextLower === 'approved' || nextLower === 'inprogress') &&
             (currentLower === '' || currentLower === 'new' || currentLower === 'received' || currentLower === 'open' || currentLower === 'not accepted');
+
+        if (isApproveAction) {
+            const extra = ticket as ITicketDoc & Record<string, unknown>;
+            const eqidList = (smDataContext.datasets?.eqid ?? []) as Array<Record<string, unknown>>;
+            const ticketEqidVal = String(ticket.eqid ?? extra.EQID ?? '').trim();
+            const matchedEqid = eqidList.find((e) => {
+                const eEqid = String(e.EQID ?? e.eqid ?? '').trim();
+                const eTicketId = String(e.ticketid ?? '').trim();
+                return (
+                    (ticketEqidVal && eEqid.toLowerCase() === ticketEqidVal.toLowerCase()) ||
+                    (ticket.ticketid && eTicketId === ticket.ticketid)
+                );
+            });
+
+            const eqidVal = String(matchedEqid?.EQID ?? matchedEqid?.eqid ?? ticket.eqid ?? extra.EQID ?? '').trim();
+            const mfgVal = String(matchedEqid?.Manufacturer ?? ticket.mfg ?? '').trim();
+            const prodLineVal = String(matchedEqid?.MfgProdLine ?? extra.MfgProdLine ?? extra.mfgprodline ?? '').trim();
+            const eqTypeVal = String(
+                matchedEqid?.MfgEqtype ??
+                matchedEqid?.MfgEQType ??
+                extra.MfgEqtype ??
+                extra.mfgeqtype ??
+                ticket.eqtype ??
+                ''
+            ).trim();
+            const prodNoVal = String(
+                matchedEqid?.MfgProdNo ??
+                extra.MfgProdNo ??
+                extra.mfgprodno ??
+                extra.ProdNo ??
+                extra.prodNo ??
+                ticket.prodno ??
+                ''
+            ).trim();
+
+            const missingFields: string[] = [];
+            if (!eqidVal) missingFields.push('EQID');
+            if (!mfgVal) missingFields.push('Manufacturer');
+            if (!prodLineVal) missingFields.push('MfgProdLine');
+            if (!eqTypeVal) missingFields.push('MfgEqtype');
+            if (!prodNoVal) missingFields.push('Prodno');
+
+            if (missingFields.length > 0) {
+                setStatusConfirmDialog({
+                    isOpen: true,
+                    dialogTitle: 'Required Fields Missing',
+                    message: `Please provide required fields before approving: ${missingFields.join(', ')}.`,
+                    showOkButton: true,
+                });
+                return false;
+            }
+        }
 
         if (isReopenAction || isApproveAction) {
             setStatusConfirmDialog({
@@ -951,6 +1031,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 message: isApproveAction
                     ? `Are you sure you want to approve ticket "${ticket.ticketid}"?`
                     : `Are you sure you want to reopen ticket "${ticket.ticketid}"?`,
+                showOkButton: false,
                 targetTicket: ticket,
                 newStatus,
             });
@@ -1230,6 +1311,14 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                 // 2. Add to global store
                 addTicketToStore(clonedTicket);
                 setTicketStoreVersion((v) => v + 1);
+
+                // Refresh business tickets hook state if scoped to a business so mappedApiTickets includes the split ticket
+                if (effectiveBid) {
+                    const ticketsKey = `${effectiveBid}__${JSON.stringify(ticketQueryFilters ?? [])}`;
+                    loadedBusinessTicketsKeys.delete(ticketsKey);
+                    inFlightBusinessTicketsQueries.delete(ticketsKey);
+                    void getTickets(ticketQueryFilters, ticketFetchByFilter);
+                }
 
                 // 3. Keep smDataContext.datasets.tickets in sync
                 if (smDataContext.datasets?.tickets) {
@@ -1693,9 +1782,10 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
                     isOpen={statusConfirmDialog.isOpen}
                     dialogTitle={statusConfirmDialog.dialogTitle}
                     message={statusConfirmDialog.message}
-                    showOkButton={false}
+                    showOkButton={Boolean(statusConfirmDialog.showOkButton)}
                     handleYesButtonClick={handleDialogStatusYes}
                     handleNoButtonClick={handleDialogStatusNo}
+                    handleOkButtonClick={handleDialogStatusNo}
                 />
             )}
         </div>

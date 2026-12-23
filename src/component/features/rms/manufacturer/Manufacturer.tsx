@@ -8,6 +8,7 @@ import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
+import { useCommonVariableContext } from '../../../shared/context/hooks/CommonVariableHooks';
 import { FnLogActivity, formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
 import { ActivityLogMessages } from '../../../shared/allcommon/basic/ActivityLogMessages';
 import { SettingsLibForm } from '../../../shared/settingsform/settingslibform/SettingsLibForm';
@@ -19,6 +20,7 @@ import { FnHideShowSaveIconForForm } from '../../../shared/allcommon/basic/FnHid
 import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
+import { FnSearchByKeyValueInTree } from '../../../shared/allcommon/tree/FnSearchByKeyValueInTree';
 import { EQTypeVsSections } from '@n20a/libform';
 import MfgVsProdlineData from '../../../shared/sidebar/rms/rmscollection/MfgVsProdline.json';
 import {
@@ -331,6 +333,7 @@ const Manufacturer = (props: IManufacturerProps) => {
     const statusBarContext = useStatusBarContext();
     const mainAppContext = useMainAppContext();
     const smDataContext = useSmDataContext();
+    const commonVariableContext = useCommonVariableContext();
 
     const logMfgOrProdlineActivity = useCallback((buildMessage: (actor: string) => string) => {
         try {
@@ -379,6 +382,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         setStatusMessage,
         manufacturers,
         findMfg,
+        loadAllMfg,
         loadProdlines,
         loadEqtypes,
         // loadProdNos,
@@ -448,6 +452,9 @@ const Manufacturer = (props: IManufacturerProps) => {
     }, [manufacturers, searchText, spSearchMfgs]);
     console.log('manufacturers ----------- RMS', manufacturers)
 
+    // Preserve already-loaded manufacturer subtrees across search filtering
+    const loadedMfgNodesRef = useRef<Map<Key, ITreeNode>>(new Map());
+
     // Build hierarchical tree base data (Root + Manufacturer nodes), preserving loaded subtrees
     const buildBaseTree = useCallback((prevTree?: ITreeNode[]): ITreeNode[] => {
         const rootLabel = headerText.replace(/^\[[^\]]+\]\s*/, '').trim() || 'Manufacturer';
@@ -455,11 +462,16 @@ const Manufacturer = (props: IManufacturerProps) => {
         const mfgLen = filteredMfg.length;
 
         // Preserve already-loaded subtrees from prevTree if present
-        const existingMap = new Map<Key, ITreeNode>();
+        const existingMap = loadedMfgNodesRef.current;
         if (prevTree && prevTree.length > 0 && prevTree[0].children) {
             const rootChildren = prevTree[0].children;
             for (let i = 0; i < rootChildren.length; i++) {
-                existingMap.set(rootChildren[i].key, rootChildren[i]);
+                const child = rootChildren[i];
+                if (child.children && child.children.length > 0) {
+                    existingMap.set(child.key, child);
+                } else if (!existingMap.has(child.key)) {
+                    existingMap.set(child.key, child);
+                }
             }
         }
 
@@ -1041,7 +1053,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             FnHideShowSaveIconForForm('hide');
             setCommandNode(null);
             setExpandedKeys((prev) => Array.from(new Set([...prev, ROOT_KEY])));
-            showMessageDialog('Deleted successfully.');
+            showMessageDialog(`Manufacturer "${deletedMfgName}" deleted successfully.`);
         } else if (res.error) {
             showMessageDialog(res.error);
         }
@@ -1118,7 +1130,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             }
             setIsFormChanged(false);
             FnHideShowSaveIconForForm('hide');
-            showMessageDialog('Deleted successfully.');
+            showMessageDialog(`Prodline "${cleanProdline}" deleted successfully.`);
         } else if (res.error) {
             showMessageDialog(res.error);
         }
@@ -1188,7 +1200,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             setExpandedKeys((prev) => Array.from(new Set([...prev, ROOT_KEY, mfgNodeKey(cleanAcronym), parentKey])));
             setIsFormChanged(false);
             FnHideShowSaveIconForForm('hide');
-            showMessageDialog('Deleted successfully.');
+            showMessageDialog(`MfgEqType "${cleanEqtype}" deleted successfully.`);
         } else if (res.error) {
             showMessageDialog(res.error);
         }
@@ -1848,8 +1860,9 @@ const Manufacturer = (props: IManufacturerProps) => {
                         isExisting: true,
                     }));
                     setIsFormChanged(false);
+                    setIsDirty(false);
                     FnHideShowSaveIconForForm('hide');
-                    showMessageDialog('Updated successfully.');
+                    showMessageDialog(`Manufacturer "${mfgName}" updated successfully.`);
                 } else if (res.error) {
                     showMessageDialog(res.error);
                 }
@@ -1891,7 +1904,30 @@ const Manufacturer = (props: IManufacturerProps) => {
                         isExisting: true,
                     }));
                     setExpandedKeys((prev) => Array.from(new Set([...prev, ROOT_KEY])));
+                    const newMfgNode: ITreeNode = {
+                        key: mfgNodeKey(acronym),
+                        NodeEntityname: 'Mfg',
+                        NodeEntID: acronym,
+                        stepNo: 1,
+                        parentEntID: ROOT_KEY,
+                        Description: acronym,
+                        title: mfgName,
+                        children: [],
+                        treetype: 'Mfg',
+                        Name: mfgName,
+                        TableLabel: mfgName,
+                        Type: 'Mfg',
+                        icon: mfgIcon,
+                        HasChildren: 1,
+                        isLeaf: false,
+                        NodeType: 'Mfg',
+                        mfgAcronym: acronym,
+                        mfgName,
+                    };
+                    setCommandNode(newMfgNode);
+                    setFormSessionId(`node-${mfgNodeKey(acronym)}`);
                     setIsFormChanged(false);
+                    setIsDirty(false);
                     FnHideShowSaveIconForForm('hide');
                     showMessageDialog(`Manufacturer "${mfgName}" created successfully.`);
                 } else if (res.error) {
@@ -1935,13 +1971,60 @@ const Manufacturer = (props: IManufacturerProps) => {
                 return;
             }
 
-            const normVal = val.toLowerCase();
-            const isMatchInCombo = prodlineOptions.some(
-                (opt) => opt.value.trim().toLowerCase() === normVal ||
-                    opt.label.trim().toLowerCase() === normVal
-            );
+            const buildProdlineTreeNode = (prodlineName: string): ITreeNode => ({
+                key: prodlineNodeKey(SelectedMfgAcronym, prodlineName),
+                NodeEntityname: 'Prodline',
+                NodeEntID: prodlineName,
+                stepNo: 2,
+                parentEntID: mfgNodeKey(SelectedMfgAcronym),
+                Description: `${SelectedMfgAcronym} / ${prodlineName}`,
+                title: prodlineName,
+                children: [],
+                treetype: 'Prodline',
+                Name: prodlineName,
+                Type: 'Prodline',
+                icon: prodlineIcon,
+                HasChildren: 0,
+                isLeaf: true,
+                NodeType: 'Prodline',
+                mfgAcronym: SelectedMfgAcronym,
+                prodline: prodlineName,
+            });
 
-            if (isMatchInCombo) {
+            const oldProdline = (initialFormData.prodline || SelectedMfgProdline || '').trim();
+            const isEditingExisting = Boolean(initialFormData.isExisting && oldProdline);
+
+            if (isEditingExisting) {
+                if (val === oldProdline) {
+                    setIsFormChanged(false);
+                    setIsDirty(false);
+                    FnHideShowSaveIconForForm('hide');
+                    showMessageDialog(`Prodline "${val}" updated successfully.`);
+                    return;
+                }
+
+                if (val.toLowerCase() !== oldProdline.toLowerCase()) {
+                    const addRes = await addProdline(SelectedMfgAcronym, val);
+                    if (!addRes.success) {
+                        showMessageDialog(addRes.error || 'Failed to update Prodline.');
+                        return;
+                    }
+
+                    const delRes = await deleteProdline(SelectedMfgAcronym, oldProdline);
+                    if (!delRes.success) {
+                        showMessageDialog(delRes.error || 'Failed to remove previous Prodline.');
+                    }
+                }
+
+                const mfgKey = mfgNodeKey(SelectedMfgAcronym);
+                const oldKey = prodlineNodeKey(SelectedMfgAcronym, oldProdline);
+                const newNode = buildProdlineTreeNode(val);
+
+                setTreeData((prev) => {
+                    const withoutOld = removeChildFromNodeInTree(prev, mfgKey, oldKey);
+                    return appendChildToNodeInTree(withoutOld, mfgKey, newNode);
+                });
+
                 logMfgOrProdlineActivity((actor) =>
                     ActivityLogMessages.rms.prodlineAction({
                         actor,
@@ -1950,60 +2033,51 @@ const Manufacturer = (props: IManufacturerProps) => {
                         acronym: SelectedMfgAcronym,
                     })
                 );
+
                 setSelectedMfgProdline(val);
                 formProdlineRef.current = val;
                 setEnteredProdline(val);
-                setInitialFormData((prev) => ({ ...prev, prodline: val }));
+                setInitialFormData((prev) => ({ ...prev, isExisting: true, prodline: val }));
+                setCommandNode(newNode);
+                setFormSessionId(`node-${String(newNode.key)}`);
+                setExpandedKeys((prev) => Array.from(new Set([...prev, ROOT_KEY, mfgKey])));
                 setIsFormChanged(false);
+                setIsDirty(false);
                 FnHideShowSaveIconForForm('hide');
-                showMessageDialog('Updated successfully.');
-            } else {
-                const res = await addProdline(SelectedMfgAcronym, val);
-                if (res.success) {
-                    logMfgOrProdlineActivity((actor) =>
-                        ActivityLogMessages.rms.prodlineAction({
-                            actor,
-                            action: 'added',
-                            prodline: val,
-                            acronym: SelectedMfgAcronym,
-                        })
-                    );
-                    const newProdlineNode: ITreeNode = {
-                        key: prodlineNodeKey(SelectedMfgAcronym, val),
-                        NodeEntityname: 'Prodline',
-                        NodeEntID: val,
-                        stepNo: 2,
-                        parentEntID: mfgNodeKey(SelectedMfgAcronym),
-                        Description: `${SelectedMfgAcronym} / ${val}`,
-                        title: val,
-                        children: [],
-                        treetype: 'Prodline',
-                        Name: val,
-                        Type: 'Prodline',
-                        icon: prodlineIcon,
-                        HasChildren: 0,
-                        isLeaf: true,
-                        NodeType: 'Prodline',
-                        mfgAcronym: SelectedMfgAcronym,
-                        prodline: val,
-                    };
-                    setTreeData((prev) => appendChildToNodeInTree(prev, mfgNodeKey(SelectedMfgAcronym), newProdlineNode));
+                showMessageDialog(`Prodline "${val}" updated successfully.`);
+                return;
+            }
 
-                    setSelectedMfgProdline(val);
-                    formProdlineRef.current = val;
-                    setEnteredProdline(val);
-                    setInitialFormData((prev) => ({ ...prev, prodline: val }));
-                    setExpandedKeys((prev) => Array.from(new Set([
-                        ...prev,
-                        ROOT_KEY,
-                        mfgNodeKey(SelectedMfgAcronym),
-                    ])));
-                    setIsFormChanged(false);
-                    FnHideShowSaveIconForForm('hide');
-                    showMessageDialog('Created successfully.');
-                } else if (res.error) {
-                    showMessageDialog(res.error);
-                }
+            const res = await addProdline(SelectedMfgAcronym, val);
+            if (res.success) {
+                logMfgOrProdlineActivity((actor) =>
+                    ActivityLogMessages.rms.prodlineAction({
+                        actor,
+                        action: 'added',
+                        prodline: val,
+                        acronym: SelectedMfgAcronym,
+                    })
+                );
+                const newProdlineNode = buildProdlineTreeNode(val);
+                setTreeData((prev) => appendChildToNodeInTree(prev, mfgNodeKey(SelectedMfgAcronym), newProdlineNode));
+
+                setSelectedMfgProdline(val);
+                formProdlineRef.current = val;
+                setEnteredProdline(val);
+                setInitialFormData((prev) => ({ ...prev, isExisting: true, prodline: val }));
+                setCommandNode(newProdlineNode);
+                setFormSessionId(`node-${String(newProdlineNode.key)}`);
+                setExpandedKeys((prev) => Array.from(new Set([
+                    ...prev,
+                    ROOT_KEY,
+                    mfgNodeKey(SelectedMfgAcronym),
+                ])));
+                setIsFormChanged(false);
+                setIsDirty(false);
+                FnHideShowSaveIconForForm('hide');
+                showMessageDialog(`Prodline "${val}" created successfully.`);
+            } else if (res.error) {
+                showMessageDialog(res.error);
             }
         } catch (err: unknown) {
             console.error('Error saving Prodline:', err);
@@ -2018,10 +2092,11 @@ const Manufacturer = (props: IManufacturerProps) => {
         SelectedMfgAcronym,
         SelectedMfgProdline,
         addProdline,
+        deleteProdline,
+        initialFormData.isExisting,
         initialFormData.prodline,
         logMfgOrProdlineActivity,
         prodlineIcon,
-        prodlineOptions,
         showMessageDialog,
     ]);
 
@@ -2059,7 +2134,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 setInitialFormData((prev) => ({ ...prev, eqtype: val }));
                 setIsFormChanged(false);
                 FnHideShowSaveIconForForm('hide');
-                showMessageDialog('Updated successfully.');
+                showMessageDialog(`MfgEqType "${val}" updated successfully.`);
             } else {
                 const res = await addMfgEqtype(SelectedMfgAcronym, val);
                 if (res.success) {
@@ -2099,6 +2174,8 @@ const Manufacturer = (props: IManufacturerProps) => {
                     formEqtypeRef.current = val;
                     setEnteredEqtype(val);
                     setInitialFormData((prev) => ({ ...prev, eqtype: val }));
+                    setCommandNode(newEqtypeNode);
+                    setFormSessionId(`node-${String(newEqtypeNode.key)}`);
                     setExpandedKeys((prev) => Array.from(new Set([
                         ...prev,
                         ROOT_KEY,
@@ -2106,8 +2183,9 @@ const Manufacturer = (props: IManufacturerProps) => {
                         prodlineNodeKey(SelectedMfgAcronym, SelectedMfgProdline),
                     ])));
                     setIsFormChanged(false);
+                    setIsDirty(false);
                     FnHideShowSaveIconForForm('hide');
-                    showMessageDialog('Created successfully.');
+                    showMessageDialog(`MfgEqType "${val}" created successfully.`);
                 } else if (res.error) {
                     showMessageDialog(res.error);
                 }
@@ -2161,7 +2239,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                 setInitialFormData((prev) => ({ ...prev, relation: val }));
                 setIsFormChanged(false);
                 FnHideShowSaveIconForForm('hide');
-                showMessageDialog('Updated successfully.');
+                showMessageDialog(`MfgRelation "${val}" updated successfully.`);
             } else {
                 const res = await addMfgRelation(SelectedMfgAcronym, val);
                 if (res.success) {
@@ -2177,7 +2255,7 @@ const Manufacturer = (props: IManufacturerProps) => {
                     setInitialFormData((prev) => ({ ...prev, relation: val }));
                     setIsFormChanged(false);
                     FnHideShowSaveIconForForm('hide');
-                    showMessageDialog('Created successfully.');
+                    showMessageDialog(`MfgRelation "${val}" created successfully.`);
                 } else if (res.error) {
                     showMessageDialog(res.error);
                 }
@@ -2269,6 +2347,17 @@ const Manufacturer = (props: IManufacturerProps) => {
             setCommandNode(treeData[0]);
         }
     }, [SelectedMfgAcronym, commandNode, treeData]);
+
+    // Refresh manufacturer tree when reloadTreeFor targets this feature
+    useEffect(() => {
+        const reloadInfo = commonVariableContext.reloadTreeFor;
+        if (!reloadInfo) return;
+        if (reloadInfo.featureId === featureId) {
+            loadedMfgNodesRef.current.clear();
+            void loadAllMfg(true);
+            commonVariableContext.setReloadTreeFor(undefined);
+        }
+    }, [commonVariableContext, featureId, loadAllMfg]);
 
     // When search is cleared, restore base expanded keys without expanding all manufacturers during search
     useEffect(() => {
@@ -2542,8 +2631,12 @@ const Manufacturer = (props: IManufacturerProps) => {
     const handleKeywordSearch = useCallback(() => {
         const query = searchText.trim();
         if (!query) return;
-        const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
-        const match = result?.foundNode ? result : FnSearchKeywordInLocalTree(query, treeData, []);
+        const result = query.includes(':')
+            ? FnSearchByKeyValueInTree(query, treeData)
+            : FnSearchKeywordInLocalTree(query, treeData, searchHistory);
+        const match = result?.foundNode
+            ? result
+            : (query.includes(':') ? result : FnSearchKeywordInLocalTree(query, treeData, []));
         if (!match?.foundNode) {
             setConfirmDialog({
                 isOpen: true,
@@ -2835,8 +2928,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             return !isMfgUnique;
         }
         if (formMode === 'prodline') {
-            if (!initialFormData.prodline) return false;
-            return !isProdlineUnique;
+            return Boolean(initialFormData.isExisting && initialFormData.prodline);
         }
         if (formMode === 'device' && SelectedEqid) {
             return String(commandNode?.title || SelectedEqid);
@@ -2878,7 +2970,7 @@ const Manufacturer = (props: IManufacturerProps) => {
             return 'Add Manufacturer';
         }
         if (formMode === 'prodline') {
-            if (initialFormData.prodline && !isProdlineUnique) {
+            if (initialFormData.isExisting && initialFormData.prodline) {
                 const prodlineTitle = initialFormData.prodline || SelectedMfgProdline;
                 return prodlineTitle ? `Edit (${prodlineTitle})` : 'Edit ProdLine';
             }

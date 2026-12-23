@@ -3,6 +3,7 @@ import { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { IFeatureTree } from "../../allinterface/tree/ITreeForFlatDataContainer";
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { SettingEnums } from "../../../constants/Feature";
+import { FnIsClientOrProspectFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 /**
  * Maps business records to ITreeNode[].
@@ -62,6 +63,7 @@ const FnMapBusinessesToTreeNodes = (
             isLeaf: false,
             checkable: false,
             bid: business.bid,
+            tenantid: (business as any).tenantid ?? (business as any).tenantId,
             btype: business.btype,
             salesexec: business.bsalesexec ?? (business as any).salesexec,
             address1: (business as any).address1 ?? (business as any).address_street,
@@ -86,7 +88,9 @@ const FnMapBusinessesToTreeNodes = (
                 featureId === SettingEnums.Delete ||
                 featureId === "920" ||
                 String(featureId).toLowerCase() === "delete";
-            const allowKebab = isSettingDeleteFeature ? !featureTreeProps.hideKebabMenu : false;
+            const allowKebab = (isSettingDeleteFeature || FnIsClientOrProspectFeature(featureId))
+                ? !featureTreeProps.hideKebabMenu
+                : false;
 
             treeNode.title = TreeNodeTitle(
                 treeNode,

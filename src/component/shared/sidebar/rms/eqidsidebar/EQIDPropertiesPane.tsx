@@ -364,7 +364,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     const loadKey = `${ticketId}__${initialRecordEqid.toUpperCase()}`;
     console.log('[EQIDPropertiesPane] Calling RMS_spGetEQIDDetails for EQID:', initialRecordEqid);
 
-    void getEQIDDetails(initialRecordEqid, true)
+    void getEQIDDetails(initialRecordEqid)
       .then((rows) => {
         if (!isActive || !rows || !rows.length) return;
         const mapped = mapEqidDetailsRowsToFullRecord(rows, initialRecordEqid);

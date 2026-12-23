@@ -282,7 +282,7 @@ export async function getEQIDDetails(EQID: string, forceRefresh = false): Promis
     if (!forceRefresh && cachedEqidDetails.has(key)) {
         return cachedEqidDetails.get(key)!;
     }
-    if (!forceRefresh && inFlightEqidDetails.has(key)) {
+    if (inFlightEqidDetails.has(key)) {
         return inFlightEqidDetails.get(key)!;
     }
     const promise = rmsdbapiService

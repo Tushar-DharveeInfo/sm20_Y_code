@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useActivities, useBusinesses, useContacts, useFirestore, useProspects } from '@n20a/libfsdb';
+import { createCloudRunClientService, extractClientIdentityError } from '../../allcommon/basic/FnClientIdentityService';
+import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormContainer';
 import { SettingsLibForm, IControl } from '../../settingsform/settingslibform/SettingsLibForm';
 import { DisplayControlEnums } from '../../alldefaultprops/basic/DefaultPropsFormContainer';
 import { useSmDataContext } from '../../context/hooks/SmDataHooks';
@@ -485,6 +487,10 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
 
     // Form changed state to control Save button visibility (starts false, set true on user edit)
     const [isFormChanged, setIsFormChanged] = useState<boolean>(false);
+    const [errorPopup, setErrorPopup] = useState<{ isOpen: boolean; message: string }>({
+        isOpen: false,
+        message: '',
+    });
 
     useEffect(() => {
         setIsFormChanged(false);
@@ -1261,12 +1267,34 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     statusBarContext.setFetchError([res.error ?? (isProspect ? 'Failed to update prospect' : 'Failed to update business')]);
                 }
             } else {
+                let targetBid = effectiveBid;
+                if (!isProspect) {
+                    const clientService = createCloudRunClientService();
+                    const tenantRes = await clientService.createTenant({
+                        displayName: bname,
+                        allowPasswordSignup: true,
+                        enableEmailLinkSignin: false,
+                        enableAnonymousUser: false,
+                    });
+                    if (!tenantRes?.success) {
+                        const errMsg = extractClientIdentityError(tenantRes, 'Failed to create tenant.');
+                        console.error('createTenant error:', tenantRes?.error ?? errMsg);
+                        statusBarContext.setFetchError([errMsg]);
+                        setErrorPopup({ isOpen: true, message: errMsg });
+                        return;
+                    }
+                    targetBid = String(tenantRes.data?.tenantId || effectiveBid).trim();
+                    rawData.bid = targetBid;
+                    fsdbPayload.bid = targetBid;
+                }
+
                 const res = isProspect
                     ? await createProspect(fsdbPayload as unknown as IProspectDoc)
                     : await createBusiness(fsdbPayload as unknown as IBusinessDoc);
                 if (res && !res.success) {
                     console.error(isProspect ? 'createProspect error:' : 'createBusiness error:', res.error);
                     statusBarContext.setFetchError([res.error ?? (isProspect ? 'Failed to create prospect' : 'Failed to create business')]);
+                    return;
                 }
             }
 
@@ -1278,13 +1306,14 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
 
             // In Add Company mode, create the first contact with cid = cid_bid_uniq_1 and bid = bid
             if (!isUpdate) {
-                const primaryCid = generateAutoCid(effectiveBid, smDataContext.datasets?.contacts ?? []);
+                const activeBid = String(rawData.bid || effectiveBid).trim();
+                const primaryCid = generateAutoCid(activeBid, smDataContext.datasets?.contacts ?? []);
                 const firstContactType = String(
                     parsedData.first_contact_type ?? businessValuesRef.current.first_contact_type ?? 'contact'
                 ).trim();
 
                 const firstContactDoc = {
-                    bid: effectiveBid,
+                    bid: activeBid,
                     cid: primaryCid, // Unique primary contact ID, e.g. cid_bid_544_1
                     cname: firstContactName,
                     email: firstContactEmail,
@@ -1572,6 +1601,23 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     return;
                 }
             } else {
+                const clientService = createCloudRunClientService();
+                const userRes = await clientService.createUser(parentBid, {
+                    email,
+                    displayName: cname,
+                    ...(phone ? { phoneNumber: phone } : {}),
+                });
+                if (!userRes?.success) {
+                    const errMsg = extractClientIdentityError(userRes, 'Failed to create user.');
+                    console.error('createUser error:', userRes?.error ?? errMsg);
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
+                }
+                const resolvedCid = String(userRes.data?.uid || effectiveCid).trim();
+                rawData.cid = resolvedCid;
+                fsdbPayload.cid = resolvedCid;
+
                 const res = await createContact(fsdbPayload as unknown as IContactDoc);
                 if (!res || !res.success) {
                     console.error('createContact error:', res?.error);
@@ -1729,6 +1775,14 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     handleSaveForm={handleSaveContact}
                 />
             )}
+            <YesNoFormContainer
+                isOpen={errorPopup.isOpen}
+                uniqueName={`${props.uniqueName || 'profile-add'}-error-popup`}
+                dialogTitle="Error"
+                message={errorPopup.message}
+                showOkButton={true}
+                handleOkButtonClick={() => setErrorPopup({ isOpen: false, message: '' })}
+            />
         </div>
     );
 };

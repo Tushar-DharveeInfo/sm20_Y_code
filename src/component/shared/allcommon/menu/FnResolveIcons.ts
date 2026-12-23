@@ -38,7 +38,7 @@ import {
 
     Details24x24,
     ChosenPlacement24x24,
-  
+
     // smFeatures Labels that have matching libicon exports
     Signout24x24,
     Help24x24,
@@ -79,7 +79,7 @@ import {
     SelectColumns24x24,
     Excel24x24,
     XLSX24x24,
-
+    Transfer24x24,
     // Newly imported icons for smFeatures Labels & Aliases
     Delegate24x24,
     BusinessServices24x24,
@@ -168,6 +168,7 @@ const featureIconMap: IconMap = {
     Signout24x24,
     Help24x24,
     Theme24x24,
+    Transfer24x24,
     Launch24x24,
     Notify24x24,
     Alerts24x24,
@@ -210,7 +211,7 @@ const featureIconMap: IconMap = {
     RequestSupport24x24,
     RequestDeviceModels24x24,
     MyRequests24x24,
-        Bin24x24,
+    Bin24x24,
     Profile24x24,
     Notes24x24,
     Download24x24,
@@ -385,7 +386,7 @@ const featureIconMap: IconMap = {
     AssetAssigment24x24: AssetAssignment24x24,
     AssetAssigment: AssetAssignment24x24,
 
-     NZLicenseKey: NZLicenseKey24x24,
+    NZLicenseKey: NZLicenseKey24x24,
     BusinessServiceNodeLink: BusinessServiceNodeLink24x24,
 
     Accessory24x24,

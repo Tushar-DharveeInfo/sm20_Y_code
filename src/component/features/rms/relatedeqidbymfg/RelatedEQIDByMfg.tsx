@@ -14,6 +14,7 @@ import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
+import { FnSearchByKeyValueInTree } from '../../../shared/allcommon/tree/FnSearchByKeyValueInTree';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import {
     buildShapeSvgPath,
@@ -740,8 +741,12 @@ const RelatedEQIDByMfg = (props: IRelateEQIDProps) => {
     const handleKeywordSearch = useCallback(() => {
         const query = searchText.trim();
         if (!query) return;
-        const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
-        const match = result?.foundNode ? result : FnSearchKeywordInLocalTree(query, treeData, []);
+        const result = query.includes(':')
+            ? FnSearchByKeyValueInTree(query, treeData)
+            : FnSearchKeywordInLocalTree(query, treeData, searchHistory);
+        const match = result?.foundNode
+            ? result
+            : (query.includes(':') ? result : FnSearchKeywordInLocalTree(query, treeData, []));
         if (!match?.foundNode) {
             setNoResultOpen(true);
             return;

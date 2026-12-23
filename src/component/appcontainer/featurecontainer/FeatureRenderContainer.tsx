@@ -163,18 +163,18 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
 
     switch (featureContainerProps.featureId) {
         // case HomeEnums.Home:
-        // case HomeEnums.HomeDashboard:
-        //     return (
-        //         <ErrorBoundary>
-        //             <Suspense fallback={<Loader />}>
-        //                 <DashboardChartsContainer
-        //                     uniqueName={'feature-home-dashboard'}
-        //                     featureId={featureContainerProps.featureId}
-        //                     headerText={featureContainerProps.headerText ?? 'Home'}
-        //                     handleShowUserMessage={handleShowUserMessage} />
-        //             </Suspense>
-        //         </ErrorBoundary>
-        //     );
+        case HomeEnums.HomeDashboard:
+            return (
+                <ErrorBoundary>
+                    <Suspense fallback={<Loader />}>
+                        <DashboardChartsContainer
+                            uniqueName={'feature-home-dashboard'}
+                            featureId={featureContainerProps.featureId}
+                            headerText={featureContainerProps.headerText ?? 'Home'}
+                            handleShowUserMessage={handleShowUserMessage} />
+                    </Suspense>
+                </ErrorBoundary>
+            );
 
         case HomeEnums.MyProfile:
             return (

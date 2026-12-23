@@ -90,7 +90,7 @@ const toChartApiItems = (data: TChartApiFile): IChartApiItem[] => {
         return data.map((item) => item as IChartApiItem);
     }
 
-    if (data && typeof data === 'object' && Array.isArray(data.ChartDataSet as any)) {
+    if (data && typeof data === 'object' && 'ChartDataSet' in data && Array.isArray(data.ChartDataSet)) {
         return data.ChartDataSet
             .filter((item): item is TChartDataSetItem & { CPName: string } => !!item?.CPName)
             .map((item) => ({
@@ -179,6 +179,32 @@ const parseChartOptions = (chartOptions: unknown): IChartOptions => {
     return { series: [] };
 };
 
+const resolveRowKey = (row: TChartRecord, targetKey: string): string | undefined => {
+    if (row[targetKey] !== undefined) {
+        return targetKey;
+    }
+    const lowerTarget = targetKey.toLowerCase();
+    return Object.keys(row).find((k) => k.toLowerCase() === lowerTarget);
+};
+
+const normalizeSeriesRow = (row: TChartRecord, keys: unknown[]): TChartRecord | null => {
+    const normalized: TChartRecord = { ...row };
+    for (const rawKey of keys) {
+        if (!rawKey) {
+            continue;
+        }
+        const key = String(rawKey);
+        const actualKey = resolveRowKey(row, key);
+        if (!actualKey) {
+            return null;
+        }
+        if (actualKey !== key) {
+            normalized[key] = row[actualKey];
+        }
+    }
+    return normalized;
+};
+
 const buildChartConfig = (chartProfile: TChartProfileRow): TChartRecord => {
     const seriesOptions = parseChartOptions(chartProfile.ChartOptions);
     const chartData = chartProfile?.ChartData
@@ -191,22 +217,21 @@ const buildChartConfig = (chartProfile: TChartProfileRow): TChartRecord => {
         seriesOptions as Record<string, unknown>,
         firstSeriesConfig
     );
-    const series = (seriesOptions.series || []).map((s: TSeriesRecord) => ({
-        ...stripChartTypography(s),
-        data: chartData.filter((row: unknown) => {
-            const rowData = row && typeof row === 'object' ? (row as TChartRecord) : {};
-            const xKey = s.xKey;
-            const yKey = s.yKey;
-            const angleKey = s.angleKey;
-            if (angleKey) {
-                return rowData[String(angleKey)] !== undefined;
-            }
-            return (
-                (!xKey || rowData[String(xKey)] !== undefined) &&
-                (!yKey || rowData[String(yKey)] !== undefined)
-            );
-        }),
-    }));
+    const series = (seriesOptions.series || []).map((s: TSeriesRecord) => {
+        const inlineData = Array.isArray(s.data) ? s.data : [];
+        const sourceData = chartData.length > 0 ? chartData : inlineData;
+        const requiredKeys = s.angleKey ? [s.angleKey] : [s.xKey, s.yKey];
+
+        return {
+            ...stripChartTypography(s),
+            data: sourceData
+                .map((row: unknown) => {
+                    const rowData = row && typeof row === 'object' ? (row as TChartRecord) : null;
+                    return rowData ? normalizeSeriesRow(rowData, requiredKeys) : null;
+                })
+                .filter((row: TChartRecord | null): row is TChartRecord => row !== null),
+        };
+    });
 
     return {
         IsNZ: chartProfile.IsNZ ? 1 : 0,
@@ -234,7 +259,7 @@ function DashboardChart(ChartsProps: IDashboardChart) {
         getChartApi,
         getChartProfile,
     } = useResourceContext();
-    
+
     const [visibleCharts, setVisibleCharts] = useState<JSX.Element[]>([]);
     const [chartRecords, setChartRecords] = useState<TChartRecord[]>();
     const [numberOfColumnsChart] = useState<number>(ChartsProps.displayPerRow ?? 2);
@@ -378,7 +403,11 @@ function DashboardChart(ChartsProps: IDashboardChart) {
             try {
                 const profiles = unwrapChartProfiles(chartProfileJson);
                 const chartApis = toChartApiItems(chartApiJson as TChartApiFile);
-                let chartDataSet = profiles.filter((item) => item.Enabled !== false);
+                let chartDataSet = profiles.filter(
+                    (item) =>
+                        item.Enabled !== false &&
+                        String(item.Enabled).toLowerCase() !== 'false'
+                );
 
                 if (ChartsProps.isDashboard === false && ChartsProps.selectedNode?.NodeEntityname) {
                     const selectedNodeEntityName =
@@ -394,33 +423,37 @@ function DashboardChart(ChartsProps: IDashboardChart) {
                             : item.Purpose?.toLowerCase() === 'chart usage'
                     );
                 } else {
-                    chartDataSet = chartDataSet.filter(
-                        (item) => item.Purpose?.toLowerCase() === 'dashboard'
+                    chartDataSet = chartDataSet.filter((item) =>
+                        ['chart', 'chart usage', 'dashboard'].includes(
+                            item.Purpose?.toLowerCase() ?? ''
+                        )
                     );
                 }
 
                 chartDataSet = [...chartDataSet].sort(
-                    (a, b) => (a.SortOrder ?? 0) - (b.SortOrder ?? 0)
+                    (a, b) => Number(a.SortOrder ?? 0) - Number(b.SortOrder ?? 0)
                 );
 
                 const chartApiData: TChartProfileRow[] = [];
 
                 for (const element of chartDataSet) {
-                    if (!element.ChartDatasetAPI) {
-                        continue;
-                    }
-
-                    const matchedApi = matchChartApi(
-                        element.ChartDatasetAPI,
-                        chartApis,
-                        element._ChartProfile
-                    );
+                    const matchedApi = element.ChartDatasetAPI
+                        ? matchChartApi(
+                              element.ChartDatasetAPI,
+                              chartApis,
+                              element._ChartProfile
+                          )
+                        : undefined;
                     const rowData = matchedApi?.response ?? matchedApi?.data;
+                    const parsedOptions = parseChartOptions(element.ChartOptions);
+                    const hasInlineSeriesData = (parsedOptions.series || []).some(
+                        (s) => Array.isArray(s.data) && s.data.length > 0
+                    );
 
-                    if (Array.isArray(rowData)) {
+                    if (Array.isArray(rowData) || hasInlineSeriesData) {
                         const withData: TChartProfileRow = {
                             ...element,
-                            ChartData: rowData,
+                            ChartData: Array.isArray(rowData) ? rowData : [],
                         };
                         withData.ChartData = buildChartConfig(withData);
                         chartApiData.push(withData);

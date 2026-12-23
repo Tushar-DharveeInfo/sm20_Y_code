@@ -107,6 +107,46 @@ export function fnSse(authUser?: IUserAuthSession): boolean {
     const normalized = role.trim().toLowerCase();
     return normalized === "sse";
 }
+
+/**
+ * NodeType function for Business nodes:
+ * Returns true if the node in context is a Business node.
+ * When evaluated without a node context (e.g. initial feature list filtering), returns true
+ * so per-node evaluation in NodeMenu can decide visibility.
+ */
+export function fnBusiness(_authUser?: IUserAuthSession, context?: unknown): boolean {
+    if (!context || typeof context !== "object") {
+        return true;
+    }
+    const raw = context as Record<string, any>;
+    const candidate = (raw.node && typeof raw.node === "object" ? raw.node : raw) as Record<string, any>;
+
+    const hasNodeContext =
+        candidate.NodeType !== undefined ||
+        candidate.nodeType !== undefined ||
+        candidate.treetype !== undefined ||
+        candidate.NodeEntityname !== undefined ||
+        candidate.bid !== undefined ||
+        candidate.cid !== undefined ||
+        candidate.key !== undefined ||
+        candidate.NodeEntID !== undefined;
+
+    if (!hasNodeContext) {
+        return true;
+    }
+
+    const nodeType = String(
+        candidate.NodeType ?? candidate.nodeType ?? candidate.treetype ?? candidate.NodeEntityname ?? ""
+    ).trim().toLowerCase();
+
+    if (nodeType === "business") {
+        return true;
+    }
+    if (nodeType === "root" || nodeType === "contact" || nodeType === "ticket" || nodeType === "eqid") {
+        return false;
+    }
+    return Boolean(candidate.bid && !candidate.cid);
+}
 /** Registry of NodeType evaluation functions. */
 export const nodeTypeFnRegistry: Record<
     string,
@@ -126,6 +166,8 @@ export const nodeTypeFnRegistry: Record<
     fnse: fnSe,
     fnSse,
     fnsse: fnSse,
+    fnBusiness,
+    fnbusiness: fnBusiness,
 };
 
 /**
@@ -163,6 +205,9 @@ export function fnEvaluateNodeType(
     }
     if (normalized === "fnsse") {
         return fnSse(authUser);
+    }
+    if (normalized === "fnbusiness") {
+        return fnBusiness(context);
     }
 
 

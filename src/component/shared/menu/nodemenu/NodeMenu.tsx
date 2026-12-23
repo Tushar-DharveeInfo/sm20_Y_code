@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useStatusBarContext } from '../../context/hooks/StatusBarHooks';
 import { Kebab24x24 } from '@n20a/libicon';
+import { fnBusiness } from '../../allcommon/menu/FnFeatureNodeType';
 import './NodeMenu.css';
-import { KebabMenuRange, kebabMenuEnums, SettingEnums, RmsEnums } from '../../../constants/Feature';
+import { KebabMenuRange, kebabMenuEnums, RmsEnums } from '../../../constants/Feature';
 import { IActionImageForSubMenu } from '../../allinterface/basic/IActionImageList';
 import { ITreeNode, ISelectedNodeInfo } from '../../allinterface/tree/ITreeControl';
 import { IMenuImage, MenuImage } from '../menuimage/MenuImage';
@@ -55,9 +56,9 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
     const [isRecordFoundInWaterMark, setIsRecordFoundInWaterMark] = useState<boolean>(false);
 
     const CommonVariableContext = useCommonVariableContext();
-    const statusBarContext = useStatusBarContext();
-    const sessionContext = useSessionContext();
-    const mainAppContext = useMainAppContext();
+    useStatusBarContext();
+    useSessionContext();
+    useMainAppContext();
 
     useEffect(() => {
         if (nodeMenuProps.MenuImage) {
@@ -240,7 +241,10 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
         if (type.length) {
             const tokens = type.map((item) => item.toLowerCase().trim()).filter(Boolean);
             const fnTokens = tokens.filter((item) => item.startsWith("fn") || item.startsWith("is"));
-            const NodeTypes = tokens.filter((item) => !item.startsWith("fn") && !item.startsWith("is"));
+            const hasSeparator = tokens.includes("separator");
+            const NodeTypes = tokens.filter(
+                (item) => !item.startsWith("fn") && !item.startsWith("is") && item !== "separator"
+            );
 
             const nodeStatus = String(activeNode.status ?? activeNode.NodeState ?? '').trim().toLowerCase();
             const isNodeBlocked = nodeStatus === 'blocked' || nodeStatus === 'block';
@@ -266,6 +270,9 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
             ) {
                 return false;
             }
+            if (fnTokens.includes('fnbusiness') && !fnBusiness(undefined, activeNode)) {
+                return false;
+            }
 
             const currentNodeType = String(activeNode.NodeType ?? "").toLowerCase();
             const isContactNode = Boolean(
@@ -281,7 +288,7 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
                 ) {
                     isFn = true;
                 }
-            } else if (fnTokens.length > 0) {
+            } else if (fnTokens.length > 0 || hasSeparator) {
                 isFn = true;
             }
         }
@@ -308,13 +315,12 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
 
             const isSettingDeleteFeature =
                 targetFeatureId === "920" ||
-                targetFeatureId === SettingEnums.Delete ||
                 targetFeatureId.toLowerCase() === "delete";
 
             const matchesMenuId =
                 !targetFeatureId ||
                 itemMenuId === targetFeatureId ||
-                (isSettingDeleteFeature && (itemMenuId === "920" || itemMenuId === SettingEnums.Delete));
+                (isSettingDeleteFeature && itemMenuId === "920");
 
             if (
                 matchesMenuId &&
@@ -537,7 +543,6 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
     );
 
     const isSettingDeleteFeatureForMenu =
-        nodeMenuProps.featureId === SettingEnums.Delete ||
         nodeMenuProps.featureId === "920" ||
         String(nodeMenuProps.featureId ?? "").toLowerCase() === "delete";
 

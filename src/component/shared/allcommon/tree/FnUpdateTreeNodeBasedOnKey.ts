@@ -4,6 +4,7 @@ import { ISelectedNodeInfo, ITreeNode } from "../../allinterface/tree/ITreeContr
 import { TreeNodeTitle } from "../../tree/treenodetitle/TreeNodeTitle";
 import { IActionImageForSubMenu } from "../../allinterface/basic/IActionImageList";
 import { SettingEnums } from "../../../constants/Feature";
+import { FnIsClientOrProspectFeature } from "../searchfilter/FnGetClientExplorerAutoFilter";
 
 // This function will update tree node if HideKebabMenu or HideCopyIcon is false
 const FnUpdateTreeNodeBasedOnKey = async (
@@ -31,8 +32,17 @@ const FnUpdateTreeNodeBasedOnKey = async (
                     treeContainerProps.featureId === SettingEnums.Delete ||
                     treeContainerProps.featureId === "920" ||
                     String(treeContainerProps.featureId).toLowerCase() === "delete";
+                const isBusinessNode = Boolean(
+                    item.NodeType?.toLowerCase() === "business" ||
+                    item.treetype?.toLowerCase() === "business" ||
+                    item.NodeEntityname?.toLowerCase() === "business"
+                );
                 const isRootNode = item.key === "root-businesses" || item.NodeType?.toLowerCase() === "root";
-                const allowKebab = showKebabIcon && (isContactNode || (isSettingDeleteFeature && !isRootNode));
+                const allowKebab = showKebabIcon && (
+                    isContactNode ||
+                    (isBusinessNode && FnIsClientOrProspectFeature(treeContainerProps.featureId)) ||
+                    (isSettingDeleteFeature && !isRootNode)
+                );
 
                 // Update the matched node
                 item.title = TreeNodeTitle(

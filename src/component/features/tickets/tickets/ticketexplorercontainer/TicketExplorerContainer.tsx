@@ -10,6 +10,7 @@ import {
     type ILibraryTicketMode,
 } from '../../../appqa/allcommon/FnBuildTicketTree'
 import { FnSearchKeywordInLocalTree } from '../../../../shared/allcommon/tree/FnSearchKeywordInLocalTree'
+import { FnSearchByKeyValueInTree } from '../../../../shared/allcommon/tree/FnSearchByKeyValueInTree'
 import { ISelectedNodeInfo, ITreeNode } from '../../../../shared/allinterface/tree/ITreeControl'
 import { SearchControl } from '../../../../shared/searchfilter/searchcontrol/SearchControl'
 import { TreeControl } from '../../../../shared/tree/treecontrol/TreeControl'
@@ -346,7 +347,9 @@ const TicketExplorerContainer = (ticketExplorerContainerProps: ITicketExplorerCo
             setNoSearchResultsOpen(true)
             return
         }
-        const foundedNode = FnSearchKeywordInLocalTree(value, treeData, searchHistory)
+        const foundedNode = value.includes(':')
+      ? FnSearchByKeyValueInTree(value, treeData)
+      : FnSearchKeywordInLocalTree(value, treeData, searchHistory)
         if (foundedNode?.foundNode) {
             const parentKeys = foundedNode.parentNodes?.map((node) => node.key) ?? []
             setDefaultExpandedKeys(parentKeys)

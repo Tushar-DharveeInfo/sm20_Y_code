@@ -11,6 +11,8 @@ export const DEFAULT_BUSINESS_TYPES: Array<{ label: string; value: string }> = [
     { label: "Reseller", value: "reseller" },
     { label: "SSI", value: "ssi" },
     { label: "VisioStencils", value: "visiostencils" },
+    { label: "Past Clients", value: "pastclients" },
+    { label: "Other", value: "other" }
 ];
 
 /**
@@ -19,16 +21,12 @@ export const DEFAULT_BUSINESS_TYPES: Array<{ label: string; value: string }> = [
 export function FnFormatBusinessTypeLabel(raw: string): string {
     const clean = String(raw ?? "").trim();
     const lower = clean.toLowerCase();
-    if (lower === "consultant") return "Consultant";
-    if (lower === "enduser" || lower === "end user") return "End User";
-    if (lower === "partner") return "Partner";
-    if (lower === "vendor") return "Vendor";
     if (lower === "netzoom") return "NetZoom";
     if (lower === "visiostencils") return "VisioStencils";
     if (lower === "ssi") return "SSI";
     if (lower === "reseller") return "Reseller";
     if (lower === "mcs") return "MCS";
-    if (lower === "licensee") return "Licensee";
+    if (lower === "pastclients") return "Past Clients";
     if (lower === "other") return "Other";
     return clean
         .replace(/_/g, " ")

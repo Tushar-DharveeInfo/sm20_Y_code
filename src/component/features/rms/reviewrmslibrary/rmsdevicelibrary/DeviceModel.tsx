@@ -2023,9 +2023,6 @@ const DeviceModel = (props: IDeviceModel) => {
 
 										setShowMessage(false)
 										setErrorMessage('')
-										if (value === '') {
-											GetManufacturers("")
-										}
 										setLeftPaneSelectedTab(deviceModelTabs.Search)
 										setSearchText(value)
 									}}

@@ -11,6 +11,7 @@ import { RmsEnums } from '../../../constants/Feature';
 import type { ISelectedNodeInfo, ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHierarchicalDataContainer';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
+import { FnSearchByKeyValueInTree } from '../../../shared/allcommon/tree/FnSearchByKeyValueInTree';
 import { FnHideShowSaveIconForForm } from '../../../shared/allcommon/basic/FnHideShowSaveIconForForm';
 import { Label } from '../../../shared/basic/label/Label';
 import { YesNoFormContainer } from '../../../shared/basic/yesnoformcontainer/YesNoFormContainer';
@@ -448,8 +449,12 @@ const MfgEqType = (props: IMfgEqTypeProps) => {
     const handleKeywordSearch = useCallback(() => {
         const query = searchText.trim();
         if (!query) return;
-        const result = FnSearchKeywordInLocalTree(query, treeData, searchHistory);
-        const match = result?.foundNode ? result : FnSearchKeywordInLocalTree(query, treeData, []);
+        const result = query.includes(':')
+            ? FnSearchByKeyValueInTree(query, treeData)
+            : FnSearchKeywordInLocalTree(query, treeData, searchHistory);
+        const match = result?.foundNode
+            ? result
+            : (query.includes(':') ? result : FnSearchKeywordInLocalTree(query, treeData, []));
         if (!match?.foundNode) {
             setConfirmDialog({
                 isOpen: true,

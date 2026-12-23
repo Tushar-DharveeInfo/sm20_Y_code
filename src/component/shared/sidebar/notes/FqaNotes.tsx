@@ -6,6 +6,7 @@ import type { INote } from '@n20a/libavnotes';
 import { useStatusBarContext } from '../../context/hooks/StatusBarHooks';
 import { useSessionContext } from '../../context/hooks/SessionHooks';
 import { useMainAppContext } from '../../context/hooks/MainAppHooks';
+import { useSmDataContext } from '../../context/hooks/SmDataHooks';
 import './FqaNotes.css';
 import '@n20a/libavnotes/style.css';
 import { FilterKeywordControl } from '../../searchfilter/filterkeywordcontrol/FilterKeywordControl';
@@ -18,7 +19,7 @@ import { YesNoFormContainer } from '../../basic/yesnoformcontainer/YesNoFormCont
 import { ActionImage } from '../../basic/actionimage/ActionImage';
 import { Label } from '../../basic/label/Label';
 import { Image } from '../../basic/image/Image';
-import { Attach24x24, Close24x24, Delete24x24, Info24x24, Mic24x24, Video24x24 } from '@n20a/libicon';
+import { Attach24x24, Close24x24, Info24x24, Mic24x24, Video24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { ISession } from '../../context/allinterface/ISession';
 import { useBusinessNotes, useFileDownload, useFileDelete, useFirestore } from '@n20a/libfsdb';
@@ -152,22 +153,6 @@ function getNoteFileType(item: INoteItems): 'audio' | 'video' | 'file' | 'messag
 	return 'message';
 }
 
-/**
- * Reads a Blob/File as pure Base64 (without the "data:<type>;base64," prefix).
- */
-function fileToBase64(file: Blob): Promise<string> {
-	return new Promise((resolve, reject) => {
-		const reader = new FileReader();
-		reader.onload = () => {
-			const result = String(reader.result ?? '');
-			const base64 = result.includes(',') ? result.split(',')[1] : result;
-			resolve(base64);
-		};
-		reader.onerror = (error) => reject(error);
-		reader.readAsDataURL(file);
-	});
-}
-
 const searchProps = {
 	uniqueName: 'filtericon',
 	isShowFilterControl: true,
@@ -198,6 +183,7 @@ const FqaNotes = (props: IFqaNotes) => {
 	const statusBarContext = useStatusBarContext();
 	const sessionContext = useSessionContext();
 	const mainAppContext = useMainAppContext();
+	const smDataContext = useSmDataContext();
 
 	const authSession = mainAppContext?.authSession;
 	const isRootNode = Boolean(
@@ -287,7 +273,7 @@ const FqaNotes = (props: IFqaNotes) => {
 	const deleteNote = isProspect ? deleteProspectNote : businessNotesHook.deleteNote;
 	const createNote = isProspect ? createProspectNote : businessNotesHook.createNote;
 	const updateNote = isProspect ? updateProspectNote : businessNotesHook.updateNote;
-	const { upload: uploadRemoteFile, uploading: remoteUploading, progress: uploadProgress, error: remoteUploadError } = useUploadRemoteFile();
+	const { upload: uploadRemoteFile, uploading: remoteUploading } = useUploadRemoteFile();
 	const { downloadSingleFile, downloading } = useFileDownload();
 	const { deleteFiles, deleting } = useFileDelete();
 
@@ -733,12 +719,12 @@ const FqaNotes = (props: IFqaNotes) => {
 							noteMessage: noteText,
 						});
 						await FnLogActivity({
-							bid: isProspect ? businessId : actorBid,
+							bid: isProspect ? businessId : (actorBid || businessId),
 							cid: actorCid,
 							message: logMessage,
 							isProspect,
 							firestore,
-							createActivityLog: createActivityLogRef.current,
+							createActivityLog: authSession?.bid ? createActivityLogRef.current : undefined,
 							updateDataset: smDataContext?.updateDataset,
 							currentActivities: smDataContext?.datasets?.activities,
 						});
@@ -811,12 +797,12 @@ const FqaNotes = (props: IFqaNotes) => {
 						noteMessage: noteText,
 					});
 					await FnLogActivity({
-						bid: isProspect ? businessId : actorBid,
+						bid: isProspect ? businessId : (actorBid || businessId),
 						cid: actorCid,
 						message: logMessage,
 						isProspect,
 						firestore,
-						createActivityLog: createActivityLogRef.current,
+						createActivityLog: authSession?.bid ? createActivityLogRef.current : undefined,
 						updateDataset: smDataContext?.updateDataset,
 						currentActivities: smDataContext?.datasets?.activities,
 					});
@@ -908,12 +894,12 @@ const FqaNotes = (props: IFqaNotes) => {
 								noteMessage: String(item.NotesMAX ?? (item as unknown as Record<string, unknown>).message ?? '').trim(),
 							});
 							await FnLogActivity({
-								bid: isProspect ? businessId : actorBid,
+								bid: isProspect ? businessId : (actorBid || businessId),
 								cid: actorCid,
 								message: logMessage,
 								isProspect,
 								firestore,
-								createActivityLog: createActivityLogRef.current,
+								createActivityLog: authSession?.bid ? createActivityLogRef.current : undefined,
 								updateDataset: smDataContext?.updateDataset,
 								currentActivities: smDataContext?.datasets?.activities,
 							});
@@ -957,15 +943,6 @@ const FqaNotes = (props: IFqaNotes) => {
 				(element.UserName ?? '').toLowerCase().includes(q)
 			)
 		);
-	};
-
-	// Delete note
-	const handleDelete = (item: INoteItems) => {
-		setShowOkButton(false);
-		setConfirmMessage('Are you sure you want to delete this note?');
-		setDialogAction('delete');
-		setDeleteOpen(true);
-		setDeleteItem(item);
 	};
 
 	const handleConfirmYesClick = async () => {
@@ -1026,12 +1003,12 @@ const FqaNotes = (props: IFqaNotes) => {
 									noteMessage: String(itemToDelete.NotesMAX ?? (itemToDelete as unknown as Record<string, unknown>).message ?? '').trim(),
 								});
 								await FnLogActivity({
-									bid: isProspect ? businessId : actorBid,
+									bid: isProspect ? businessId : (actorBid || businessId),
 									cid: actorCid,
 									message: logMessage,
 									isProspect,
 									firestore,
-									createActivityLog: createActivityLogRef.current,
+									createActivityLog: authSession?.bid ? createActivityLogRef.current : undefined,
 									updateDataset: smDataContext?.updateDataset,
 									currentActivities: smDataContext?.datasets?.activities,
 								});
@@ -1169,20 +1146,6 @@ const FqaNotes = (props: IFqaNotes) => {
 		);
 	};
 
-	const deleteImage: IImage = {
-		uniqueName: 'delete-icon',
-		source: (
-			<Delete24x24
-				size={FnGetCssVariable('--image-size-2')}
-				fill="none"
-				strokeWidth={1}
-			/>
-		),
-		w: 'var(--image-size-2)',
-		type: 'svg',
-		tooltip: 'Click to Delete',
-	};
-
 	const clearImage: IImage = {
 		uniqueName: 'clear-icon',
 		source: (
@@ -1220,7 +1183,7 @@ const FqaNotes = (props: IFqaNotes) => {
 									uniqueName={`deleteicon`}
 									actionCode="delete"
 									disabled={false}
-									handleMouse={(e) => {
+									handleMouse={() => {
 										resetEditor();
 									}}
 								/>
@@ -1236,7 +1199,7 @@ const FqaNotes = (props: IFqaNotes) => {
 								uniqueName={`deleteicon`}
 								actionCode="delete"
 								disabled={false}
-								handleMouse={(e) => {
+								handleMouse={() => {
 									resetEditor();
 								}}
 							/>
@@ -1275,9 +1238,6 @@ const FqaNotes = (props: IFqaNotes) => {
 								? editingItem === item || (editingItem.noteid && item.noteid === editingItem.noteid)
 								: false;
 							const isImportantNote = Boolean(item.important);
-
-							const rawFileName = String(item.filename || item.FileUID || '').trim();
-							const hasFile = Boolean(rawFileName && !rawFileName.startsWith('sample-file-'));
 
 							return (
 								<div

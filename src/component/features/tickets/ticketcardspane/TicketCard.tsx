@@ -2,7 +2,7 @@ import React from 'react';
 import { CardLayout, ICardLayoutField } from '../../../shared/cardlayout/CardLayout';
 import { FnFormatTicketDate } from '../../../shared/allcommon/tree/FnFormatTicketDate';
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
-import { LibraryColor128x128, NetZoom24x24, Visio, Close24x24 } from '@n20a/libicon';
+import { LibraryColor128x128, RequestSupport24x24, NetZoom24x24, Visio, Close24x24 } from '@n20a/libicon';
 import type { ITicketDoc, IContactDoc } from '@n20a/libfsdb';
 import './TicketCard.css';
 
@@ -24,6 +24,15 @@ interface ITicketCardProps {
  * Returns an icon element for known SKUs, or null if no icon exists.
  * If null is returned, the SKU text is displayed instead.
  */
+function isRequestSupportTicket(ticketType?: string): boolean {
+    const lower = (ticketType ?? '').trim().toLowerCase();
+    return (
+        lower === 'request support' ||
+        lower.includes('support') ||
+        lower.includes('service')
+    );
+}
+
 function getSkuIcon(sku: string): React.ReactNode | null {
     const key = (sku || '').trim().toLowerCase();
     if (key === 'netzoom' || key === 'nz' || key.includes('netzoom')) {
@@ -189,33 +198,59 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                             </button>
                         )}
                         {isCompletedOrClosed && (
-                            <button
-                                type="button"
-                                disabled={true}
-                                className="nz-ticket-action-btn nz-ticket-action-btn-completed"
-                                title={displayedStatus}
-                                onClick={(e) => e.stopPropagation()}
-                            >
-                                {displayedStatus}
-                            </button>
-                        )}
-                        {actionButton && (
-                            <button
-                                type="button"
-                                className={`nz-ticket-action-btn nz-ticket-action-btn-${actionButton.toLowerCase()}`}
-                                title={`${actionButton === 'Accept' ? 'Approve' : actionButton} ticket`}
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (actionButton === 'Accept') {
+                            <>
+                                <button
+                                    type="button"
+                                    disabled={true}
+                                    className="nz-ticket-action-btn nz-ticket-action-btn-completed"
+                                    title={displayedStatus}
+                                    onClick={(e) => e.stopPropagation()}
+                                >
+                                    {displayedStatus}
+                                </button>
+                                <button
+                                    type="button"
+                                    className="nz-ticket-action-btn nz-ticket-action-btn-reopen"
+                                    title="Reopen ticket"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
                                         handleStatusUpdate('Approved');
-                                    } else if (actionButton === 'Close') {
-                                        handleStatusUpdate('Closed');
-                                    }
-                                }}
-                            >
-                                {actionButton === 'Accept' ? 'Approve' : actionButton}
-                            </button>
+                                    }}
+                                >
+                                    Reopen
+                                </button>
+                            </>
                         )}
+                        {actionButton && (() => {
+                            const hasEqid = Boolean(
+                                String(ticket.eqid ?? (ticket as unknown as Record<string, unknown>).EQID ?? '').trim()
+                            );
+                            const isApproveDisabled = actionButton === 'Accept' && !hasEqid;
+                            return (
+                                <button
+                                    type="button"
+                                    disabled={isApproveDisabled}
+                                    className={`nz-ticket-action-btn nz-ticket-action-btn-${actionButton.toLowerCase()}`}
+                                    style={isApproveDisabled ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                                    title={
+                                        isApproveDisabled
+                                            ? 'EQID is required to approve ticket'
+                                            : `${actionButton === 'Accept' ? 'Approve' : actionButton} ticket`
+                                    }
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (isApproveDisabled) return;
+                                        if (actionButton === 'Accept') {
+                                            handleStatusUpdate('Approved');
+                                        } else if (actionButton === 'Close') {
+                                            handleStatusUpdate('Closed');
+                                        }
+                                    }}
+                                >
+                                    {actionButton === 'Accept' ? 'Approve' : actionButton}
+                                </button>
+                            );
+                        })()}
                         {showDiscardButton && (
                             <button
                                 type="button"
@@ -315,7 +350,13 @@ const TicketCard: React.FC<ITicketCardProps> = ({
             onClick={() => onSelect(ticket)}
             ContentImage={{
                 uniqueName: `${uniqueName}-avatar`,
-                source: (
+                source: isRequestSupportTicket(ticket.tickettype) ? (
+                    <RequestSupport24x24
+                        size={FnGetCssVariable('--image-size-2')}
+                        fill="none"
+                        strokeWidth={1}
+                    />
+                ) : (
                     <LibraryColor128x128
                         size={FnGetCssVariable('--image-size-2')}
                     />

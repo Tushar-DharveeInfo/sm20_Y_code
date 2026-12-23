@@ -231,6 +231,17 @@ const FnLogActivity = async ({
         } catch (err) {
             console.warn('FnLogActivity: createActivityLog failed:', err);
         }
+    } else if (firestore && bid) {
+        try {
+            await firestore.createDocument({
+                pathSegments: ['businesses', bid, 'activities'],
+                docId: activityDoc.activityid,
+                data: activityDoc as unknown as Record<string, unknown>,
+                allowedKeys: Object.keys(activityDoc),
+            });
+        } catch (err) {
+            console.warn('FnLogActivity: business createDocument failed:', err);
+        }
     }
 
     // 3. Update smDataContext.datasets.activities in-memory

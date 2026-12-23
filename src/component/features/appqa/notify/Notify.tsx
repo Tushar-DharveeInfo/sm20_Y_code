@@ -1407,11 +1407,6 @@ const AppqaNotify = (appqaMessageProps: IAppqaNotify) => {
             {/* POPUP MODAL (Native HTML Dialog) */}
             <dialog
                 ref={dialogRef}
-                onClick={(e) => {
-                    if (e.target === dialogRef.current) {
-                        closeModal();
-                    }
-                }}
                 style={{
                     position: 'fixed',
                     top: '50%',

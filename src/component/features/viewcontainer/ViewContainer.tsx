@@ -10,16 +10,24 @@ import { OverlayTab } from '../../shared/basic/overlaytab/OverlayTab';
 import { F24x24, N, R24x24, ThreeD24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../appcontainer/allcommon/FnGetCssVariable';
 
+function getDeviceViewTabOrder(text: string): number {
+    const lower = (text || '').toLowerCase();
+    if (lower.includes('3d')) return 0;
+    if (lower.includes('front') || /\bf\b/.test(lower)) return 1;
+    if (lower.includes('rear') || /\br\b/.test(lower)) return 2;
+    return 3;
+}
+
 function getDeviceViewTabIcon(text: string): React.ReactNode {
     const lower = (text || '').toLowerCase();
     const size = FnGetCssVariable('--image-size-2');
     if (lower.includes('3d')) {
         return <ThreeD24x24 size={size} fill="none" strokeWidth={1} />;
     }
-    if (lower.includes('front')) {
+    if (lower.includes('front') || /\bf\b/.test(lower)) {
         return <F24x24 size={size} fill="none" strokeWidth={1} />;
     }
-    if (lower.includes('rear')) {
+    if (lower.includes('rear') || /\br\b/.test(lower)) {
         return <R24x24 size={size} fill="none" strokeWidth={1} />;
     }
     return <N size={size} fill="none" strokeWidth={1} />;
@@ -113,6 +121,14 @@ const ViewContainer = (props: IViewContainer) => {
 			deviceView.push(createSvgViewItem(element, svg, props.uniqueName))
 			tabs.push(element.tab)
 		}
+
+		tabs.sort((a, b) => {
+			const orderDiff =
+				getDeviceViewTabOrder(`${a.label || ''} ${a.tooltip || ''}`) -
+				getDeviceViewTabOrder(`${b.label || ''} ${b.tooltip || ''}`);
+			if (orderDiff !== 0) return orderDiff;
+			return (a.label || '').localeCompare(b.label || '');
+		});
 
 		const frontTab = tabs.find((t) => `${t.label || ''} ${t.tooltip || ''}`.toLowerCase().includes('front'));
 		defaultSelectedTab = frontTab?.label ?? tabs[0]?.label ?? '';

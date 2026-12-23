@@ -83,10 +83,21 @@ const TICKET_FIELD_DEFS: ITicketDetailField[] = [
             return lookups.eqidData?.MfgEqtype ?? lookups.eqidData?.MfgEQType ?? extra.MfgEqtype ?? extra.mfgeqtype ?? t.eqtype ?? '';
         },
     },
-    { ticketKey: 'moreinfo', formName: 'MoreInfo', label: 'More Info', displayControl: DisplayControlEnums.TextareaControl, sortOrder: 12, editable: true, getValue: (t) => t.moreinfo },
-    { ticketKey: 'daterequested', formName: 'RequestedOn', label: 'Date Requested', displayControl: DisplayControlEnums.TextControl, sortOrder: 13, formatAsDate: true, getValue: (t) => t.daterequested },
-    { ticketKey: 'datereleased', formName: 'ReleasedOn', label: 'Date Released', displayControl: DisplayControlEnums.TextControl, sortOrder: 14, formatAsDate: true, getValue: (t) => t.datereleased },
-    { ticketKey: 'lastupdated', formName: 'LastUpdated', label: 'Last Updated', displayControl: DisplayControlEnums.TextControl, sortOrder: 15, formatAsDate: true, getValue: (t) => t.lastupdated },
+    {
+        ticketKey: 'prodno',
+        formName: 'MfgProdNo',
+        label: 'Product No',
+        displayControl: DisplayControlEnums.TextControl,
+        sortOrder: 12,
+        getValue: (t, lookups) => {
+            const extra = t as ITicketDoc & { MfgProdNo?: string; mfgprodno?: string; ProdNo?: string; prodNo?: string };
+            return lookups.eqidData?.MfgProdNo ?? extra.MfgProdNo ?? extra.mfgprodno ?? extra.ProdNo ?? extra.prodNo ?? t.prodno ?? '';
+        },
+    },
+    { ticketKey: 'moreinfo', formName: 'MoreInfo', label: 'More Info', displayControl: DisplayControlEnums.TextareaControl, sortOrder: 13, editable: true, getValue: (t) => t.moreinfo },
+    { ticketKey: 'daterequested', formName: 'RequestedOn', label: 'Date Requested', displayControl: DisplayControlEnums.TextControl, sortOrder: 14, formatAsDate: true, getValue: (t) => t.daterequested },
+    { ticketKey: 'datereleased', formName: 'ReleasedOn', label: 'Date Released', displayControl: DisplayControlEnums.TextControl, sortOrder: 15, formatAsDate: true, getValue: (t) => t.datereleased },
+    { ticketKey: 'lastupdated', formName: 'LastUpdated', label: 'Last Updated', displayControl: DisplayControlEnums.TextControl, sortOrder: 16, formatAsDate: true, getValue: (t) => t.lastupdated },
 ];
 
 function toProfileValue(field: ITicketDetailField, value: unknown): string {
@@ -182,7 +193,7 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
         let isActive = true;
         const upperEqid = ticketEqid.toUpperCase();
 
-        void getEQIDDetails(ticketEqid, true)
+        void getEQIDDetails(ticketEqid)
             .then((rows) => {
                 if (!isActive) return;
                 if (rows && rows.length > 0) {

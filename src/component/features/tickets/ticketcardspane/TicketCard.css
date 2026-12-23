@@ -137,8 +137,13 @@
     user-select: none;
 }
 
-.nz-ticket-action-btn:hover {
+.nz-ticket-action-btn:not(:disabled):hover {
     transform: scale(1.03);
+}
+
+.nz-ticket-action-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
 }
 
 .nz-ticket-action-btn.nz-ticket-action-btn-icon {
@@ -183,9 +188,17 @@
     border: 1px solid #28a745;
     color: #28a745;
 }
-.nz-ticket-action-btn-accept:hover {
+.nz-ticket-action-btn-accept:not(:disabled):hover {
     background: #28a745;
     color: #fff;
+}
+.nz-ticket-action-btn-accept:disabled,
+.nz-ticket-action-btn-accept:disabled:hover {
+    background: transparent;
+    color: #28a745;
+    transform: none;
+    cursor: not-allowed;
+    opacity: 0.5;
 }
 
 /* Reopen */

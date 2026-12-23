@@ -70,7 +70,7 @@ enum RmsEnums {
     EQIDByTicket = "402",
     EQIDByMfg = "404",
     RelatedEQIDByMfg = "406",
-    
+
     Manufacturer = "408",
     RelatedManufacturer = "410",
     MfgEqType = "412",
@@ -136,6 +136,7 @@ enum kebabMenuEnums {
     AddBusiness = 'add business',
     AddContact = 'add contact',
     Split = 'split',
+    Transfer = 'transfer',
     Edit = 'edit',
     Relate = 'relate',
     Add = 'add',
@@ -143,6 +144,7 @@ enum kebabMenuEnums {
     EditMfgRelation = 'edit mfgrelation',
     EditProdline = 'edit prodline',
     EditMfgEqType = 'edit mfgeqtype',
+    AddATicket = 'add a ticket'
 }
 
 // Feature QA Reminder / Reminder IDs across menus — match public/smFeatures.json

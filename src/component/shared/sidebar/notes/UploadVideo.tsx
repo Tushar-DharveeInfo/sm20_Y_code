@@ -30,7 +30,16 @@ const UploadVideo = (props: IUploadVideo) => {
     return (
         <div>
 
-            <Modal open={open} onClose={() => setOpen(false)}>
+            <Modal
+                open={open}
+                onClose={(_event, reason) => {
+                    if (reason === "backdropClick") {
+                        return;
+                    }
+                    setOpen(false);
+                    props.handleClose();
+                }}
+            >
                 <Box
                     sx={{
                         position: "absolute",

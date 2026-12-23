@@ -24,6 +24,7 @@ import { FnAddSubNode } from '../allcommon/tree/FnAddSubNode.ts'
 import { FnMapBusinessesToTreeNodes } from '../allcommon/tree/FnMapBusinessesToTreeNodes.ts'
 import { FnMapContactsToTreeNodes } from '../allcommon/tree/FnMapContactsToTreeNodes.ts'
 import { FnSearchKeywordInLocalTree } from '../allcommon/tree/FnSearchKeywordInLocalTree.ts'
+import { FnSearchByKeyValueInTree } from '../allcommon/tree/FnSearchByKeyValueInTree.ts'
 import { IDCFilterControlValues } from '../allinterface/searchfilter/IFilterFormContainer.ts'
 import { ITreeExplorerContainer } from './ITreeExplorerContainer.ts'
 import { IExpandedNodeInfo, ISelectedNodeInfo, ITreeNode } from '../allinterface/tree/ITreeControl.ts'
@@ -32,6 +33,7 @@ import { FilterFormContainer } from '../searchfilter/filterformcontainer/FilterF
 import { SearchControl } from '../searchfilter/searchcontrol/SearchControl.tsx'
 import { TreeControl } from '../tree/treecontrol/TreeControl.tsx'
 import { YesNoFormContainer } from '../basic/yesnoformcontainer/YesNoFormContainer.tsx'
+import { notifyUnauthorizedIf401 } from '../allcommon/basic/FnNotifyUnauthorized.ts'
 import { useBusinesses, useContacts, useFirestore, useProspects } from '@n20a/libfsdb'
 import { useCommonVariableContext } from '../context/hooks/CommonVariableHooks.ts'
 import { useMainAppContext } from '../context/hooks/MainAppHooks.ts'
@@ -196,8 +198,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
       const res = await firestore.queryDocuments({
         pathSegments: [rootCollection, bid, 'contacts'],
       })
+      if (notifyUnauthorizedIf401(res)) {
+        return []
+      }
       return (res?.data ?? []) as Record<string, unknown>[]
     } catch (err) {
+      notifyUnauthorizedIf401(err)
       console.warn('fetchContactsFromApi error for bid:', bid, err)
       return []
     }
@@ -2087,7 +2093,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
   const handleKeywordSearch = (value: string) => {
     if (!treeData) return
-    const foundedNode = FnSearchKeywordInLocalTree(value, treeData, searchHistory)
+    const foundedNode = value.includes(':')
+      ? FnSearchByKeyValueInTree(value, treeData)
+      : FnSearchKeywordInLocalTree(value, treeData, searchHistory)
     if (foundedNode?.foundNode) {
       const parentKeys = foundedNode.parentNodes?.map((node) => node.key) ?? []
       setDefaultExpandedKeys(parentKeys)

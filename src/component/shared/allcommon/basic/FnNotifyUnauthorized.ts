@@ -78,6 +78,32 @@ function isFailedResultPayload(parsed: unknown): boolean {
     return obj.success === false || res?.success === false;
 }
 
+function attachAxiosUnauthorizedInterceptor(instance: typeof axios): void {
+    instance.interceptors.response.use(
+        (response) => {
+            try {
+                if (isFailedResultPayload(response.data)) {
+                    const detail = extractUnauthorizedDetail(response.data);
+                    if (detail) {
+                        dispatchUnauthorizedEvent(detail);
+                    }
+                }
+            } catch {
+                // Ignore inspection errors
+            }
+            return response;
+        },
+        (error) => {
+            try {
+                notifyUnauthorizedIf401(error);
+            } catch {
+                // Ignore inspection errors
+            }
+            return Promise.reject(error);
+        }
+    );
+}
+
 export function installGlobalUnauthorizedInterceptor(): void {
     if (isGlobalInterceptorInstalled || typeof window === 'undefined') return;
     isGlobalInterceptorInstalled = true;
@@ -139,27 +165,11 @@ export function installGlobalUnauthorizedInterceptor(): void {
         };
     }
 
-    axios.interceptors.response.use(
-        (response) => {
-            try {
-                if (isFailedResultPayload(response.data)) {
-                    const detail = extractUnauthorizedDetail(response.data);
-                    if (detail) {
-                        dispatchUnauthorizedEvent(detail);
-                    }
-                }
-            } catch {
-                // Ignore inspection errors
-            }
-            return response;
-        },
-        (error) => {
-            try {
-                notifyUnauthorizedIf401(error);
-            } catch {
-                // Ignore inspection errors
-            }
-            return Promise.reject(error);
-        }
-    );
+    attachAxiosUnauthorizedInterceptor(axios);
+    const originalAxiosCreate = axios.create.bind(axios);
+    axios.create = ((...args: Parameters<typeof axios.create>) => {
+        const instance = originalAxiosCreate(...args);
+        attachAxiosUnauthorizedInterceptor(instance as typeof axios);
+        return instance;
+    }) as typeof axios.create;
 }

@@ -11,7 +11,11 @@ import { useCommonVariableContext } from '../../shared/context/hooks/CommonVaria
 import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeHooks'
 import { useSessionContext } from '../../shared/context/hooks/SessionHooks'
 import { useStatusBarContext } from '../../shared/context/hooks/StatusBarHooks'
-import { useFirestore } from '@n20a/libfsdb'
+import { useFirestore, transferToClient, transferToProspect, type ITransferBidResult } from '@n20a/libfsdb'
+import { type IAxiosInterceptorDeps } from '@n20a/libaxios'
+import { getFirebaseServices } from '@n20a/libauth'
+import { createCloudRunClientService, extractClientIdentityError } from '../../shared/allcommon/basic/FnClientIdentityService'
+import { FnIsProspectMenuFeature } from '../../shared/allcommon/searchfilter/FnGetClientExplorerAutoFilter'
 import { FnLogActivity, resolveActivityBname, resolveActivityCname } from '../../shared/allcommon/basic/FnLogActivity'
 import { ActivityLogMessages } from '../../shared/allcommon/basic/ActivityLogMessages'
 import { ISession } from '../../shared/context/allinterface/ISession'
@@ -69,6 +73,10 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     const [manuallyNodeSelected, setManuallyNodeSelected] = useState<boolean>(false);
     const [confirmMessage, setConfirmMessage] = useState<string>("");
     const [isConfirmOpen, setIsConfirmOpen] = useState<boolean>(false);
+    const [transferResultDialog, setTransferResultDialog] = useState<{
+        isOpen: boolean;
+        message: string;
+    }>({ isOpen: false, message: "" });
     const [pendingStatusUpdate, setPendingStatusUpdate] = useState<{
         targetNode: ITreeNode;
         action: 'unapproved' | 'block' | 'unblock' | 'delete';
@@ -648,6 +656,16 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 const cid = info.cid!;
                 const bid = info.bid;
 
+                const clientService = createCloudRunClientService();
+                const userDelRes = await clientService.deleteUser(bid, cid);
+                if (!userDelRes?.success) {
+                    const errMsg = extractClientIdentityError(userDelRes, 'Failed to delete user.');
+                    console.error('deleteUser error:', userDelRes?.error ?? errMsg);
+                    statusBarContext?.setFetchError?.([errMsg]);
+                    setTransferResultDialog({ isOpen: true, message: errMsg });
+                    return;
+                }
+
                 // Delete from businesses/{bid}/contacts/{cid}
                 try {
                     await firestore.deleteDocument({
@@ -692,6 +710,17 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             } else {
                 // Delete business node and all its contacts
                 const bid = info.bid;
+
+                const clientService = createCloudRunClientService();
+                const tenantDelRes = await clientService.deleteTenant(bid);
+                if (!tenantDelRes?.success) {
+                    const errMsg = extractClientIdentityError(tenantDelRes, 'Failed to delete tenant.');
+                    console.error('deleteTenant error:', tenantDelRes?.error ?? errMsg);
+                    statusBarContext?.setFetchError?.([errMsg]);
+                    setTransferResultDialog({ isOpen: true, message: errMsg });
+                    return;
+                }
+
                 let contactsToDelete = info.contactList ?? [];
                 if (contactsToDelete.length === 0) {
                     contactsToDelete = (smDataContext.datasets?.contacts ?? []).filter(
@@ -975,6 +1004,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     };
 
     const handleKebabMenuSelect = async (selectedItem: any, selectedNodeInfoParam?: ISelectedNodeInfo) => {
+        debugger
         const payload = selectedItem?.payload ?? selectedItem;
         const targetNode =
             selectedNodeInfoParam?.node ??
@@ -987,7 +1017,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         const label = String(payload?.Label ?? '').trim().toLowerCase();
         const alias = String(payload?.Alias ?? '').trim().toLowerCase();
         const menuId = String(payload?._Feature ?? payload?.Feature ?? payload?.MenuID ?? '');
-        if (menuId === '12310' || menuId === '12314') {
+        if (label === kebabMenuEnums.AddATicket.toLowerCase() || alias === 'addaticket') {
             const isRoot = !targetNode || FnIsRootBusinessNode(targetNode);
             const isContact = targetNode?.NodeType?.toLowerCase() === 'contact';
             const bid = String(isRoot ? mainAppContext.authSession?.bid ?? ''
@@ -1009,6 +1039,91 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         const isAddBusiness = label === kebabMenuEnums.AddBusiness;
         const isAddContact = label === kebabMenuEnums.AddContact;
         const isSplit = label === kebabMenuEnums.Split
+        const isTransfer = label === kebabMenuEnums.Transfer
+        debugger
+        if (isTransfer) {
+            if (!targetNode || FnIsRootBusinessNode(targetNode)) return;
+            const bid = String(targetNode.bid || targetNode.NodeEntID || targetNode.key || '').trim();
+            if (!bid) return;
+
+            const isProspectFeature = FnIsProspectMenuFeature(explorerContainerProps.featureId);
+            statusBarContext.setIsLoading(true);
+            statusBarContext.setLoadingLabel(
+                isProspectFeature ? 'Transferring to Client...' : 'Transferring to Prospect...'
+            );
+
+            try {
+                const token = await getFirebaseServices().auth.currentUser?.getIdToken();
+                const cfg = (window as Window & { APP_CONFIG?: Record<string, string> }).APP_CONFIG ?? {};
+                const deps: IAxiosInterceptorDeps = {
+                    getBaseApiUrl: () => cfg.CLOUDRUN_URL || "",
+                    getSessionId: () => (token ? `Bearer ${token}` : null),
+                    sessionHeaderName: 'Authorization',
+                    defaultTimeoutMs: 30000,
+                };
+                const result: ITransferBidResult = isProspectFeature
+                    ? await transferToClient(deps, bid)
+                    : await transferToProspect(deps, bid);
+
+                if (result.success) {
+                    const bidLower = bid.toLowerCase();
+                    smDataContext.setDatasets((prev) => {
+                        const prevBusinesses = prev.businesses ?? [];
+                        const prevProspects = prev.prospects ?? [];
+                        if (isProspectFeature) {
+                            const moved = prevProspects.find(
+                                (p) => String(p.bid || '').trim().toLowerCase() === bidLower
+                            );
+                            const nextProspects = prevProspects.filter(
+                                (p) => String(p.bid || '').trim().toLowerCase() !== bidLower
+                            );
+                            const nextBusinesses = moved && !prevBusinesses.some(
+                                (b) => String(b.bid || '').trim().toLowerCase() === bidLower
+                            )
+                                ? [...prevBusinesses, moved]
+                                : prevBusinesses;
+                            return { ...prev, prospects: nextProspects, businesses: nextBusinesses };
+                        } else {
+                            const moved = prevBusinesses.find(
+                                (b) => String(b.bid || '').trim().toLowerCase() === bidLower
+                            );
+                            const nextBusinesses = prevBusinesses.filter(
+                                (b) => String(b.bid || '').trim().toLowerCase() !== bidLower
+                            );
+                            const nextProspects = moved && !prevProspects.some(
+                                (p) => String(p.bid || '').trim().toLowerCase() === bidLower
+                            )
+                                ? [...prevProspects, moved]
+                                : prevProspects;
+                            return { ...prev, businesses: nextBusinesses, prospects: nextProspects };
+                        }
+                    });
+                    commonVariableContext.setReloadTreeFor({
+                        featureId: explorerContainerProps.featureId,
+                        entId: '',
+                    });
+                    setTransferResultDialog({
+                        isOpen: true,
+                        message: `${result.documentsCopied ?? 0} records are transferred.`,
+                    });
+                } else {
+                    setTransferResultDialog({
+                        isOpen: true,
+                        message: `Transfer encountered Error : ${result.error || 'Unknown error'}`,
+                    });
+                }
+            } catch (err: unknown) {
+                const errMsg = err instanceof Error ? err.message : String(err);
+                setTransferResultDialog({
+                    isOpen: true,
+                    message: `Transfer encountered Error : ${errMsg}`,
+                });
+            } finally {
+                statusBarContext.setIsLoading(false);
+                statusBarContext.setLoadingLabel(undefined);
+            }
+            return;
+        }
 
         if (isSplit) {
             await handleSplitTicket(targetNode);
@@ -1380,6 +1495,14 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 handleYesButtonClick={handleConfirmYes}
                 handleNoButtonClick={handleConfirmNo}
                 handleOkButtonClick={handleConfirmNo}
+            />
+            <YesNoFormContainer
+                isOpen={transferResultDialog.isOpen}
+                uniqueName={'transfer-bid-result'}
+                message={transferResultDialog.message}
+                dialogTitle={"Information"}
+                showOkButton={true}
+                handleOkButtonClick={() => setTransferResultDialog({ isOpen: false, message: "" })}
             />
             <Dialog
                 open={Boolean(profileAddMode)}

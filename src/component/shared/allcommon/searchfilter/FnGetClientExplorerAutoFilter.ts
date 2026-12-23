@@ -25,7 +25,7 @@ const FnGetClientExplorerAutoFilter = (
         case ClientEnums.Mcs:
             return { btype: "mcs" };
         case ClientEnums.PastClient:
-            return { btype: "pastclient" };
+            return { btype: "pastclients" };
 
 
 
@@ -53,6 +53,7 @@ const FnIsClientMenuFeature = (featureId?: string): boolean => {
         || featureId === ClientEnums.SSIAndOtherServices
         || featureId === ClientEnums.Reseller
         || featureId === ClientEnums.Mcs
+        || featureId === ClientEnums.PastClient
     );
 };
 

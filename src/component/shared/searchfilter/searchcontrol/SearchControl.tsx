@@ -69,6 +69,22 @@ function SearchControl(searchControlProps: ISearchControl) {
     };
 
     const handleContainerKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const target = event.target as HTMLElement | null;
+        const isTextInput =
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target?.isContentEditable;
+
+        if (
+            isTextInput &&
+            (event.key === 'ArrowLeft' ||
+                event.key === 'ArrowRight' ||
+                event.key === 'Home' ||
+                event.key === 'End')
+        ) {
+            return;
+        }
+
         const container = event.currentTarget;
         const focusableElements = Array.from(
             container.querySelectorAll<HTMLElement>(

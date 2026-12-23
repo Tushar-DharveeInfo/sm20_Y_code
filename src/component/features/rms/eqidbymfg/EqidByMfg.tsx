@@ -10,6 +10,7 @@ import type { IFeatureTree } from '../../../shared/allinterface/tree/ITreeForHie
 import { TreeForHierarchicalDataContainer } from '../../../shared/tree/treeforhierarchicaldatacontainer/TreeForHierarchicalDataContainer';
 import { SearchControl } from '../../../shared/searchfilter/searchcontrol/SearchControl';
 import { FnSearchKeywordInLocalTree } from '../../../shared/allcommon/tree/FnSearchKeywordInLocalTree';
+import { FnSearchByKeyValueInTree } from '../../../shared/allcommon/tree/FnSearchByKeyValueInTree';
 import { FnMapToBusinessDocs } from '../../../shared/allcommon/dataset/FnMapToBusinessDoc';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { useSelectedNodeContext } from '../../../shared/context/hooks/SelectedNodeHooks';
@@ -476,7 +477,23 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
                 );
             };
 
-            const { foundNode, parentNodes } = FnSearchKeywordInLocalTree(query, filteredTreeData, searchHistory);
+            if (query.includes(':')) {
+            const match = FnSearchByKeyValueInTree(query, filteredTreeData);
+            if (!match.foundNode) {
+                setNoSearchResultsOpen(true);
+                return;
+            }
+            const parentKeys = match.parentNodes.map((n) => n.key);
+            setExpandedKeys((prev) => Array.from(new Set([...prev, ...parentKeys])));
+            handleNodeSelect([match.foundNode.key], {
+                event: 'select',
+                selected: true,
+                node: match.foundNode,
+                selectedNodes: [match.foundNode],
+            });
+            return;
+        }
+        const { foundNode, parentNodes } = FnSearchKeywordInLocalTree(query, filteredTreeData, searchHistory);
             if (foundNode) {
                 setSearchHistory((prev) => [...prev, String(foundNode.key || foundNode.NodeEntID)]);
                 selectFound(foundNode, parentNodes.map((n) => n.key));

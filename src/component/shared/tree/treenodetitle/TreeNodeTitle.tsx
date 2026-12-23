@@ -21,7 +21,16 @@ const TreeNodeTitle = (
     featureData?: IFeatureItem[]
 ) => {
     const clonedNode = { ...treeNode, title: "", icon: null, children: [] };
-    const nodeTooltip = `${treeNode.Description ?? ""}${treeNode.WOID ? ` (${treeNode.WOID})` : ""}`
+    const isBusinessNode =
+        String(treeNode.NodeType ?? treeNode.nodeType ?? treeNode.treetype ?? '').trim().toLowerCase() === 'business';
+    const businessBid = String(treeNode.bid ?? treeNode.NodeEntID ?? treeNode.EntID ?? treeNode.key ?? '').trim();
+    const businessTenantId = String(treeNode.tenantid ?? (treeNode as any).tenantId ?? '').trim();
+    const businessTooltip = [businessBid, businessTenantId]
+        .filter((val, idx, arr) => Boolean(val) && arr.indexOf(val) === idx)
+        .join(' / ');
+    const nodeTooltip = isBusinessNode && businessTooltip
+        ? businessTooltip
+        : `${treeNode.Description ?? ""}${treeNode.WOID ? ` (${treeNode.WOID})` : ""}`;
     let titleContent = `${treeNode.Name ?? ""}`.trim();
     if (!titleContent) {
         if (treeNode.NodeType === 'Mfg' || treeNode.treetype === 'Mfg') {
