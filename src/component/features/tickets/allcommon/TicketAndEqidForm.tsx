@@ -15,6 +15,12 @@ import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { updateTicketInStore } from './TicketsDataStore';
+import {
+    REQUEST_SUPPORT_HIDDEN_FIELDS,
+    TICKET_TYPE_OPTIONS,
+    extractControlString,
+    isRequestSupportTicketType,
+} from './TicketFormHelpers';
 import './TicketDetailPane.css';
 
 interface ITicketAndEqidForm {
@@ -32,6 +38,7 @@ type ITicketReadOnlyField = {
     displayControl: string;
     sortOrder: number;
     formatAsDate?: boolean;
+    options?: Array<{ label: string; value: string }>;
     getValue?: (
         ticket: ITicketDoc,
         lookups: { businessName: string; contactName: string; email: string }
@@ -41,7 +48,7 @@ type ITicketReadOnlyField = {
 const TICKET_READONLY_FIELDS: ITicketReadOnlyField[] = [
     { ticketKey: 'ticketid', formName: 'Ticket', label: 'Ticket', displayControl: DisplayControlEnums.TextControl, sortOrder: 1, getValue: (t) => t.ticketid },
     { ticketKey: 'status', formName: 'Status', label: 'Status', displayControl: DisplayControlEnums.TextControl, sortOrder: 2, getValue: (t) => t.status },
-    { ticketKey: 'tickettype', formName: 'TicketType', label: 'Ticket Type', displayControl: DisplayControlEnums.TextControl, sortOrder: 3, getValue: (t) => t.tickettype },
+    { ticketKey: 'tickettype', formName: 'TicketType', label: 'Ticket Type', displayControl: DisplayControlEnums.ComboBoxControl, sortOrder: 3, options: TICKET_TYPE_OPTIONS, getValue: (t) => t.tickettype },
     { ticketKey: 'bid', formName: 'Business', label: 'Business', displayControl: DisplayControlEnums.TextControl, sortOrder: 4, getValue: (t, lookups) => lookups.businessName || t.bid },
     { ticketKey: 'cid', formName: 'Contact', label: 'Contact', displayControl: DisplayControlEnums.TextControl, sortOrder: 5, getValue: (t, lookups) => lookups.contactName || t.cid },
     { formName: 'Email', label: 'Email', displayControl: DisplayControlEnums.TextControl, sortOrder: 6, getValue: (_t, lookups) => lookups.email },
@@ -100,41 +107,51 @@ function toProfileValue(field: ITicketReadOnlyField, value: unknown): string {
     return value == null ? '' : String(value);
 }
 
-function buildTicketControls(allowEditMoreInfo: boolean): IControl[] {
-    return TICKET_READONLY_FIELDS.map((field) => {
-        const isEditable = allowEditMoreInfo && field.formName === 'MoreInfo';
-        return {
-            CanChange: isEditable ? 1 : 0,
-            IsRequired: 0,
-            GroupName: 'TicketDetails',
-            GroupNameDesc: '',
-            SubGroupEntID: '',
-            SubGroupName: 'FormControl',
-            SubGroupNameDesc: '',
-            _AP: field.formName,
-            PropertyLabel: field.label,
-            NameDesc: field.label,
-            DefaultAPValue: '',
-            Value: '',
-            ValueDesc: '',
-            SortOrder: field.sortOrder,
-            MaxInstances: 0,
-            InputMask: '',
-            RegEx: '',
-            DisplayGroupControl: 'Ticket Details',
-            DisplayControl: field.displayControl,
-            ChangeEvent: '',
-            Secured: false,
-            IsNZ: false,
-            EntID: field.formName,
-            RecID: field.formName,
-            LastUpdated: '',
-            EntityName: 'Ticket',
-            Name: field.formName,
-            disabled: !isEditable,
-            IsReadOnly: !isEditable,
-        };
-    });
+function buildTicketControls(allowEditMoreInfo: boolean, hideEqidFields: boolean): IControl[] {
+    return TICKET_READONLY_FIELDS
+        .filter((field) => !(hideEqidFields && REQUEST_SUPPORT_HIDDEN_FIELDS.has(field.formName)))
+        .map((field) => {
+            const isEditable =
+                allowEditMoreInfo &&
+                (field.formName === 'MoreInfo' || field.formName === 'TicketType');
+            const displayControl = isEditable
+                ? field.displayControl
+                : field.displayControl === DisplayControlEnums.TextareaControl
+                    ? DisplayControlEnums.TextareaControl
+                    : DisplayControlEnums.TextControl;
+            return {
+                CanChange: isEditable ? 1 : 0,
+                IsRequired: 0,
+                GroupName: 'TicketDetails',
+                GroupNameDesc: '',
+                SubGroupEntID: '',
+                SubGroupName: 'FormControl',
+                SubGroupNameDesc: '',
+                _AP: field.formName,
+                PropertyLabel: field.label,
+                NameDesc: field.label,
+                DefaultAPValue: '',
+                Value: '',
+                ValueDesc: '',
+                SortOrder: field.sortOrder,
+                MaxInstances: 0,
+                InputMask: '',
+                RegEx: '',
+                DisplayGroupControl: 'Ticket Details',
+                DisplayControl: displayControl,
+                ChangeEvent: '',
+                Secured: false,
+                IsNZ: false,
+                EntID: field.formName,
+                RecID: field.formName,
+                LastUpdated: '',
+                EntityName: 'Ticket',
+                Name: field.formName,
+                disabled: !isEditable,
+                IsReadOnly: !isEditable,
+                Options: field.options,
+            };
+        });
 }
 
 const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
@@ -157,7 +174,11 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
     const smDataContext = useSmDataContext();
     const statusBarContext = useStatusBarContext();
     const rmsContext = useRmsContext();
-    const controls = useMemo(() => buildTicketControls(canEditMoreInfo), [canEditMoreInfo]);
+    const hideEqidFields = isRequestSupportTicketType(ticket?.tickettype);
+    const controls = useMemo(
+        () => buildTicketControls(canEditMoreInfo, hideEqidFields),
+        [canEditMoreInfo, hideEqidFields]
+    );
 
     const [fullEqidDetails, setFullEqidDetails] = useState<{
         eqid: string;
@@ -194,7 +215,7 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
 
     // Step 2: Fetch full EQID details via RMS_spGetEQIDDetails
     useEffect(() => {
-        if (!ticketEqid) {
+        if (!ticketEqid || hideEqidFields) {
             setFullEqidDetails(null);
             setLoadedEqidKey('');
             return;
@@ -226,7 +247,7 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
         return () => {
             isActive = false;
         };
-    }, [ticket?.ticketid, ticketEqid]);
+    }, [ticket?.ticketid, ticketEqid, hideEqidFields]);
 
     const lookups = useMemo(() => {
         if (!ticket) {
@@ -296,6 +317,9 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
         if (!targetTicketId) return;
 
         const updates: Partial<ITicketDoc> = {};
+        if (source.TicketType !== undefined) updates.tickettype = extractControlString(source.TicketType);
+        else if (source.tickettype !== undefined) updates.tickettype = extractControlString(source.tickettype);
+
         if (source.MoreInfo !== undefined) updates.moreinfo = String(source.MoreInfo ?? '').trim();
         else if (source.moreinfo !== undefined) updates.moreinfo = String(source.moreinfo ?? '').trim();
 
@@ -331,15 +355,22 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
             const spExtra = spRes as unknown as { EQID?: unknown; eqid?: unknown };
             const responseEqid = String(spExtra.EQID ?? spExtra.eqid ?? eqid).trim() || eqid;
 
+            let refreshedMfg = '';
             const refreshedRows = await getEQIDDetails(responseEqid, true);
             if (refreshedRows && refreshedRows.length > 0) {
                 const mapped = mapEqidDetailsRowsToFullRecord(refreshedRows, responseEqid);
+                refreshedMfg = String(mapped.Manufacturer ?? '').trim();
                 setFullEqidDetails({ eqid: responseEqid.toUpperCase(), data: mapped });
                 setEqidFormVersion((v) => v + 1);
             }
 
+            const rawMfg = String(refreshedMfg || source.Manufacturer || source.mfg || '').trim();
+            const sepIdx = rawMfg.indexOf(' - ');
+            const resolvedMfg = sepIdx !== -1 ? rawMfg.slice(sepIdx + 3).trim() : rawMfg;
+
             const ticketUpdates: Partial<ITicketDoc> = {
                 eqid: responseEqid,
+                ...(resolvedMfg ? { mfg: resolvedMfg } : {}),
             };
 
             await persistTicketUpdates(ticket.ticketid, ticketUpdates);
@@ -420,7 +451,7 @@ const TicketAndEqidForm: React.FC<ITicketAndEqidForm> = ({
                     id={formId}
                     handleSaveForm={canEditMoreInfo ? handleSaveTicketForm : undefined}
                 />
-                {eqidRecord && (
+                {!hideEqidFields && eqidRecord && (
                     isLoadingEqidDetails ? (
                         <div className="nz-wh-100 nz-d-flex-hv-left" style={{ padding: '12px' }}>
                             <Label uniqueName={`${uniqueName}-eqid-loading`} label="Loading EQID details..." />

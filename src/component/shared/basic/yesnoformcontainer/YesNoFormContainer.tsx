@@ -40,6 +40,7 @@ function YesNoFormContainer(DialogProps: IYesNoFormContainer) {
                 fullWidth={true}
                 hideBackdrop={true}
                 container={DialogProps.container}
+                sx={{ zIndex: 2000 }}
             >
                 <YesNoForm
                     message={DialogProps.message}

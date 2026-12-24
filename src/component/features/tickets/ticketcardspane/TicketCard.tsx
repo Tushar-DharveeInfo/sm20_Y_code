@@ -4,6 +4,7 @@ import { FnFormatTicketDate } from '../../../shared/allcommon/tree/FnFormatTicke
 import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariable';
 import { LibraryColor128x128, RequestSupport24x24, NetZoom24x24, Visio, Close24x24 } from '@n20a/libicon';
 import type { ITicketDoc, IContactDoc } from '@n20a/libfsdb';
+import { isRequestSupportTicketType } from '../allcommon/TicketFormHelpers';
 import './TicketCard.css';
 
 interface ITicketCardProps {
@@ -225,7 +226,8 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                             const hasEqid = Boolean(
                                 String(ticket.eqid ?? (ticket as unknown as Record<string, unknown>).EQID ?? '').trim()
                             );
-                            const isApproveDisabled = actionButton === 'Accept' && !hasEqid;
+                            const requiresEqid = !isRequestSupportTicketType(ticket.tickettype);
+                            const isApproveDisabled = actionButton === 'Accept' && requiresEqid && !hasEqid;
                             return (
                                 <button
                                     type="button"
@@ -364,7 +366,7 @@ const TicketCard: React.FC<ITicketCardProps> = ({
                 w: 'var(--image-size-2)',
                 h: 'var(--image-size-2)',
                 type: 'svg',
-                tooltip: ticket.ticketid || 'Ticket',
+                tooltip: ticket.tickettype || 'Ticket',
 
             }}
         />

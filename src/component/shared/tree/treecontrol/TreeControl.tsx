@@ -457,8 +457,8 @@ const TreeControl = (treeControlProps: ITreeControl) => {
       fill='red' />,
     w: 'var(--image-size-2)',
     type: "svg" as const,
-    tooltip: "Click to Delete"
-  }), [treeControlProps.uniqueName]);
+    tooltip: treeControlProps.deleteTooltip || "Click to Delete"
+  }), [treeControlProps.uniqueName, treeControlProps.deleteTooltip]);
 
   useEffect(() => {
     const targetKey = (selectedKeys && selectedKeys.length > 0 ? selectedKeys[0] : undefined) ?? selectedNodeInfo?.node?.key;

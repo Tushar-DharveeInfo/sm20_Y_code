@@ -81,6 +81,7 @@ interface ITreeControl {
     allowAddContact?: boolean;// To show Add Contact button
     allowEdit?: boolean;// To show Edit button 
     allowDelete?: boolean;// To show Delete button
+    deleteTooltip?: string;// Custom tooltip for Delete button
     customIcons?: IActionImage[]; // To allow custom icons 
     disableAdd?: boolean;// To disable Add button 
     disableAddBusiness?: boolean;// To disable Add Business button

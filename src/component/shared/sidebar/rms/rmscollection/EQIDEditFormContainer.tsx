@@ -70,27 +70,45 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
         ''
     ).trim();
 
+    const isTruthyProgressFlag = (v: unknown): boolean =>
+        v === 1 || v === true || String(v ?? '').trim() === '1' || String(v ?? '').trim().toLowerCase() === 'true';
+
+    const resolveProgressApprovers = useCallback(
+        (progInput: Record<string, unknown>) => {
+            const hasApproved = Boolean(
+                String(progInput.ApprovedStatus ?? '').trim() &&
+                String(progInput.ApprovedDate ?? '').trim()
+            );
+            const hasDataApproved = Boolean(
+                isTruthyProgressFlag(progInput.DataReady) &&
+                String(progInput.DataApprovedDate ?? '').trim()
+            );
+            const hasShapeApproved = Boolean(
+                isTruthyProgressFlag(progInput.ShapeReady) &&
+                String(progInput.ShapeApprovedDate ?? '').trim()
+            );
+            return {
+                ApprovedBy: hasApproved ? loginUserName : '',
+                DataApprovedBy: hasDataApproved ? loginUserName : '',
+                ShapeApprovedBy: hasShapeApproved ? loginUserName : '',
+            };
+        },
+        [loginUserName]
+    );
+
     const withDefaultApprovers = useCallback(
         (rec: IRmsEqid): IRmsEqid => {
-            if (!loginUserName) return rec;
             const prog = (rec.Progress ?? {}) as unknown as Record<string, unknown>;
-            const approvedBy = String(prog.ApprovedBy ?? '').trim();
-            const dataApprovedBy = String(prog.DataApprovedBy ?? '').trim();
-            const shapeApprovedBy = String(prog.ShapeApprovedBy ?? '').trim();
-            if (approvedBy && dataApprovedBy && shapeApprovedBy) {
-                return rec;
-            }
+            const resolved = resolveProgressApprovers(prog);
             return {
                 ...rec,
                 Progress: {
                     ...rec.Progress,
-                    ApprovedBy: approvedBy || loginUserName,
-                    DataApprovedBy: dataApprovedBy || loginUserName,
-                    ShapeApprovedBy: shapeApprovedBy || loginUserName,
+                    ...resolved,
                 },
             };
         },
-        [loginUserName]
+        [resolveProgressApprovers]
     );
 
     const [mfgDropdownOptions, setMfgDropdownOptions] = useState<string[]>([]);
@@ -525,6 +543,10 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
             const rawUpdated = updatedRecord as unknown as Record<string, unknown>;
             const shapeVal = rawUpdated.Shape ?? rawUpdated.ShapeJson ?? [];
             const connectorVal = rawUpdated.Connector ?? rawUpdated.ConnectorJson ?? [];
+            const cleanedProgress = {
+                ...(updatedRecord.Progress || {}),
+                ...resolveProgressApprovers((updatedRecord.Progress ?? {}) as unknown as Record<string, unknown>),
+            };
 
             onSaveEQID({
                 ...rawUpdated,
@@ -535,9 +557,10 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 ...(updatedRecord.Thermal || {}),
                 ...(updatedRecord.Temperature || {}),
                 ...(updatedRecord.Rack || {}),
-                ...(updatedRecord.Progress || {}),
+                ...cleanedProgress,
                 ...((rawUpdated.Other as Record<string, unknown>) || {}),
                 Basic: cleanedBasic,
+                Progress: cleanedProgress,
                 Shape: shapeVal,
                 ShapeJson: shapeVal,
                 Connector: connectorVal,
@@ -550,7 +573,7 @@ const EQIDEditFormContainer: React.FC<IEQIDEditFormContainerProps> = ({
                 ...(eqTypeVal ? { MfgEQType: eqTypeVal, MfgEqtype: eqTypeVal, Eqtype: eqTypeVal } : {}),
             } as unknown as IEqidDoc);
         },
-        [mfgNameByAcronym, onSaveEQID]
+        [mfgNameByAcronym, onSaveEQID, resolveProgressApprovers]
     );
 
     const initialRecordWithApprovers = useMemo(

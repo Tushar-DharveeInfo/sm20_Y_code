@@ -73,8 +73,10 @@ interface ITreeForHierarchicalDataContainer {
     isFloorTree?: boolean;// indicates that whether tree is for Floor Pane or not 
     allowAPICallOnExpand?: boolean; // Whether API calls are allowed on node expansion
     allowAdd?: boolean; // Whether adding nodes is allowed
+    addTooltip?: string; // Custom tooltip for Add button
     allowEdit?: boolean; // Whether editing nodes is allowed
     allowDelete?: boolean; // Whether deleting nodes is allowed
+    deleteTooltip?: string; // Custom tooltip for Delete button
     customIcons?: IActionImage[]; // To allow custom icons
     disableAdd?: boolean; // To disable Add
     disableEdit?: boolean; //To disable Edit

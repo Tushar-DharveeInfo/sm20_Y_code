@@ -3028,6 +3028,18 @@ const Manufacturer = (props: IManufacturerProps) => {
         (!isRootSelected && Boolean(SelectedMfgAcronym) && !SelectedMfgProdline && !SelectedMfgEqtype);
     const disableAdd = !isRootSelected && !isMfgSelected;
     const disableDelete = isRootSelected || !commandNode || !['mfg', 'prodline', 'mfgeqtype'].includes(selectedNodeType);
+    const addTooltip = isRootSelected
+        ? 'Add Manufacturer'
+        : isMfgSelected
+            ? 'Add Product Line'
+            : 'Click to Add';
+    const deleteTooltip = selectedNodeType === 'mfg'
+        ? 'Delete Manufacturer'
+        : selectedNodeType === 'prodline'
+            ? 'Delete Product Line'
+            : selectedNodeType === 'mfgeqtype'
+                ? 'Delete MfgEqType'
+                : 'Click to Delete';
 
     return (
         <div className="nz-mfg-feature" key={uniqueName}>
@@ -3090,7 +3102,9 @@ const Manufacturer = (props: IManufacturerProps) => {
                                 defaultSelectedNodeInfo={defaultSelectedNodeInfo}
                                 autoFocus={false}
                                 allowAdd={true}
+                                addTooltip={addTooltip}
                                 allowDelete={true}
+                                deleteTooltip={deleteTooltip}
                                 disableAdd={disableAdd}
                                 disableDelete={disableDelete}
                                 handleAIClick={handleTreeAIClick}

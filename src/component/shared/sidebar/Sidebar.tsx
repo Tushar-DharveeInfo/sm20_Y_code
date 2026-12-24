@@ -135,9 +135,9 @@ const Sidebar = (sidebarProps: ISidebar) => {
         const source: Record<string, unknown> | undefined = isMfg
             ? (sidebarProps.selectedNode ?? selectedNodeInfo ?? selectedNodeContext?.selectedTicketCard)
             : (selectedNodeContext?.selectedTicketCard ??
-               selectedNodeInfo ??
-               sidebarProps.selectedNode ??
-               sidebarProps.selectedNodeExplorer);
+                selectedNodeInfo ??
+                sidebarProps.selectedNode ??
+                sidebarProps.selectedNodeExplorer);
         if (Boolean((source as any)?.isNewRecord)) {
             return `EQID for : New EQID`;
         }
@@ -500,7 +500,7 @@ const Sidebar = (sidebarProps: ISidebar) => {
                     } else if (sidebarProps.selectedFeatureQa) {
                         const matchInFilter = filterData.find(
                             (item) => item?.Label === sidebarProps.selectedFeatureQa?.Label ||
-                                      (item?._Feature && String(item._Feature) === String(sidebarProps.selectedFeatureQa?._Feature))
+                                (item?._Feature && String(item._Feature) === String(sidebarProps.selectedFeatureQa?._Feature))
                         );
                         if (matchInFilter) {
                             const value =
@@ -996,11 +996,7 @@ const Sidebar = (sidebarProps: ISidebar) => {
         const kebabMenuResponse =
             isEqid || entityName === "eqid"
                 ? sampleEqidPropertyKebabMenuResponse
-                : entityName === "business"
-                    ? sampleBusinessPropertyKebabMenuResponse
-                    : entityName === "contact"
-                        ? sampleContactPropertyKebabMenuResponse
-                        : samplePropertyKebabMenuResponse;
+                : [];
         handleApiGetKebabMenu(kebabMenuResponse, "200");
     };
 

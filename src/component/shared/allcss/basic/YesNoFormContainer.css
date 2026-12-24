@@ -1,4 +1,8 @@
 /* Make dialog modern */
+.nz-delete-row-dialog {
+  z-index: 2000 !important;
+}
+
 .nz-delete-row-dialog .MuiDialog-paper {
   border-radius: 8px !important;
   padding-top: 0px !important;

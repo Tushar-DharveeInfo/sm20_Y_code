@@ -134,3 +134,7 @@
     border-bottom: 1px solid var(--borderandscrollbar, #eee);
     flex-shrink: 0;
 }
+
+.nz-fqa-add-reminder .nz-note-date {
+    min-width: 160px;
+}

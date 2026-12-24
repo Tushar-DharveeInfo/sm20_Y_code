@@ -557,7 +557,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           if ((!eqidDocs || eqidDocs.length === 0) && rmsContext?.loadEqid) {
             eqidDocs = (await rmsContext.loadEqid()) ?? [];
           }
-          activeTicketsForRefresh = await loadFullTickets(firestore);
+          activeTicketsForRefresh = await loadFullTickets(firestore, true, uniqueBusinesses);
+          smDataContext.updateDataset?.('tickets', activeTicketsForRefresh);
           rmsResult = FnFilterRmsEqidTree(
             uniqueBusinesses,
             eqidDocs,
@@ -580,7 +581,8 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
           );
         } else {
           // Step 1: First load tickets (fresh from store / firestore)
-          activeTicketsForRefresh = await loadFullTickets(firestore, false, uniqueBusinesses);
+          activeTicketsForRefresh = await loadFullTickets(firestore, true, uniqueBusinesses);
+          smDataContext.updateDataset?.('tickets', activeTicketsForRefresh);
           // Step 2: And then load tree based on tickets
           ticketResult = FnFilterTicketTree(
             uniqueBusinesses,
@@ -1544,8 +1546,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
               }
             }
 
-            // Step 1b: Load full tickets (cached or from firestore)
-            const ticketsData = await loadFullTickets(firestore, false, currentBusinesses);
+            // Step 1b: Load full tickets (fresh from firestore)
+            const ticketsData = await loadFullTickets(firestore, true, currentBusinesses);
+            smDataContext.updateDataset?.('tickets', ticketsData);
 
             if (prevFeatureIdRef.current !== currentConfigKey) {
               return;
@@ -1606,8 +1609,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
               }
             }
 
-            // Step 2: Load full tickets
-            const ticketsData = await loadFullTickets(firestore, false, currentBusinesses);
+            // Step 2: Load full tickets (fresh from firestore)
+            const ticketsData = await loadFullTickets(firestore, true, currentBusinesses);
+            smDataContext.updateDataset?.('tickets', ticketsData);
 
             if (prevFeatureIdRef.current !== currentConfigKey) {
               return;
@@ -1863,6 +1867,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     // When businessesOnly is active, never load contacts — just track expanded keys
     if (treeExplorerContainerProps.businessesOnly) {
       setDefaultExpandedKeys(expandedNodeKeys)
+      if (info.expanded) {
+        const firstChild = (info.node.children && info.node.children.length > 0)
+          ? info.node.children[0]
+          : undefined;
+        selectNode(firstChild ?? info.node, expandedNodeKeys, treeData ?? [], 'select');
+      }
       return
     }
 
@@ -1880,14 +1890,11 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             // TODO: Replace with API call to load EQIDs for this ticket
             window.alert('API call soon');
           }
-        } else if (isTicketsFeature(treeExplorerContainerProps.featureId)) {
-          const firstChild = (info.node.children && info.node.children.length > 0)
-            ? info.node.children[0]
-            : (treeData?.[0]?.children && treeData[0].children.length > 0 ? treeData[0].children[0] : undefined);
-          if (firstChild) {
-            selectNode(firstChild, expandedNodeKeys, treeData ?? [], 'select');
-          }
         }
+        const firstChild = (info.node.children && info.node.children.length > 0)
+          ? info.node.children[0]
+          : undefined;
+        selectNode(firstChild ?? info.node, expandedNodeKeys, treeData ?? [], 'select');
       }
       return
     }
@@ -1953,6 +1960,9 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         setOriginalTreeData(nextOrig);
         treeDataRef.current = nextTree;
         originalTreeDataRef.current = nextOrig;
+        selectNode(enrichedChildren[0] ?? info.node, expandedNodeKeys, nextTree, 'select');
+      } else {
+        selectNode(info.node, expandedNodeKeys, treeData ?? [], 'select');
       }
       return
     }

@@ -6,15 +6,12 @@ import { useSelectedNodeContext } from '../../../context/hooks/SelectedNodeHooks
 import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { useStatusBarContext } from '../../../context/hooks/StatusBarHooks';
+import { useCommonVariableContext } from '../../../context/hooks/CommonVariableHooks';
 import { FnLogActivity, formatActivityActor } from '../../../allcommon/basic/FnLogActivity';
 import { ActivityLogMessages } from '../../../allcommon/basic/ActivityLogMessages';
 import { Label } from '../../../basic/label/Label';
 import { YesNoFormContainer } from '../../../basic/yesnoformcontainer/YesNoFormContainer';
 import { useMfgCollections } from './MfgCollectionsService';
-import { DirtyFlagImage } from '../../../basic/dirtyflagimage/DirtyFlagImage';
-import { IImage } from '../../../allinterface/basic/IImage';
-import { Save24x24 } from '@n20a/libicon';
-import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVariable';
 import {
   addUpdateEQID,
   getEQIDDetails,
@@ -53,12 +50,13 @@ function extractAcronymFromEqid(eqid: string, mfgKeys: string[] = []): string {
   return pureEqid;
 }
 
-export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket }) => {
+export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket, featureId }) => {
   const rmsContext = useRmsContext();
   const selectedNodeContext = useSelectedNodeContext();
   const mainAppContext = useMainAppContext();
   const smDataContext = useSmDataContext();
   const statusBarContext = useStatusBarContext();
+  const commonVariableContext = useCommonVariableContext();
   const firestore = useFirestore();
 
   const [dialog, setDialog] = useState<{
@@ -76,7 +74,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
   const isSavingRef = useRef<boolean>(false);
   const latestEditFormRecordRef = useRef<Record<string, unknown>>({});
   const initialRecordRef = useRef<IEqidDoc | null>(null);
-  const [isDirty, setIsDirty] = useState<boolean>(false);
   const [loadedEqidKey, setLoadedEqidKey] = useState<string>('');
 
   const showMessageDialog = useCallback((msg: string, title = 'Information') => {
@@ -342,7 +339,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       setCurrentRecord(initialEQIDRecord);
       initialRecordRef.current = initialEQIDRecord;
       latestEditFormRecordRef.current = {};
-      setIsDirty(false);
     }
   }, [recordSyncKey, initialEQIDRecord]);
 
@@ -413,7 +409,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
   }, [mfgCollections.mfgMap, currentRecord?.Manufacturer]);
 
   const handleFormChange = useCallback(() => {
-    setIsDirty(true);
   }, []);
 
   // Updates in-memory record without triggering cloud saving loops
@@ -442,9 +437,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         const valB = String((initialRecordRef.current as any)[k] ?? '').trim();
         return valA !== valB;
       });
-      if (hasChanged) {
-        setIsDirty(true);
-      }
+      void hasChanged;
     }
   }, []);
 
@@ -498,17 +491,29 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       const spExtra = spRes as unknown as { EQID?: unknown; eqid?: unknown };
       const responseEqid = String(spExtra.EQID ?? spExtra.eqid ?? eqidKey).trim() || eqidKey;
 
-      // Update ticket with the saved EQID in Firestore, TicketsDataStore, and smDataContext
+      // Update ticket with the saved EQID and device fields in Firestore, TicketsDataStore, and smDataContext
       if (ticketId) {
         const ticketBid = String(activeTicket?.bid || targetBid || '').trim();
         const nowIso = new Date().toISOString();
-        const ticketPatch = { eqid: responseEqid, lastupdated: nowIso };
+        const resolvedEqType = String(
+          (dataToSave as any).MfgEqtype || (dataToSave as any).MfgEQType || (dataToSave as any).Eqtype || ''
+        ).trim();
+        const resolvedProdLine = String((dataToSave as any).MfgProdLine || '').trim();
+        const resolvedProdNo = String((dataToSave as any).MfgProdNo || '').trim();
+        const ticketPatch: Record<string, unknown> = {
+          eqid: responseEqid,
+          lastupdated: nowIso,
+          ...(manufacturerValue ? { mfg: manufacturerValue } : {}),
+          ...(resolvedEqType ? { eqtype: resolvedEqType, mfgeqtype: resolvedEqType } : {}),
+          ...(resolvedProdLine ? { mfgprodline: resolvedProdLine } : {}),
+          ...(resolvedProdNo ? { prodno: resolvedProdNo } : {}),
+        };
         if (ticketBid) {
           try {
             await firestore.updateDocument({
               pathSegments: ['businesses', ticketBid, 'tickets', ticketId],
               data: ticketPatch,
-              allowedKeys: ['eqid', 'lastupdated'],
+              allowedKeys: ['eqid', 'lastupdated', 'mfg', 'eqtype', 'mfgeqtype', 'mfgprodline', 'prodno'],
             });
           } catch (ticketErr) {
             console.warn('EQIDPropertiesPane: Failed to update ticket EQID in Firestore:', ticketErr);
@@ -576,7 +581,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
         businesses: smDataContext?.datasets?.businesses,
         prospects: smDataContext?.datasets?.prospects,
         contacts: smDataContext?.datasets?.contacts,
-        authSession,
+        authSession: mainAppContext?.authSession,
       });
       const message = ActivityLogMessages.rms.eqidUpdated({ actor, eqidKey });
       try {
@@ -584,7 +589,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
           bid: targetBid,
           cid: userCid,
           message,
-          createActivity: targetBid ? createActivity : undefined,
+          createActivity: targetBid && createActivity ? (activity) => createActivity(activity as any) : undefined,
           createActivityLog: mainAppContext?.createActivityLog,
           updateDataset: smDataContext?.updateDataset,
           currentActivities: smDataContext?.datasets?.activities,
@@ -596,7 +601,12 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
       setCurrentRecord(dataToSave as unknown as IEqidDoc);
       initialRecordRef.current = dataToSave as unknown as IEqidDoc;
       latestEditFormRecordRef.current = {};
-      setIsDirty(false);
+      commonVariableContext?.setReloadTreeFor({
+        featureId: String(featureId || ''),
+        entId: String(targetBid || activeTicket?.bid || mfg || ''),
+        dropNodeEntId: String(targetBid || activeTicket?.bid || ''),
+        timestamp: Date.now(),
+      });
       showMessageDialog(message);
     } catch (err) {
       console.error('Failed to save EQID to cloud:', err);
@@ -625,23 +635,9 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     showMessageDialog,
     activeTicket?.NodeType,
     activeTicket?.bid,
+    featureId,
+    commonVariableContext,
   ]);
-
-  const saveImageData: IImage = useMemo(
-    () => ({
-      uniqueName: 'eqid-properties-save-icon',
-      source: (
-        <Save24x24
-          size={FnGetCssVariable('--image-size-1')}
-          fill="none"
-          strokeWidth={1}
-        />
-      ),
-      w: 'var(--image-size-2)',
-      tooltip: 'Save EQID Properties',
-    }),
-    []
-  );
 
   if (!isNewRecord && !ticketId && !targetEqid) {
     return (
@@ -660,19 +656,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
     >
       <div className="nz-sub-header">
         <Label uniqueName="eqid-properties-header" label="EQID Properties" />
-        {isDirty && (
-          <div className="nz-save-button">
-            <DirtyFlagImage
-              uniqueName="eqid-properties-save-icon"
-              isDirty={isDirty}
-              bgColor="#FFFF99"
-              image={saveImageData}
-              w="var(--node_height)"
-              h="var(--node_height)"
-              handleMouse={handleSaveEQID}
-            />
-          </div>
-        )}
       </div>
 
       {activeMfgName && (
@@ -720,28 +703,6 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket 
             void handleSaveEQID();
           }}
         />
-      )}
-
-      {isDirty && (
-        <div style={{ padding: '6px 12px', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', backgroundColor: '#fff' }}>
-          <button
-            type="button"
-            className="nz-primary-button"
-            onClick={handleSaveEQID}
-            style={{
-              padding: '4px 14px',
-              backgroundColor: '#1e40af',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '3px',
-              cursor: 'pointer',
-              fontSize: '11px',
-              fontWeight: 600,
-            }}
-          >
-            Save EQID
-          </button>
-        </div>
       )}
 
       <YesNoFormContainer

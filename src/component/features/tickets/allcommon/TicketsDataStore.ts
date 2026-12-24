@@ -172,37 +172,32 @@ export function removeTicketFromStore(ticketId: string): ITicketDoc[] {
     return cachedFullTickets;
 }
 
+const generateUUID = (): number => {
+    return Math.floor(10000 + Math.random() * 90000);
+};
+
 /**
- * Generates a unique cloned ticket ID based on the original ticket ID and existing tickets.
+ * Generates a unique cloned ticket ID by appending `_${generateUUID()}` to the original ticket ID.
+ * If the generated number already exists in the tickets data, generates another number by calling generateUUID().
  */
 export function generateClonedTicketId(originalId: string, existingTickets: ITicketDoc[]): string {
-    const existingIds = new Set(
-        existingTickets.map((t) => String(t.ticketid || (t as any).id || '').trim().toLowerCase())
+    const existingIds = Array.from(
+        new Set(
+            existingTickets
+                .map((t) => String(t.ticketid || (t as any).id || '').trim().toLowerCase())
+                .filter(Boolean)
+        )
     );
+    const existingIdSet = new Set(existingIds);
 
-    const match = originalId.match(/^(.*?)_(\d+)$/);
-    if (match) {
-        const prefix = match[1];
-        let maxNum = parseInt(match[2], 10);
-        for (const t of existingTickets) {
-            const tid = String(t.ticketid || (t as any).id || '').trim();
-            const m = tid.match(new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}_(\\d+)$`, 'i'));
-            if (m) {
-                const n = parseInt(m[1], 10);
-                if (n > maxNum) maxNum = n;
-            }
-        }
-        const nextSeqId = `${prefix}_${maxNum + 1}`;
-        if (!existingIds.has(nextSeqId.toLowerCase())) {
-            return nextSeqId;
-        }
-    }
+    const isUuidUsed = (uuidStr: string, candidateLower: string): boolean =>
+        existingIdSet.has(candidateLower) || existingIds.some((id) => id.includes(uuidStr));
 
-    let counter = 1;
-    let candidate = `${originalId}_${counter}`;
-    while (existingIds.has(candidate.toLowerCase())) {
-        counter++;
-        candidate = `${originalId}_${counter}`;
+    let uuid = String(generateUUID());
+    let candidate = `${originalId}_${uuid}`;
+    while (isUuidUsed(uuid, candidate.toLowerCase())) {
+        uuid = String(generateUUID());
+        candidate = `${originalId}_${uuid}`;
     }
     return candidate;
 }

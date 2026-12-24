@@ -12,6 +12,12 @@ import { FnFormatTicketDate } from '../../../shared/allcommon/tree/FnFormatTicke
 import { useSmDataContext } from '../../../shared/context/hooks/SmDataHooks';
 import { useRmsContext } from '../../../shared/context/hooks/RmsHooks';
 import { updateTicketInStore } from './TicketsDataStore';
+import {
+    REQUEST_SUPPORT_HIDDEN_FIELDS,
+    TICKET_TYPE_OPTIONS,
+    extractControlString,
+    isRequestSupportTicketType,
+} from './TicketFormHelpers';
 import './TicketDetailPane.css';
 
 interface ITicketDetailPane {
@@ -32,6 +38,7 @@ type ITicketDetailField = {
     displayGroupControl?: string;
     formatAsDate?: boolean;
     editable?: boolean;
+    options?: Array<{ label: string; value: string }>;
     getValue?: (
         ticket: ITicketDoc,
         lookups: { businessName: string; contactName: string; email: string; eqidData?: Record<string, unknown> }
@@ -41,7 +48,7 @@ type ITicketDetailField = {
 const TICKET_FIELD_DEFS: ITicketDetailField[] = [
     { ticketKey: 'ticketid', formName: 'Ticket', label: 'Ticket', displayControl: DisplayControlEnums.TextControl, sortOrder: 1, getValue: (t) => t.ticketid },
     { ticketKey: 'status', formName: 'Status', label: 'Status', displayControl: DisplayControlEnums.TextControl, sortOrder: 2, getValue: (t) => t.status },
-    { ticketKey: 'tickettype', formName: 'TicketType', label: 'Ticket Type', displayControl: DisplayControlEnums.TextControl, sortOrder: 3, getValue: (t) => t.tickettype },
+    { ticketKey: 'tickettype', formName: 'TicketType', label: 'Ticket Type', displayControl: DisplayControlEnums.ComboBoxControl, sortOrder: 3, editable: true, options: TICKET_TYPE_OPTIONS, getValue: (t) => t.tickettype },
     { ticketKey: 'bid', formName: 'Business', label: 'Business', displayControl: DisplayControlEnums.TextControl, sortOrder: 4, getValue: (t, lookups) => lookups.businessName || t.bid },
     { ticketKey: 'cid', formName: 'Contact', label: 'Contact', displayControl: DisplayControlEnums.TextControl, sortOrder: 5, getValue: (t, lookups) => lookups.contactName || t.cid },
     { formName: 'Email', label: 'Email', displayControl: DisplayControlEnums.TextControl, sortOrder: 6, getValue: (_t, lookups) => lookups.email },
@@ -107,46 +114,49 @@ function toProfileValue(field: ITicketDetailField, value: unknown): string {
     return value == null ? '' : String(value);
 }
 
-function buildTicketControls(isReadOnly: boolean): IControl[] {
-    return TICKET_FIELD_DEFS.map((field) => {
-        const isEditable = !isReadOnly && Boolean(field.editable);
-        const displayControl = isEditable
-            ? field.displayControl
-            : field.displayControl === DisplayControlEnums.TextareaControl
-                ? DisplayControlEnums.TextareaControl
-                : DisplayControlEnums.TextControl;
-        return {
-            CanChange: isEditable ? 1 : 0,
-            IsRequired: 0,
-            GroupName: field.groupName ?? 'TicketDetails',
-            GroupNameDesc: '',
-            SubGroupEntID: '',
-            SubGroupName: 'FormControl',
-            SubGroupNameDesc: '',
-            _AP: field.formName,
-            PropertyLabel: field.label,
-            NameDesc: field.label,
-            DefaultAPValue: '',
-            Value: '',
-            ValueDesc: '',
-            SortOrder: field.sortOrder,
-            MaxInstances: 0,
-            InputMask: '',
-            RegEx: '',
-            DisplayGroupControl: field.displayGroupControl ?? 'Ticket Details',
-            DisplayControl: displayControl,
-            ChangeEvent: '',
-            Secured: false,
-            IsNZ: false,
-            EntID: field.formName,
-            RecID: field.formName,
-            LastUpdated: '',
-            EntityName: 'Ticket',
-            Name: field.formName,
-            disabled: !isEditable,
-            IsReadOnly: !isEditable,
-        };
-    });
+function buildTicketControls(isReadOnly: boolean, hideEqidFields: boolean): IControl[] {
+    return TICKET_FIELD_DEFS
+        .filter((field) => !(hideEqidFields && REQUEST_SUPPORT_HIDDEN_FIELDS.has(field.formName)))
+        .map((field) => {
+            const isEditable = !isReadOnly && Boolean(field.editable);
+            const displayControl = isEditable
+                ? field.displayControl
+                : field.displayControl === DisplayControlEnums.TextareaControl
+                    ? DisplayControlEnums.TextareaControl
+                    : DisplayControlEnums.TextControl;
+            return {
+                CanChange: isEditable ? 1 : 0,
+                IsRequired: 0,
+                GroupName: field.groupName ?? 'TicketDetails',
+                GroupNameDesc: '',
+                SubGroupEntID: '',
+                SubGroupName: 'FormControl',
+                SubGroupNameDesc: '',
+                _AP: field.formName,
+                PropertyLabel: field.label,
+                NameDesc: field.label,
+                DefaultAPValue: '',
+                Value: '',
+                ValueDesc: '',
+                SortOrder: field.sortOrder,
+                MaxInstances: 0,
+                InputMask: '',
+                RegEx: '',
+                DisplayGroupControl: field.displayGroupControl ?? 'Ticket Details',
+                DisplayControl: displayControl,
+                ChangeEvent: '',
+                Secured: false,
+                IsNZ: false,
+                EntID: field.formName,
+                RecID: field.formName,
+                LastUpdated: '',
+                EntityName: 'Ticket',
+                Name: field.formName,
+                disabled: !isEditable,
+                IsReadOnly: !isEditable,
+                Options: field.options,
+            };
+        });
 }
 
 const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emptyMessage, isReadOnly, onSaveTicket }) => {
@@ -162,7 +172,11 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
         cleanTicketStatus === 'closed' ||
         cleanTicketStatus === 'completed';
     const effectiveReadOnly = isReadOnly ?? isTicketClosedOrCompleted;
-    const controls = useMemo(() => buildTicketControls(Boolean(effectiveReadOnly)), [effectiveReadOnly]);
+    const hideEqidFields = isRequestSupportTicketType(ticket?.tickettype);
+    const controls = useMemo(
+        () => buildTicketControls(Boolean(effectiveReadOnly), hideEqidFields),
+        [effectiveReadOnly, hideEqidFields]
+    );
     const [fullEqidDetails, setFullEqidDetails] = useState<{
         eqid: string;
         data: Record<string, unknown>;
@@ -210,7 +224,7 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
         return () => {
             isActive = false;
         };
-    }, [ticket?.ticketid, ticketEqid]);
+    }, [ticket?.ticketid, ticketEqid, ticket?.lastupdated]);
 
     const lookups = useMemo(() => {
         if (!ticket) {
@@ -285,6 +299,9 @@ const TicketDetailPane: React.FC<ITicketDetailPane> = ({ ticket, uniqueName, emp
         if (!ticketId) return;
 
         const updates: Partial<ITicketDoc> = {};
+        if (source.TicketType !== undefined) updates.tickettype = extractControlString(source.TicketType);
+        else if (source.tickettype !== undefined) updates.tickettype = extractControlString(source.tickettype);
+
         if (source.MoreInfo !== undefined) updates.moreinfo = String(source.MoreInfo ?? '').trim();
         else if (source.moreinfo !== undefined) updates.moreinfo = String(source.moreinfo ?? '').trim();
 

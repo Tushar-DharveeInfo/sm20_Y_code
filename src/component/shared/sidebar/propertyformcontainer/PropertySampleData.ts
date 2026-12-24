@@ -1,51 +1,17 @@
 import { FnGetUniqueBusinessTypeOptions } from "../../allcommon/sidebar/FnBuildPropertyFormDataFromSelectedNode";
-import type { IMenuItem } from "../../allinterface/menu/IMainMenu";
 import type { IDataset } from "../../allinterface/sidebar/IPropertyFormContainer";
 import type { ITreeNode } from "../../allinterface/tree/ITreeControl";
 import { DisplayControlEnums } from "../../alldefaultprops/basic/DefaultPropsFormContainer";
 
 
 
-/* Property kebab submenu (Sidebar PROPERTY.GetKebabMenu). */
-const samplePropertyKebabMenu: IMenuItem[] = []
 
-const samplePropertyKebabMenuResponse = {
-    kebabJson: JSON.stringify({
-        KebabMenu: samplePropertyKebabMenu,
-    }),
+const emptyKebabMenuResponse = {
+    kebabJson: JSON.stringify({ KebabMenu: [] }),
 };
-
-/*Property kebab submenu for Business nodes (matches EditText form table `_Business`). */
-const sampleBusinessPropertyKebabMenuResponse = {
-    kebabJson: JSON.stringify({
-        KebabMenu: [
-            {
-                ID: 1,
-                Name: "_Business",
-                Label: "Business",
-                Description: "Business properties",
-                SortOrder: 1,
-                TotalCount: 1,
-            },
-        ],
-    }),
-};
-
-/*Property kebab submenu for Contact nodes (matches EditText form table `_Contact`). */
-const sampleContactPropertyKebabMenuResponse = {
-    kebabJson: JSON.stringify({
-        KebabMenu: [
-            {
-                ID: 1,
-                Name: "_Contact",
-                Label: "Contact",
-                Description: "Contact properties",
-                SortOrder: 1,
-                TotalCount: 1,
-            },
-        ],
-    }),
-};
+const samplePropertyKebabMenuResponse = emptyKebabMenuResponse;
+const sampleBusinessPropertyKebabMenuResponse = emptyKebabMenuResponse;
+const sampleContactPropertyKebabMenuResponse = emptyKebabMenuResponse;
 
 /* Property kebab submenu for EQID. */
 const sampleEqidPropertyKebabMenuResponse = {
@@ -247,22 +213,22 @@ const buildEditTextPropertyFormFromRecord = (
             lowerKey === "dateupdated";
 
         let displayControl: string = DisplayControlEnums.EditTextControl;
-        let options: { label: string; value: string }[] | undefined = undefined;
+        let fieldOptions: { label: string; value: string }[] | undefined = undefined;
 
         if (lowerKey === "btype") {
             displayControl = DisplayControlEnums.ComboBoxControl;
-            options = options?.businessTypeOptions && options.businessTypeOptions.length > 0
+            fieldOptions = options?.businessTypeOptions && options.businessTypeOptions.length > 0
                 ? options.businessTypeOptions
                 : FnGetUniqueBusinessTypeOptions();
         } else if (lowerKey === "status") {
             displayControl = DisplayControlEnums.ComboBoxControl;
-            options = [
+            fieldOptions = [
                 { label: "Active", value: "Active" },
                 { label: "Inactive", value: "Inactive" },
             ];
         } else if (lowerKey === "contacttype" || lowerKey === "ctype") {
             displayControl = DisplayControlEnums.ComboBoxControl;
-            options = [
+            fieldOptions = [
                 { label: "Contact", value: "contact" },
                 { label: "Representative", value: "representative" },
                 { label: "Admin", value: "admin" },
@@ -301,7 +267,7 @@ const buildEditTextPropertyFormFromRecord = (
             Disabled: isReadonlyField,
             disabled: isReadonlyField,
             InputMask: "",
-            options,
+            options: fieldOptions,
             PropertyLabel: toPropertyLabel(key),
             NullNotAllowed: false,
         };

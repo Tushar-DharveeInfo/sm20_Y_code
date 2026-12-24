@@ -294,7 +294,7 @@ export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, se
         );
       }
 
-      return <EQIDPropertiesPane ticket={activeTicket} />;
+      return <EQIDPropertiesPane ticket={activeTicket} featureId={featureId} />;
     }
 
     case cleanLabel === 'notes' || cleanLabel.includes('notes'):
@@ -372,7 +372,7 @@ export const EQIDSidebarRouter: React.FC<IEQIDSidebarRouterProps> = ({ Label, se
       );
 
     default:
-      return <EQIDPropertiesPane ticket={activeTicket} />;
+      return <EQIDPropertiesPane ticket={activeTicket} featureId={featureId} />;
   }
 };
 

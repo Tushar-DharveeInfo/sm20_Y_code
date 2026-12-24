@@ -191,6 +191,7 @@ export const EqidByMfg: React.FC<IEqidByMfgProps> = (props) => {
 
             const tickets = await loadFullTickets(firestoreRef.current, forceTicketRefresh, resolvedBusinesses);
             if (reqId !== loadRequestIdRef.current) return;
+            smDataContextRef.current?.updateDataset?.('tickets', tickets);
 
             const builtTree = buildMfgBusinessTicketTree(tickets, resolvedBusinesses);
             setTreeData(builtTree);

@@ -845,11 +845,10 @@ export function mapEqidDetailsRowsToFullRecord(
         ? (rawProgress.find((p) => p && typeof p === 'object' && pickFieldCI(p as Record<string, unknown>, 'EQID')) ?? rawProgress[0])
         : parseJsonSection(rawProgress)) ?? {};
     const ownerObj = parseJsonSection(firstDetail.OwnerJson) ?? parseJsonSection(firstDetail.Owner) ?? {};
-    const urlObj = parseJsonSection(firstDetail.URLJson) ?? {};
+    const urlItems = parseUrlJsonArray(firstDetail.URLJson ?? firstDetail.URL);
 
     const merged: Record<string, unknown> = {
         ...firstDetail,
-        ...urlObj,
         ...ownerObj,
         ...progressObj,
         ...cableObj,
@@ -864,6 +863,8 @@ export function mapEqidDetailsRowsToFullRecord(
         ...dimInner,
         ...attrObj,
         ...deviceObj,
+        URL: urlItems,
+        URLJson: firstDetail.URLJson ?? urlItems,
     };
 
     const rawEntId = merged.EntID ?? merged.entid ?? '';
@@ -1086,6 +1087,9 @@ export async function addUpdateEQID(record: Record<string, unknown>): Promise<IS
     );
     const parsed = parseSpSetResult(res, 'Failed to save EQID details.');
     if (parsed.success && eqid) {
+        if (record.URL !== undefined || record.URLJson !== undefined) {
+            await setURLs(eqid, urlJson);
+        }
         cachedEqidDetails.delete(eqid.toUpperCase());
     }
     return parsed;
