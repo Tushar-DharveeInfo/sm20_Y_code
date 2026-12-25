@@ -230,6 +230,7 @@ const buildEditTextPropertyFormFromRecord = (
             displayControl = DisplayControlEnums.ComboBoxControl;
             fieldOptions = [
                 { label: "Contact", value: "contact" },
+                { label: "Primary Contact", value: "primary" },
                 { label: "Representative", value: "representative" },
                 { label: "Admin", value: "admin" },
                 { label: "Billing", value: "billing" },

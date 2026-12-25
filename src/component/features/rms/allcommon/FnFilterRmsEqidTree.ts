@@ -122,11 +122,11 @@ export async function enrichTicketNodesWithProgress(
 
         const updated: ITreeNode = prog
             ? ({
-                  ...node,
-                  DataReady: dataReady,
-                  ShapeReady: shapeReady,
-                  isReleased: released,
-              } as ITreeNode)
+                ...node,
+                DataReady: dataReady,
+                ShapeReady: shapeReady,
+                isReleased: released,
+            } as ITreeNode)
             : node;
         if (renderTitle) {
             return { ...updated, title: renderTitle(updated) };
@@ -307,18 +307,6 @@ export function FnFilterRmsEqidTree(
         )
     );
 
-    // Commented out fallback business creation so [RMS] EQID By Ticket matches [Tickets] Approved Tickets
-    // for (const bid of matchingBids) {
-    //     const norm = normalizeBidKey(bid);
-    //     if (!seenBids.has(bid) && !seenBids.has(norm)) {
-    //         seenBids.add(bid);
-    //         seenBids.add(norm);
-    //         filteredBusinesses.push({
-    //             bid,
-    //             bname: bid,
-    //         } as IBusinessDoc);
-    //     }
-    // }
 
     // 6. Helper to filter contacts for a specific business
     const filterContactsForBid = (contactsToFilter: IContactDoc[], targetBid?: string): IContactDoc[] => {

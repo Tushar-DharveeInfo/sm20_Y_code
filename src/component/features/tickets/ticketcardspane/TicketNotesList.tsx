@@ -12,6 +12,7 @@ import { FnGetCssVariable } from '../../../appcontainer/allcommon/FnGetCssVariab
 import { FnFormatDateWithAppFormat } from '../../../appcontainer/allcommon/FnFormatDateWithAppFormat';
 import type { ITicketNoteDoc, ITicketDoc } from '@n20a/libfsdb';
 import { useFileDownload } from '@n20a/libfsdb';
+import { useUploadRemoteFile } from '../../../shared/allcommon/UploadRemoteFileHooks';
 import { useStatusBarContext } from '../../../shared/context/hooks/StatusBarHooks';
 import { useMainAppContext } from '../../../shared/context/hooks/MainAppHooks';
 
@@ -64,6 +65,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
     const statusBarContext = useStatusBarContext();
     const mainAppContext = useMainAppContext();
     const { downloadSingleFile } = useFileDownload();
+    const { upload: uploadRemoteFile } = useUploadRemoteFile();
 
     const bucketName = mainAppContext.authSession?.bucketName ?? 'n20-bucket-01';
     const baseFolder = mainAppContext.authSession?.baseFolder ?? 'sm';
@@ -72,7 +74,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
         (filename: string): string => {
             if (!filename) return '';
             if (filename.includes('/')) return filename;
-            return `${bucketName}/${baseFolder}/nz-notes-error/tickets/${filename}`;
+            return `${bucketName}/${baseFolder}/smfiles/tickets/${filename}`;
         },
         [bucketName, baseFolder]
     );
@@ -198,53 +200,35 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
         setRefreshToken((v) => v + 1);
     }, []);
 
-    // Download attached file from cloud storage or fallback to local generation
+    // Download attached file from cloud storage; do not download a fallback file on error
     const handleDownloadFile = useCallback(
         async (item: ITicketNoteItem, e?: React.MouseEvent) => {
             e?.stopPropagation?.();
             const rawFileName = String(item.filename || '').trim();
-            const cleanName = getCleanFileName(rawFileName) || `note_${item.ticketid}_attachment.txt`;
+            if (!rawFileName || rawFileName.startsWith('sample-file-')) return;
+            const cleanName = getCleanFileName(rawFileName) || rawFileName;
 
             statusBarContext?.setIsLoading?.(true);
             statusBarContext?.setLoadingLabel?.('Downloading file...');
             try {
-                if (rawFileName && !rawFileName.startsWith('sample-file-')) {
-                    const storagePath = getStoragePath(rawFileName);
-                    const res = await downloadSingleFile(storagePath);
-                    if (res?.success && res?.blobUrl) {
-                        const link = document.createElement('a');
-                        link.href = res.blobUrl;
-                        link.download = cleanName;
-                        document.body.appendChild(link);
-                        link.click();
-                        document.body.removeChild(link);
-                        return;
-                    }
+                const storagePath = getStoragePath(rawFileName);
+                const res = await downloadSingleFile(storagePath);
+                if (!res?.success || !res?.blobUrl) {
+                    const errMsg = String(res?.error || res?.message || 'Failed to download file.');
+                    console.error('TicketNotesList: downloadSingleFile failed', res?.error, res?.message);
+                    statusBarContext?.setFetchError?.([errMsg]);
+                    return;
                 }
-
-                // Fallback for sample/mock files or when remote file is not on bucket
-                const fileText = `Attachment: ${cleanName}\nTicket ID: ${item.ticketid}\nDate: ${item.datecreated}\nNote: ${item.notes}`;
-                const blob = new Blob([fileText], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
-                link.href = url;
-                link.download = cleanName.includes('.') ? cleanName : `${cleanName}.txt`;
+                link.href = res.blobUrl;
+                link.download = cleanName;
                 document.body.appendChild(link);
                 link.click();
                 document.body.removeChild(link);
-                URL.revokeObjectURL(url);
             } catch (err) {
+                const errMsg = err instanceof Error ? err.message : 'Failed to download file.';
                 console.error('TicketNotesList: download error', err);
-                const fileText = `Attachment: ${cleanName}\nTicket ID: ${item.ticketid}\nDate: ${item.datecreated}\nNote: ${item.notes}`;
-                const blob = new Blob([fileText], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = cleanName.includes('.') ? cleanName : `${cleanName}.txt`;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
+                statusBarContext?.setFetchError?.([errMsg]);
             } finally {
                 statusBarContext?.setIsLoading?.(false);
                 statusBarContext?.setLoadingLabel?.('');
@@ -254,16 +238,60 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
     );
 
     const handleSendNotes = useCallback(
-        (message: INote) => {
+        async (message: INote) => {
             const noteText = message.notecontent?.trim() ?? '';
             if (!noteText || !ticketId) return;
+
+            let uploadedFileName = '';
+            const attachedData = message.notefile || message.noteaudio || message.notevideo;
+            if (attachedData) {
+                const rawName = message.notefileName
+                    || (attachedData instanceof File ? attachedData.name : 'attachment.bin');
+                const existingFileName = editingItem ? String(editingItem.filename || '').trim() : '';
+                if (existingFileName && getCleanFileName(existingFileName) === rawName) {
+                    uploadedFileName = existingFileName;
+                } else {
+                    const now = new Date();
+                    const pad = (n: number) => String(n).padStart(2, '0');
+                    const ts = `${String(now.getFullYear()).slice(-2)}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+                    const b = String(ticket?.bid ?? '').trim() || 'biz';
+                    const c = String(ticket?.cid ?? '').trim() || 'usr';
+                    uploadedFileName = `${b}-${c}-${ts}-${rawName}`;
+
+                    statusBarContext?.setIsLoading?.(true);
+                    statusBarContext?.setLoadingLabel?.('Uploading file...');
+                    try {
+                        const uploadRes = await uploadRemoteFile({
+                            source: attachedData,
+                            bucket: bucketName,
+                            baseFolder,
+                            fileName: `smfiles/tickets/${uploadedFileName}`,
+                        });
+                        if (!uploadRes?.success) {
+                            const errMsg = String(uploadRes?.error || uploadRes?.message || 'Failed to upload file.');
+                            console.error('TicketNotesList: uploadRemoteFile failed', uploadRes?.error);
+                            statusBarContext?.setFetchError?.([errMsg]);
+                            return;
+                        }
+                    } catch (err) {
+                        const errMsg = err instanceof Error ? err.message : 'Failed to upload file.';
+                        console.error('TicketNotesList: uploadRemoteFile error', err);
+                        statusBarContext?.setFetchError?.([errMsg]);
+                        return;
+                    } finally {
+                        statusBarContext?.setIsLoading?.(false);
+                        statusBarContext?.setLoadingLabel?.('');
+                    }
+                }
+            }
 
             if (editingItem) {
                 const editRecord = editingItem as unknown as Record<string, unknown>;
                 const noteId = String(editRecord.id ?? editRecord.noteid ?? editRecord._id ?? '').trim();
+                const finalFileName = uploadedFileName || (message.notefileName ? String(editingItem.filename || message.notefileName) : '');
                 const updates = {
                     notes: noteText,
-                    ...(message.notefileName ? { filename: message.notefileName } : {}),
+                    ...(finalFileName ? { filename: finalFileName } : {}),
                     monitorupdated: new Date().toISOString(),
                 } as Partial<ITicketNoteDoc>;
 
@@ -274,7 +302,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                         const nId = String(nRec.id ?? nRec.noteid ?? nRec._id ?? '').trim();
                         const isMatch = n === editingItem || (noteId && nId === noteId);
                         return isMatch
-                            ? { ...n, notes: noteText, filename: message.notefileName || n.filename }
+                            ? { ...n, notes: noteText, filename: finalFileName || n.filename }
                             : n;
                     })
                 );
@@ -292,7 +320,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                 monitorupdated: new Date().toISOString(),
                 monitor: false,
                 notes: noteText,
-                filename: message.notefileName || undefined,
+                filename: uploadedFileName || message.notefileName || undefined,
                 datecreated: new Date().toISOString(),
             } as unknown as ITicketNoteItem;
 
@@ -300,7 +328,7 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
             onAddNote?.(newDoc);
             resetEditor();
         },
-        [ticketId, ticket, editingItem, onAddNote, onUpdateNote, resetEditor]
+        [ticketId, ticket, editingItem, onAddNote, onUpdateNote, resetEditor, uploadRemoteFile, bucketName, baseFolder, statusBarContext]
     );
 
     const handleDeleteAttachment = useCallback(() => {
@@ -439,10 +467,12 @@ const TicketNotesList: React.FC<ITicketNotesListProps> = ({
                                                 <div
                                                     className="nz-info-image"
                                                     style={{ cursor: 'pointer' }}
+                                                    onMouseDown={(e) => {
+                                                        e.stopPropagation();
+                                                    }}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
                                                         void handleDownloadFile(item, e);
-                                                        handleSelectCardToEdit(item);
                                                     }}
                                                 >
                                                     <Image

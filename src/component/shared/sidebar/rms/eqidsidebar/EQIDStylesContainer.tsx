@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import EQIDStyles, { type IStyleRecord } from '../rmscollection/EQIDStyles';
 import StyleRecords from '../rmscollection/Style.json';
 import { Label } from '../../../basic/label/Label';
@@ -8,7 +8,7 @@ import { useStatusBarContext } from '../../../context/hooks/StatusBarHooks';
 import { useMainAppContext } from '../../../context/hooks/MainAppHooks';
 import { useSmDataContext } from '../../../context/hooks/SmDataHooks';
 import { extractShapeStylesForEqid } from '../../../../features/rms/eqidbymfg/EqidByMfgTree';
-import { deleteShapeStyle, setShapeStyles, type IShapeStyleSpItem } from '../../../../features/rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
+import { deleteShapeStyle, getShape, setShapeStyles, type IShapeStyleSpItem } from '../../../../features/rms/reviewrmslibrary/rmsdevicelibrary/RmsDeviceLibraryApi';
 import { logActivityWithActor } from '../../../allcommon/basic/FnLogActivity';
 import { ActivityLogMessages } from '../../../allcommon/basic/ActivityLogMessages';
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
@@ -54,7 +54,56 @@ export const EQIDStylesContainer: React.FC<IEQIDStylesContainerProps> = ({
         ).trim();
     }, [propEqid, ticket, selectedNode]);
 
-    const initialStyles = useMemo(() => {
+    const [spStyles, setSpStyles] = useState<string[] | null>(null);
+
+    useEffect(() => {
+        let cancelled = false;
+        setSpStyles(null);
+
+        if (!effectiveEqid) {
+            return () => {
+                cancelled = true;
+            };
+        }
+
+        const loadShapeStyles = async () => {
+            try {
+                const rows = await getShape(effectiveEqid);
+                if (cancelled) return;
+                const mapped = Array.from(
+                    new Set(
+                        (rows ?? [])
+                            .map((row: any) => {
+                                const rawId = String(
+                                    row?.ShapeID ??
+                                    row?.shapeId ??
+                                    row?.ShapeStyle ??
+                                    row?.shapeStyle ??
+                                    row?.id ??
+                                    ''
+                                ).trim();
+                                return rawId.replace(/:'([HV])'$/, ':$1');
+                            })
+                            .filter(Boolean)
+                    )
+                );
+                setSpStyles(mapped);
+            } catch (error) {
+                if (!cancelled) {
+                    console.error('Failed to load shape styles from RMS_spGetShape:', error);
+                    setSpStyles(null);
+                }
+            }
+        };
+
+        void loadShapeStyles();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [effectiveEqid]);
+
+    const fallbackInitialStyles = useMemo(() => {
         if (!effectiveEqid) return [];
         const record = (rmsContext?.eqid ?? []).find(
             (e: any) => String(e.EQID || e.eqid || e.id || '').trim().toLowerCase() === effectiveEqid.toLowerCase()
@@ -66,6 +115,13 @@ export const EQIDStylesContainer: React.FC<IEQIDStylesContainerProps> = ({
         }
         return [`${effectiveEqid}F:H`];
     }, [effectiveEqid, rmsContext?.eqid, ticket, selectedNode]);
+
+    const initialStyles = useMemo(() => {
+        if (spStyles && spStyles.length > 0) {
+            return spStyles;
+        }
+        return fallbackInitialStyles;
+    }, [spStyles, fallbackInitialStyles]);
 
     const handleSave = async (savedStyles: string[]) => {
         if (!effectiveEqid) return;
@@ -128,6 +184,8 @@ export const EQIDStylesContainer: React.FC<IEQIDStylesContainerProps> = ({
                 updateDataset: smDataContext?.updateDataset,
                 currentActivities: smDataContext?.datasets?.activities,
             });
+
+            setSpStyles(savedStyles);
 
             if (rmsContext?.setEqid) {
                 rmsContext.setEqid((prev: any[]) => {

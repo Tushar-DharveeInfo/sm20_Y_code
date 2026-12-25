@@ -18,7 +18,7 @@ import { ActivityLogMessages } from '../../../allcommon/basic/ActivityLogMessage
 import { ITreeNode } from '../../../allinterface/tree/ITreeControl';
 import { Label } from '../../../basic/label/Label';
 import { Image } from '../../../basic/image/Image';
-import { Attach24x24, Close24x24 } from '@n20a/libicon';
+import { Attach24x24, Info24x24, Close24x24 } from '@n20a/libicon';
 import { FnGetCssVariable } from '../../../../appcontainer/allcommon/FnGetCssVariable';
 import { ISession } from '../../../context/allinterface/ISession';
 import { useTicketNotes, useFileDownload, useFileDelete } from '@n20a/libfsdb';
@@ -1060,6 +1060,7 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
                 const formattedDate = FnFormatDateWithAppFormat(item.datecreated || item.LastUpdated, true);
                 const currentUserName = item.UserName || item.noteby || item.createdby || 'Sales Exec';
                 const cleanName = getCleanFileName(item.filename || item.FileUID || '');
+                const hasFile = Boolean(item.FileUID || item.filename);
                 const tooltipText = cleanName
                   ? `Click to download ${cleanName}`
                   : 'Click to download attachment';
@@ -1111,27 +1112,47 @@ export const EQIDNotesPane: React.FC<IEQIDNotesPaneProps> = (props) => {
                       )}
                     </div>
                     <div className="nz-info-div">
-                      <div
-                        className="nz-info-image"
-                        style={{ cursor: 'pointer' }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          void handleDownloadFile(item, e);
-                        }}
-                      >
-                        <Image
-                          uniqueName={`attach-${index}`}
-                          source={
-                            <Attach24x24
-                              size={FnGetCssVariable('--image-size-1')}
-                              fill="none"
-                              strokeWidth={1}
-                            />
-                          }
-                          w="var(--image-size-2)"
-                          tooltip={tooltipText}
-                        />
-                      </div>
+                      {hasFile ? (
+                        <div
+                          className="nz-info-image"
+                          style={{ cursor: 'pointer' }}
+                          onMouseDown={(e) => {
+                            e.stopPropagation();
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleDownloadFile(item, e);
+                          }}
+                        >
+                          <Image
+                            uniqueName={`attach-${index}`}
+                            source={
+                              <Attach24x24
+                                size={FnGetCssVariable('--image-size-1')}
+                                fill="none"
+                                strokeWidth={1}
+                              />
+                            }
+                            w="var(--image-size-2)"
+                            tooltip={tooltipText}
+                          />
+                        </div>
+                      ) : (
+                        <div className="nz-info-image">
+                          <Image
+                            uniqueName={`info-${index}`}
+                            source={
+                              <Info24x24
+                                size={FnGetCssVariable('--image-size-1')}
+                                fill="none"
+                                strokeWidth={1}
+                              />
+                            }
+                            w="var(--image-size-2)"
+                            tooltip="Info"
+                          />
+                        </div>
+                      )}
                       <div className="nz-nodes-text">
                         <Label uniqueName={`notes-${index}`} label={item.notes || item.NotesMAX || item.message || ''} />
                       </div>

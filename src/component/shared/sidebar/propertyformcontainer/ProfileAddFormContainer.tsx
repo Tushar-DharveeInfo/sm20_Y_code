@@ -12,7 +12,6 @@ import { FnLogActivity, formatActivityActor, resolveActivityBname } from '../../
 import { ActivityLogMessages } from '../../allcommon/basic/ActivityLogMessages';
 import type { IBusinessDoc, IContactDoc, IProspectDoc } from '@n20a/libfsdb';
 import type { ITreeNode } from '../../allinterface/tree/ITreeControl';
-import { FnHideShowSaveIconForForm } from '../../allcommon/basic/FnHideShowSaveIconForForm';
 import './ProfileAddFormContainer.css';
 import { FnGetUniqueBusinessTypeOptions } from '../../allcommon/sidebar/FnBuildPropertyFormDataFromSelectedNode';
 import { FnGetClientExplorerAutoFilter, FnIsProspectMenuFeature } from '../../allcommon/searchfilter/FnGetClientExplorerAutoFilter';
@@ -262,55 +261,6 @@ function toBoolean(val: unknown, defaultValue: boolean = false): boolean {
     return defaultValue;
 }
 
-function generateAutoBid(existingBusinesses: Array<{ bid?: string; EntID?: string; id?: string }>): string {
-    let maxNum = 100;
-    for (const b of existingBusinesses) {
-        const idVal = b?.bid || b?.EntID || b?.id || '';
-        const match = idVal.match(/^bid_(\d+)$/i);
-        if (match) {
-            const num = parseInt(match[1], 10);
-            if (!isNaN(num) && num > maxNum) {
-                maxNum = num;
-            }
-        }
-    }
-    let candidate = `bid_${maxNum + 1}`;
-    while (existingBusinesses.some((b) => {
-        const idVal = (b.bid || b.EntID || b.id || '').toLowerCase();
-        return idVal === candidate.toLowerCase();
-    })) {
-        maxNum++;
-        candidate = `bid_${maxNum + 1}`;
-    }
-    return candidate;
-}
-
-function generateAutoCid(parentBid: string, existingContacts: Array<{ cid?: string; bid?: string; EntID?: string; id?: string }>): string {
-    const cleanBid = (parentBid || 'bid_100').trim();
-    let maxIndex = 0;
-    const prefix = `cid_${cleanBid}_`.toLowerCase();
-    for (const c of existingContacts) {
-        const cidStr = (c?.cid || c?.EntID || c?.id || '').trim();
-        if (cidStr.toLowerCase().startsWith(prefix)) {
-            const suffix = cidStr.slice(prefix.length);
-            const num = parseInt(suffix, 10);
-            if (!isNaN(num) && num > maxIndex) {
-                maxIndex = num;
-            }
-        }
-    }
-    let nextIndex = maxIndex + 1;
-    let candidate = `cid_${cleanBid}_${nextIndex}`;
-    while (existingContacts.some((c) => {
-        const cidStr = (c.cid || c.EntID || c.id || '').toLowerCase();
-        return cidStr === candidate.toLowerCase();
-    })) {
-        nextIndex++;
-        candidate = `cid_${cleanBid}_${nextIndex}`;
-    }
-    return candidate;
-}
-
 function makeControl(partial: {
     name: string;
     label: string;
@@ -443,11 +393,8 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         if (nodeBid) {
             return String(nodeBid);
         }
-        if (availableBusinesses.length > 0) {
-            return availableBusinesses[0].value;
-        }
-        return 'bid_100';
-    }, [props.selectedNode, availableBusinesses]);
+        return '';
+    }, [props.selectedNode]);
 
     // Find existing business when updating
     const selectedBusiness = useMemo((): IBusinessDoc | undefined => {
@@ -487,6 +434,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
 
     // Form changed state to control Save button visibility (starts false, set true on user edit)
     const [isFormChanged, setIsFormChanged] = useState<boolean>(false);
+    const [formVersion, setFormVersion] = useState<number>(0);
     const [errorPopup, setErrorPopup] = useState<{ isOpen: boolean; message: string }>({
         isOpen: false,
         message: '',
@@ -494,7 +442,6 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
 
     useEffect(() => {
         setIsFormChanged(false);
-        FnHideShowSaveIconForForm('hide');
     }, [mode, isUpdate, props.selectedNode]);
 
     // Selected parent business for contact
@@ -510,22 +457,20 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         }
     }, [isUpdate, defaultParentBid]);
 
-    // Entity IDs
+    // Entity IDs (only populated in update mode; add mode IDs come from createTenant / createUser)
     const [businessId, setBusinessId] = useState<string>(() => {
         if (isUpdate && selectedBusiness?.bid) return selectedBusiness.bid;
-        if (!isUpdate) return generateAutoBid(activeSourceBusinesses);
         return '';
     });
 
     const [contactId, setContactId] = useState<string>(() => {
         if (isUpdate && selectedContact?.cid) return selectedContact.cid;
-        if (!isUpdate) return generateAutoCid(defaultParentBid, smDataContext.datasets?.contacts ?? []);
         return '';
     });
 
     // Draft values store
     const businessValuesRef = useRef<Record<string, unknown>>({
-        bid: isUpdate ? businessId : (businessId || generateAutoBid(smDataContext.datasets?.businesses ?? [])),
+        bid: isUpdate ? businessId : '',
         bname: '',
         btype: defaultBusinessType,
         status: 'Active',
@@ -554,7 +499,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
     });
 
     const contactValuesRef = useRef<Record<string, unknown>>({
-        cid: isUpdate ? contactId : (contactId || generateAutoCid(selectedParentBid || defaultParentBid, smDataContext.datasets?.contacts ?? [])),
+        cid: isUpdate ? contactId : '',
         bid: defaultParentBid,
         cname: '',
         contacttype: 'contact',
@@ -574,7 +519,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         monitorupdated: todayIsoDate(),
     });
 
-    // Populate existing business data in update mode, or auto-generate bid in add mode
+    // Populate existing business data in update mode
     useEffect(() => {
         if (isUpdate && selectedBusiness) {
             const sb = selectedBusiness as any;
@@ -606,18 +551,11 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 onpremexpirydate: formatDateValue(selectedBusiness.onpremexpirydate, ''),
             };
         } else if (!isUpdate) {
-            const autoBid = generateAutoBid(activeSourceBusinesses);
-            const currentBid = String(businessValuesRef.current.bid || businessId || '').trim();
-            const isTaken = activeSourceBusinesses.some(
-                (b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim().toLowerCase() === currentBid.toLowerCase()
-            );
-            if (!currentBid || currentBid === 'bid_101' || !currentBid.startsWith('bid_') || isTaken || businessId !== autoBid) {
-                setBusinessId(autoBid);
-                businessValuesRef.current.bid = autoBid;
-            }
+            setBusinessId('');
+            businessValuesRef.current.bid = '';
             businessValuesRef.current.btype = defaultBusinessType;
         }
-    }, [isUpdate, selectedBusiness, activeSourceBusinesses, mode, props.selectedNode, defaultBusinessType]);
+    }, [isUpdate, selectedBusiness, mode, props.selectedNode, defaultBusinessType]);
 
     // Populate existing contact data in update mode
     useEffect(() => {
@@ -649,6 +587,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 dateupdated: formatDateValue(selectedContact.dateupdated, todayIsoDate()),
                 monitorupdated: formatDateValue(selectedContact.monitorupdated, todayIsoDate()),
             };
+        } else if (!isUpdate) {
+            setContactId('');
+            contactValuesRef.current.cid = '';
         }
     }, [isUpdate, selectedContact]);
 
@@ -659,34 +600,15 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         }
     }, [isUpdate, defaultParentBid]);
 
-    // In Add mode, dynamically update auto CID when selectedParentBid or contacts change
-    useEffect(() => {
-        if (!isUpdate && selectedParentBid) {
-            const nodeChildren = (props.selectedNode?.children ?? []).map((ch) => ({
-                cid: String((ch as any).cid || ch.NodeEntID || ch.EntID || ch.key || ''),
-                bid: String((ch as any).bid || ch.parentEntID || selectedParentBid),
-                EntID: String(ch.NodeEntID || ch.EntID || ch.key || ''),
-                id: String(ch.key || ''),
-            }));
-            const autoCid = generateAutoCid(selectedParentBid, [
-                ...(smDataContext.datasets?.contacts ?? []),
-                ...nodeChildren,
-            ]);
-            setContactId(autoCid);
-            contactValuesRef.current.cid = autoCid;
-            contactValuesRef.current.bid = selectedParentBid;
-        }
-    }, [isUpdate, selectedParentBid, smDataContext.datasets?.contacts, props.selectedNode?.children]);
-
     // Hooks from libfsdb
     const firestore = useFirestore();
     const { createBusiness, updateBusiness } = useBusinesses();
     const { createProspect, updateProspect } = useProspects();
-    const { createContact, updateContact } = useContacts(selectedParentBid || 'bid_100');
+    const { createContact, updateContact } = useContacts(selectedParentBid || '');
     const { createActivity } = useActivities(
         mode === 'contact'
-            ? (selectedParentBid || defaultParentBid || 'bid_100')
-            : (businessId || defaultParentBid || 'bid_100')
+            ? (selectedParentBid || '')
+            : (businessId || '')
     );
 
     // Business Controls for SettingsLibForm
@@ -820,6 +742,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     sortOrder: 13,
                     displayControl: DisplayControlEnums.ComboBoxControl,
                     options: [
+                        { label: 'Contact', value: 'contact' },
                         { label: 'Primary Contact', value: 'primary' },
                         { label: 'Representative', value: 'representative' },
                         { label: 'Admin', value: 'admin' },
@@ -916,7 +839,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 isRequired: 1, // 1. Business required
                 options: availableBusinesses,
                 value: selectedParentBid,
-                disabled: true,
+                disabled: isUpdate || Boolean(defaultParentBid),
             }),
             makeControl({
                 name: 'cname',
@@ -962,6 +885,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 displayControl: DisplayControlEnums.ComboBoxControl,
                 options: [
                     { label: 'Contact', value: 'contact' },
+                    { label: 'Primary Contact', value: 'primary' },
                     { label: 'Representative', value: 'representative' },
                     { label: 'Admin', value: 'admin' },
                     { label: 'Billing', value: 'billing' },
@@ -1030,7 +954,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 value: String(contactValuesRef.current.zip ?? ''),
             }),
         ];
-    }, [contactId, availableBusinesses, selectedParentBid, isUpdate]);
+    }, [contactId, availableBusinesses, selectedParentBid, defaultParentBid, isUpdate]);
 
     // Initial profile strings for SettingsLibForm
     const businessProfileString = useMemo(() => {
@@ -1042,30 +966,25 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
     }, [contactId, isUpdate, selectedContact, selectedParentBid]);
 
     const checkIsBusinessValid = useCallback(() => {
-        const bid = String(businessValuesRef.current.bid ?? businessId ?? '').trim();
         const bname = String(businessValuesRef.current.bname ?? '').trim();
         const country = String(businessValuesRef.current.country ?? businessValuesRef.current.Country ?? 'United States').trim();
 
-        if (!bid || !bname) return false;
+        if (!bname) return false;
 
-        const existingBusinesses = activeSourceBusinesses;
-        if (!isUpdate) {
-            const duplicateBid = existingBusinesses.some(
-                (b) => (b.bid || (b as any).EntID || (b as any).id || '').toLowerCase() === bid.toLowerCase()
-            );
-            if (duplicateBid) return false;
+        if (isUpdate) {
+            const bid = String(businessValuesRef.current.bid ?? businessId ?? '').trim();
+            if (!bid) return false;
+            return true;
         }
 
-        if (!isUpdate) {
-            const firstContactName = String(businessValuesRef.current.first_contact_cname ?? '').trim();
-            const firstContactEmail = String(businessValuesRef.current.first_contact_email ?? '').trim();
-            const firstContactPhone = String(businessValuesRef.current.first_contact_phone ?? '').trim();
-            if (!firstContactName || !firstContactEmail || !firstContactPhone || !country) {
-                return false;
-            }
+        const firstContactName = String(businessValuesRef.current.first_contact_cname ?? '').trim();
+        const firstContactEmail = String(businessValuesRef.current.first_contact_email ?? '').trim();
+        const firstContactPhone = String(businessValuesRef.current.first_contact_phone ?? '').trim();
+        if (!firstContactName || !firstContactEmail || !firstContactPhone || !country) {
+            return false;
         }
         return true;
-    }, [businessId, isUpdate, activeSourceBusinesses]);
+    }, [businessId, isUpdate]);
 
     const checkIsContactValid = useCallback(() => {
         const parentBid = String(contactValuesRef.current.bid ?? selectedParentBid ?? '').trim();
@@ -1077,26 +996,14 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         if (!parentBid || !cname || !email || !phone || !country) {
             return false;
         }
-
-        const existingContacts = smDataContext.datasets?.contacts ?? [];
-        if (!isUpdate) {
-            const cid = String(contactValuesRef.current.cid ?? contactId ?? '').trim();
-            if (cid) {
-                const duplicateCid = existingContacts.some(
-                    (c: any) => (c.cid || c.EntID || c.id || '').toLowerCase() === cid.toLowerCase()
-                );
-                if (duplicateCid) return false;
-            }
-        }
         return true;
-    }, [contactId, isUpdate, selectedParentBid, smDataContext.datasets?.contacts]);
+    }, [selectedParentBid]);
 
     const handleBusinessValuesChangeExternal = useCallback((values: Record<string, unknown>) => {
         const extracted = extractValuesFromForm(values, businessControls);
         Object.assign(businessValuesRef.current, extracted);
         const valid = checkIsBusinessValid();
         setIsFormChanged(valid);
-        FnHideShowSaveIconForForm(valid ? 'show' : 'hide');
     }, [businessControls, checkIsBusinessValid]);
 
     const handleContactValuesChangeExternal = useCallback((values: Record<string, unknown>) => {
@@ -1113,7 +1020,6 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         }
         const valid = checkIsContactValid();
         setIsFormChanged(valid);
-        FnHideShowSaveIconForForm(valid ? 'show' : 'hide');
     }, [contactControls, checkIsContactValid]);
 
     const handleBusinessValueChange = useCallback((value: any, name: string | undefined) => {
@@ -1129,7 +1035,6 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         businessValuesRef.current[name] = normalizedValue;
         const valid = checkIsBusinessValid();
         setIsFormChanged(valid);
-        FnHideShowSaveIconForForm(valid ? 'show' : 'hide');
     }, [checkIsBusinessValid]);
 
     const handleContactValueChange = useCallback((value: any, name: string | undefined) => {
@@ -1153,19 +1058,18 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         }
         const valid = checkIsContactValid();
         setIsFormChanged(valid);
-        FnHideShowSaveIconForForm(valid ? 'show' : 'hide');
     }, [checkIsContactValid]);
 
     // Save Business (Add or Update)
-    // When a company is added, also creates the first contact in the same form with cid = bid (contacted = bid)
+    // When a company is added, also creates the first contact user/doc under the created tenant/business
     const handleSaveBusiness = useCallback(async (profileDataStr: string) => {
         const parsedData = flattenFormData(profileDataStr);
 
-        const effectiveBid = isUpdate
-            ? (businessId || String(selectedBusiness?.bid ?? ''))
-            : String(parsedData.bid ?? businessValuesRef.current.bid ?? businessId ?? '').trim();
+        let targetBid = isUpdate
+            ? (businessId || String(selectedBusiness?.bid ?? '')).trim()
+            : '';
 
-        if (!effectiveBid) {
+        if (isUpdate && !targetBid) {
             statusBarContext.setFetchError(['Business ID is required']);
             return;
         }
@@ -1174,17 +1078,6 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         if (!bname) {
             statusBarContext.setFetchError(['Company Name is required']);
             return;
-        }
-
-        const existingBusinesses = activeSourceBusinesses;
-        if (!isUpdate) {
-            const existingBid = existingBusinesses.some(
-                (b) => (b.bid || (b as any).EntID || (b as any).id || '').toLowerCase() === effectiveBid.toLowerCase()
-            );
-            if (existingBid) {
-                statusBarContext.setFetchError([`Business ID "${effectiveBid}" already exists. Please enter a unique Business ID.`]);
-                return;
-            }
         }
 
         // When adding a new company, validate required first contact fields
@@ -1223,20 +1116,19 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         const merged: Record<string, unknown> = {
             ...businessValuesRef.current,
             ...parsedData,
-            bid: effectiveBid,
             bname,
         };
 
         const rawData: Record<string, unknown> = {
-            bid: effectiveBid,
+            bid: targetBid,
             bname,
             name: bname,
-            btype: String(merged.btype ?? 'consultant'),
+            btype: String(merged.btype ?? defaultBusinessType),
             status: String(merged.status ?? 'Active'),
             verified: toBoolean(merged.verified, false),
             salesexec: String(merged.salesexec ?? '').trim(),
-            country: isUpdate ? (country || 'United States') : '',
-            state: isUpdate ? String(merged.state ?? '').trim() : '',
+            country: country || 'United States',
+            state: String(merged.state ?? '').trim(),
             daysnoticeperiod: Number(merged.daysnoticeperiod) || 0,
             mmfinyear: Number(merged.mmfinyear) || 0,
             relatedbids: merged.relatedbids
@@ -1258,63 +1150,83 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         statusBarContext.setLoadingLabel(isUpdate ? 'Updating business...' : 'Creating business...');
 
         try {
+            let updatedContacts = smDataContext.datasets?.contacts ?? [];
+
             if (isUpdate) {
                 const res = isProspect
-                    ? await updateProspect(effectiveBid, fsdbPayload as unknown as Partial<IProspectDoc>)
-                    : await updateBusiness(effectiveBid, fsdbPayload);
+                    ? await updateProspect(targetBid, fsdbPayload as unknown as Partial<IProspectDoc>)
+                    : await updateBusiness(targetBid, fsdbPayload);
                 if (res && !res.success) {
+                    const errMsg = res.error ?? (isProspect ? 'Failed to update prospect' : 'Failed to update business');
                     console.error(isProspect ? 'updateProspect error:' : 'updateBusiness error:', res.error);
-                    statusBarContext.setFetchError([res.error ?? (isProspect ? 'Failed to update prospect' : 'Failed to update business')]);
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
                 }
             } else {
-                let targetBid = effectiveBid;
-                if (!isProspect) {
-                    const clientService = createCloudRunClientService();
-                    const tenantRes = await clientService.createTenant({
-                        displayName: bname,
-                        allowPasswordSignup: true,
-                        enableEmailLinkSignin: false,
-                        enableAnonymousUser: false,
-                    });
-                    if (!tenantRes?.success) {
-                        const errMsg = extractClientIdentityError(tenantRes, 'Failed to create tenant.');
-                        console.error('createTenant error:', tenantRes?.error ?? errMsg);
-                        statusBarContext.setFetchError([errMsg]);
-                        setErrorPopup({ isOpen: true, message: errMsg });
-                        return;
-                    }
-                    targetBid = String(tenantRes.data?.tenantId || effectiveBid).trim();
-                    rawData.bid = targetBid;
-                    fsdbPayload.bid = targetBid;
+                const clientService = createCloudRunClientService();
+                const tenantRes = await clientService.createTenant({
+                    displayName: bname,
+                    allowPasswordSignup: true,
+                    enableEmailLinkSignin: false,
+                    enableAnonymousUser: false,
+                });
+                if (!tenantRes?.success) {
+                    const errMsg = extractClientIdentityError(tenantRes, 'Failed to create tenant.');
+                    console.error('createTenant error:', tenantRes?.error ?? errMsg);
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
                 }
+                targetBid = String(tenantRes.data?.tenantId || '').trim();
+                if (!targetBid) {
+                    const errMsg = 'Tenant created without a valid tenantId.';
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
+                }
+
+                rawData.bid = targetBid;
+                fsdbPayload.bid = targetBid;
 
                 const res = isProspect
                     ? await createProspect(fsdbPayload as unknown as IProspectDoc)
                     : await createBusiness(fsdbPayload as unknown as IBusinessDoc);
                 if (res && !res.success) {
+                    const errMsg = res.error ?? (isProspect ? 'Failed to create prospect' : 'Failed to create business');
                     console.error(isProspect ? 'createProspect error:' : 'createBusiness error:', res.error);
-                    statusBarContext.setFetchError([res.error ?? (isProspect ? 'Failed to create prospect' : 'Failed to create business')]);
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
                     return;
                 }
-            }
 
-            const newDoc: IBusinessDoc = {
-                ...(rawData as unknown as IBusinessDoc),
-            };
+                const userRes = await clientService.createUser(targetBid, {
+                    email: firstContactEmail,
+                    displayName: firstContactName,
+                    ...(firstContactPhone ? { phoneNumber: firstContactPhone } : {}),
+                });
+                if (!userRes?.success) {
+                    const errMsg = extractClientIdentityError(userRes, 'Failed to create primary contact user.');
+                    console.error('createUser for primary contact error:', userRes?.error ?? errMsg);
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
+                }
+                const primaryCid = String(userRes.data?.uid || '').trim();
+                if (!primaryCid) {
+                    const errMsg = 'Primary contact user created without a valid uid.';
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
+                }
 
-            let updatedContacts = smDataContext.datasets?.contacts ?? [];
-
-            // In Add Company mode, create the first contact with cid = cid_bid_uniq_1 and bid = bid
-            if (!isUpdate) {
-                const activeBid = String(rawData.bid || effectiveBid).trim();
-                const primaryCid = generateAutoCid(activeBid, smDataContext.datasets?.contacts ?? []);
                 const firstContactType = String(
                     parsedData.first_contact_type ?? businessValuesRef.current.first_contact_type ?? 'contact'
                 ).trim();
 
                 const firstContactDoc = {
-                    bid: activeBid,
-                    cid: primaryCid, // Unique primary contact ID, e.g. cid_bid_544_1
+                    bid: targetBid,
+                    cid: primaryCid,
                     cname: firstContactName,
                     email: firstContactEmail,
                     phone: firstContactPhone,
@@ -1342,7 +1254,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
 
                 try {
                     await firestore.createDocument({
-                        pathSegments: [isProspect ? 'prospects' : 'businesses', effectiveBid, 'contacts'],
+                        pathSegments: [isProspect ? 'prospects' : 'businesses', targetBid, 'contacts'],
                         docId: primaryCid,
                         data: filterAllowedFields(firstContactDoc as unknown as Record<string, unknown>, ALLOWED_CONTACT_FIELDS),
                     });
@@ -1351,10 +1263,14 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 }
 
                 updatedContacts = [
-                    ...updatedContacts.filter((c) => c.cid !== effectiveBid),
+                    ...updatedContacts.filter((c) => c.cid !== primaryCid),
                     firstContactDoc,
                 ];
             }
+
+            const newDoc: IBusinessDoc = {
+                ...(rawData as unknown as IBusinessDoc),
+            };
 
             if (smDataContext?.updateDataset) {
                 const datasetKey = isProspect ? 'prospects' : 'businesses';
@@ -1373,7 +1289,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 mainAppContext.authSession?.username ||
                 'User'
             ).trim();
-            const userBid = String(mainAppContext.authSession?.bid || effectiveBid).trim();
+            const userBid = String(mainAppContext.authSession?.bid || targetBid).trim();
             const logAction = isUpdate ? 'updated' : 'created';
             const actor = formatActivityActor(userCid, userBid, {
                 businesses: smDataContext?.datasets?.businesses,
@@ -1381,7 +1297,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 contacts: smDataContext?.datasets?.contacts,
                 authSession: mainAppContext.authSession,
             }, true);
-            const businessDisplay = resolveActivityBname(effectiveBid, {
+            const businessDisplay = resolveActivityBname(targetBid, {
                 bname: newDoc.bname,
                 businesses: smDataContext?.datasets?.businesses,
                 prospects: smDataContext?.datasets?.prospects,
@@ -1394,7 +1310,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 isProspect,
             });
             void FnLogActivity({
-                bid: effectiveBid,
+                bid: targetBid,
                 cid: userCid,
                 message: logMsg,
                 isProspect,
@@ -1405,19 +1321,15 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 currentActivities: smDataContext?.datasets?.activities,
             });
 
-            commonVariableContext.setReloadTreeFor({ featureId: props.featureId, entId: effectiveBid });
-            props.handleReloadTree?.(props.featureId, effectiveBid);
+            commonVariableContext.setReloadTreeFor({ featureId: props.featureId, entId: targetBid });
+            props.handleReloadTree?.(props.featureId, targetBid);
 
             if (!isUpdate) {
-                const nextBid = generateAutoBid([
-                    ...activeSourceBusinesses,
-                    newDoc,
-                ]);
-                setBusinessId(nextBid);
+                setBusinessId('');
                 businessValuesRef.current = {
-                    bid: nextBid,
+                    bid: '',
                     bname: '',
-                    btype: 'consultant',
+                    btype: defaultBusinessType,
                     status: 'Active',
                     verified: false,
                     salesexec: '',
@@ -1441,10 +1353,10 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     first_contact_phone: '',
                     first_contact_type: 'contact',
                 };
+                setFormVersion((v) => v + 1);
             }
 
             setIsFormChanged(false);
-            FnHideShowSaveIconForForm('hide');
             props.onClose?.();
         } catch (err) {
             console.error('Failed to save business:', err);
@@ -1453,7 +1365,7 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
             statusBarContext.setIsLoading(false);
             statusBarContext.setLoadingLabel(undefined);
         }
-    }, [businessId, isUpdate, isProspect, activeSourceBusinesses, selectedBusiness, createBusiness, updateBusiness, createProspect, updateProspect, createContact, createActivity, mainAppContext, smDataContext, statusBarContext, commonVariableContext, props]);
+    }, [businessId, isUpdate, isProspect, defaultBusinessType, activeSourceBusinesses, selectedBusiness, createBusiness, updateBusiness, createProspect, updateProspect, createActivity, firestore, mainAppContext, smDataContext, statusBarContext, commonVariableContext, props]);
 
     // Save Contact (Add or Update)
     // Enforces the 5 required fields: business, name, email, phone, country
@@ -1489,23 +1401,10 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
         }
 
         let effectiveCid = isUpdate
-            ? (contactId || String(selectedContact?.cid ?? ''))
-            : String(parsedData.cid ?? contactValuesRef.current.cid ?? contactId ?? '').trim();
+            ? (contactId || String(selectedContact?.cid ?? '')).trim()
+            : '';
 
-        if (!isUpdate) {
-            const nodeChildren = (props.selectedNode?.children ?? []).map((ch) => ({
-                cid: String((ch as any).cid || ch.NodeEntID || ch.EntID || ch.key || ''),
-                bid: String((ch as any).bid || ch.parentEntID || parentBid),
-                EntID: String(ch.NodeEntID || ch.EntID || ch.key || ''),
-                id: String(ch.key || ''),
-            }));
-            effectiveCid = generateAutoCid(parentBid, [
-                ...(smDataContext.datasets?.contacts ?? []),
-                ...nodeChildren,
-            ]);
-        }
-
-        if (!effectiveCid) {
+        if (isUpdate && !effectiveCid) {
             statusBarContext.setFetchError(['Contact ID is required']);
             return;
         }
@@ -1582,6 +1481,28 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                         return;
                     }
                 } else {
+                    const clientService = createCloudRunClientService();
+                    const userRes = await clientService.createUser(parentBid, {
+                        email,
+                        displayName: cname,
+                        ...(phone ? { phoneNumber: phone } : {}),
+                    });
+                    if (!userRes?.success) {
+                        const errMsg = extractClientIdentityError(userRes, 'Failed to create user.');
+                        console.error('createUser error:', userRes?.error ?? errMsg);
+                        statusBarContext.setFetchError([errMsg]);
+                        setErrorPopup({ isOpen: true, message: errMsg });
+                        return;
+                    }
+                    effectiveCid = String(userRes.data?.uid || '').trim();
+                    if (!effectiveCid) {
+                        const errMsg = 'User created without a valid uid.';
+                        statusBarContext.setFetchError([errMsg]);
+                        setErrorPopup({ isOpen: true, message: errMsg });
+                        return;
+                    }
+                    rawData.cid = effectiveCid;
+                    fsdbPayload.cid = effectiveCid;
                     const res = await firestore.createDocument({
                         pathSegments: ['prospects', parentBid, 'contacts'],
                         docId: effectiveCid,
@@ -1614,11 +1535,23 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     setErrorPopup({ isOpen: true, message: errMsg });
                     return;
                 }
-                const resolvedCid = String(userRes.data?.uid || effectiveCid).trim();
-                rawData.cid = resolvedCid;
-                fsdbPayload.cid = resolvedCid;
+                effectiveCid = String(userRes.data?.uid || '').trim();
+                if (!effectiveCid) {
+                    const errMsg = 'User created without a valid uid.';
+                    statusBarContext.setFetchError([errMsg]);
+                    setErrorPopup({ isOpen: true, message: errMsg });
+                    return;
+                }
+                rawData.cid = effectiveCid;
+                fsdbPayload.cid = effectiveCid;
 
-                const res = await createContact(fsdbPayload as unknown as IContactDoc);
+                const res = parentBid === selectedParentBid
+                    ? await createContact(fsdbPayload as unknown as IContactDoc)
+                    : await firestore.createDocument({
+                        pathSegments: ['businesses', parentBid, 'contacts'],
+                        docId: effectiveCid,
+                        data: fsdbPayload,
+                    });
                 if (!res || !res.success) {
                     console.error('createContact error:', res?.error);
                     statusBarContext.setFetchError([res?.error ?? 'Failed to create contact']);
@@ -1693,13 +1626,9 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
             props.handleReloadTree?.(props.featureId, effectiveCid);
 
             if (!isUpdate) {
-                const nextCid = generateAutoCid(parentBid, [
-                    ...(smDataContext.datasets?.contacts ?? []),
-                    newDoc,
-                ]);
-                setContactId(nextCid);
+                setContactId('');
                 contactValuesRef.current = {
-                    cid: nextCid,
+                    cid: '',
                     bid: parentBid,
                     cname: '',
                     contacttype: 'contact',
@@ -1718,10 +1647,10 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                     dateupdated: todayIsoDate(),
                     monitorupdated: todayIsoDate(),
                 };
+                setFormVersion((v) => v + 1);
             }
 
             setIsFormChanged(false);
-            FnHideShowSaveIconForForm('hide');
             props.onClose?.();
         } catch (err) {
             console.error('Failed to save contact:', err);
@@ -1730,14 +1659,14 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
             statusBarContext.setIsLoading(false);
             statusBarContext.setLoadingLabel(undefined);
         }
-    }, [contactId, selectedParentBid, isUpdate, selectedContact, createContact, updateContact, createActivity, mainAppContext, smDataContext, statusBarContext, commonVariableContext, props]);
+    }, [contactId, selectedParentBid, isUpdate, isProspect, selectedContact, createContact, updateContact, createActivity, firestore, mainAppContext, smDataContext, statusBarContext, commonVariableContext, props]);
 
     return (
         <div className="nz-profile-add-container">
             {mode === 'business' ? (
                 <SettingsLibForm
-                    key={`profile-${isUpdate ? `update-${businessId}` : 'add-business'}`}
-                    uniqueName={`${props.uniqueName || 'profile-add'}-business-form`}
+                    key={`profile-${isUpdate ? `update-${businessId}` : `add-business-${formVersion}`}`}
+                    uniqueName={`${props.uniqueName || 'profile-add'}-business-${isUpdate ? 'update' : 'add'}-${formVersion}`}
                     id={isUpdate ? businessId : undefined}
                     controls={businessControls}
                     profileString={businessProfileString}
@@ -1756,8 +1685,8 @@ const ProfileAddFormContainer = (props: IProfileAddFormContainerProps) => {
                 />
             ) : (
                 <SettingsLibForm
-                    key={`profile-${isUpdate ? `update-${contactId}` : 'add-contact'}`}
-                    uniqueName={`${props.uniqueName || 'profile-add'}-contact-form`}
+                    key={`profile-${isUpdate ? `update-${contactId}` : `add-contact-${formVersion}`}`}
+                    uniqueName={`${props.uniqueName || 'profile-add'}-contact-${isUpdate ? 'update' : 'add'}-${formVersion}`}
                     id={isUpdate ? contactId : undefined}
                     controls={contactControls}
                     profileString={contactProfileString}

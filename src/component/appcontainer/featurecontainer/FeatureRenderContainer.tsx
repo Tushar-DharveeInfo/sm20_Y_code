@@ -215,6 +215,8 @@ function FeatureRenderContainer(featureRenderContainerProps: IFeatureRenderConta
         case ProspectEnums.Recent:
         case ProspectEnums.Past:
         case ProspectEnums.ReviewDeleted:
+        case SettingEnums.DeleteClient:
+        case SettingEnums.DeleteProspect:
 
             return (
                 <ErrorBoundary>

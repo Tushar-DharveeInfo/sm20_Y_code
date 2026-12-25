@@ -106,71 +106,11 @@ const handleInputMask = async (
                 if (cached) return cached;
             }
             if (inputMask.trim().toLowerCase().startsWith("reflib")) {
-                // API
-                // return new Promise((resolve) => {
-                //     axiosInterceptor(
-                //         {
-                //             url: MISC.GetLibRefList,
-                //             data: { groupName: inputMask },
-                //             disableLog: true,
-                //             setFetchData: (response: any) => {
-                //                 try {
-                //                     if (!response?.jsonString) {
-                //                         resolve(null);
-                //                         return;
-                //                     }
 
-                //                     const parsed: IRefData[] = JSON.parse(response.jsonString);
-                //                     if (parsed?.length && controlName !== DisplayControlEnums.EditTextControl && controlName !== DisplayControlEnums.ComboBoxControl && controlName !== DisplayControlEnums.ListBoxControl) {
-                //                         resolve(parsed);
-                //                     }
-                //                     else {
-                //                         resolve(normalizeValues(parsed));
-                //                     }
-
-                //                 } catch (err) {
-                //                     console.error("RefList parse failed", err);
-                //                     resolve(null);
-                //                 }
-                //             }
-                //         },
-                //         statusBarContext
-                //     );
-                // });
                 return null
             }
             else {
-                // API
-                // return new Promise((resolve) => {
-                //     axiosInterceptor(
-                //         {
-                //             url: MISC.GetRefList,
-                //             data: { groupNameCollection: inputMask },
-                //             disableLog: true,
-                //             setFetchData: (response: any) => {
-                //                 try {
-                //                     if (!response?.jsonString) {
-                //                         resolve(null);
-                //                         return;
-                //                     }
 
-                //                     const parsed: IRefData[] = JSON.parse(response.jsonString);
-                //                     if (parsed?.length && controlName !== DisplayControlEnums.EditTextControl && controlName !== DisplayControlEnums.ComboBoxControl && controlName !== DisplayControlEnums.ListBoxControl) {
-                //                         resolve(parsed);
-                //                     }
-                //                     else {
-                //                         resolve(normalizeValues(parsed));
-                //                     }
-
-                //                 } catch (err) {
-                //                     console.error("RefList parse failed", err);
-                //                     resolve(null);
-                //                 }
-                //             }
-                //         },
-                //         statusBarContext
-                //     );
-                // });
                 return null
             }
 
@@ -393,23 +333,83 @@ const FnBuildFormElementsFromControls = (
                         isRequired = true;
                     }
                     // Merge date range pairs (*_StartDate + *_EndDate) or handle PeriodControl into dateRange
-                        const isPeriodControl = col.DisplayControl === DisplayControlEnums.PeriodControl || col.DisplayControl === "DateRangeControl";
-                        if (isPeriodControl) {
-                            const rawVal = selectedProfile?.[col.Name];
-                            const rawStart = (typeof rawVal === "object" && rawVal !== null)
-                                ? (rawVal as any).startDate
-                                : (selectedProfile?.[`${col.Name}_StartDate`] ?? selectedProfile?.[`${col.Name}StartDate`] ?? col.Value);
-                            const rawEnd = (typeof rawVal === "object" && rawVal !== null)
-                                ? (rawVal as any).endDate
-                                : (selectedProfile?.[`${col.Name}_EndDate`] ?? selectedProfile?.[`${col.Name}EndDate`]);
+                    const isPeriodControl = col.DisplayControl === DisplayControlEnums.PeriodControl || col.DisplayControl === "DateRangeControl";
+                    if (isPeriodControl) {
+                        const rawVal = selectedProfile?.[col.Name];
+                        const rawStart = (typeof rawVal === "object" && rawVal !== null)
+                            ? (rawVal as any).startDate
+                            : (selectedProfile?.[`${col.Name}_StartDate`] ?? selectedProfile?.[`${col.Name}StartDate`] ?? col.Value);
+                        const rawEnd = (typeof rawVal === "object" && rawVal !== null)
+                            ? (rawVal as any).endDate
+                            : (selectedProfile?.[`${col.Name}_EndDate`] ?? selectedProfile?.[`${col.Name}EndDate`]);
+
+                        const startValue = rawStart ? FnFormatDateWithAppFormat(String(rawStart), false) : undefined;
+                        const endValue = rawEnd ? FnFormatDateWithAppFormat(String(rawEnd), false) : undefined;
+
+                        return {
+                            key: `${groupName ?? "default"}_${col.Name}_dateRange_${index}`,
+                            field: col.Name,
+                            label: col.PropertyLabel || col.Name,
+                            startLabel: "Start Date",
+                            endLabel: "End Date",
+                            datatype: '',
+                            defaultvalue: (startValue || endValue) ? { startDate: startValue ?? '', endDate: endValue ?? '' } : undefined,
+                            displaycontrol: isDisabled ? 'text' : measurementUnit?.toLowerCase() === "europe" ? 'europeanDateRange' : 'dateRange',
+                            required: col.IsRequired ? true : false,
+                            disabled: isDisabled,
+                            displayunit: displayUnit,
+                            max: col.MaxDate || undefined,
+                            onChangedValue: isReadOnlyControl ? undefined : handleChangedControlValue
+                        };
+                    }
+
+                    const isGenericStartOrEnd = col.Name === "StartDate" || col.Name === "EndDate";
+                    const isPrefixedStart = col.Name.endsWith("_StartDate") || col.Name.endsWith("StartDate");
+                    const isPrefixedEnd = col.Name.endsWith("_EndDate") || col.Name.endsWith("EndDate");
+
+                    if (
+                        (isGenericStartOrEnd || isPrefixedStart || isPrefixedEnd) &&
+                        col.DisplayControl === DisplayControlEnums.DateControl
+                    ) {
+                        const prefix = isGenericStartOrEnd
+                            ? ""
+                            : col.Name.replace(/_?(?:StartDate|EndDate)$/, "");
+
+                        const isEnd = isGenericStartOrEnd ? col.Name === "EndDate" : isPrefixedEnd;
+                        const isStart = isGenericStartOrEnd ? col.Name === "StartDate" : isPrefixedStart;
+
+                        if (isEnd && (prefix === "" ? isDateRangeCreated : mergedDateRangePrefixes.has(prefix))) {
+                            return null; // skip EndDate since it is already merged
+                        }
+
+                        if (isStart) {
+                            if (prefix === "") {
+                                isDateRangeCreated = true;
+                            } else {
+                                mergedDateRangePrefixes.add(prefix);
+                            }
+
+                            const startKey = prefix ? `${prefix}_StartDate` : "StartDate";
+                            const altStartKey = prefix ? `${prefix}StartDate` : "startDate";
+                            const endKey = prefix ? `${prefix}_EndDate` : "EndDate";
+                            const altEndKey = prefix ? `${prefix}EndDate` : "endDate";
+
+                            const rawStart = selectedProfile?.[startKey] ?? selectedProfile?.[altStartKey] ?? (prefix && typeof selectedProfile?.[prefix] === "object" ? (selectedProfile[prefix] as any)?.startDate : undefined) ?? col.Value;
+                            const rawEnd = selectedProfile?.[endKey] ?? selectedProfile?.[altEndKey] ?? (prefix && typeof selectedProfile?.[prefix] === "object" ? (selectedProfile[prefix] as any)?.endDate : undefined);
 
                             const startValue = rawStart ? FnFormatDateWithAppFormat(String(rawStart), false) : undefined;
                             const endValue = rawEnd ? FnFormatDateWithAppFormat(String(rawEnd), false) : undefined;
 
+                            const rangeLabel = (col.PropertyLabel && !['start date', 'startdate', 'start_date'].includes(col.PropertyLabel.toLowerCase()))
+                                ? col.PropertyLabel
+                                : (prefix || "Period");
+
+                            const fieldName = prefix || "dateRange";
+
                             return {
-                                key: `${groupName ?? "default"}_${col.Name}_dateRange_${index}`,
-                                field: col.Name,
-                                label: col.PropertyLabel || col.Name,
+                                key: `${groupName ?? "default"}_${fieldName}_dateRange_${index}`,
+                                field: fieldName,
+                                label: rangeLabel,
                                 startLabel: "Start Date",
                                 endLabel: "End Date",
                                 datatype: '',
@@ -422,67 +422,7 @@ const FnBuildFormElementsFromControls = (
                                 onChangedValue: isReadOnlyControl ? undefined : handleChangedControlValue
                             };
                         }
-
-                        const isGenericStartOrEnd = col.Name === "StartDate" || col.Name === "EndDate";
-                        const isPrefixedStart = col.Name.endsWith("_StartDate") || col.Name.endsWith("StartDate");
-                        const isPrefixedEnd = col.Name.endsWith("_EndDate") || col.Name.endsWith("EndDate");
-
-                        if (
-                            (isGenericStartOrEnd || isPrefixedStart || isPrefixedEnd) &&
-                            col.DisplayControl === DisplayControlEnums.DateControl
-                        ) {
-                            const prefix = isGenericStartOrEnd
-                                ? ""
-                                : col.Name.replace(/_?(?:StartDate|EndDate)$/, "");
-
-                            const isEnd = isGenericStartOrEnd ? col.Name === "EndDate" : isPrefixedEnd;
-                            const isStart = isGenericStartOrEnd ? col.Name === "StartDate" : isPrefixedStart;
-
-                            if (isEnd && (prefix === "" ? isDateRangeCreated : mergedDateRangePrefixes.has(prefix))) {
-                                return null; // skip EndDate since it is already merged
-                            }
-
-                            if (isStart) {
-                                if (prefix === "") {
-                                    isDateRangeCreated = true;
-                                } else {
-                                    mergedDateRangePrefixes.add(prefix);
-                                }
-
-                                const startKey = prefix ? `${prefix}_StartDate` : "StartDate";
-                                const altStartKey = prefix ? `${prefix}StartDate` : "startDate";
-                                const endKey = prefix ? `${prefix}_EndDate` : "EndDate";
-                                const altEndKey = prefix ? `${prefix}EndDate` : "endDate";
-
-                                const rawStart = selectedProfile?.[startKey] ?? selectedProfile?.[altStartKey] ?? (prefix && typeof selectedProfile?.[prefix] === "object" ? (selectedProfile[prefix] as any)?.startDate : undefined) ?? col.Value;
-                                const rawEnd = selectedProfile?.[endKey] ?? selectedProfile?.[altEndKey] ?? (prefix && typeof selectedProfile?.[prefix] === "object" ? (selectedProfile[prefix] as any)?.endDate : undefined);
-
-                                const startValue = rawStart ? FnFormatDateWithAppFormat(String(rawStart), false) : undefined;
-                                const endValue = rawEnd ? FnFormatDateWithAppFormat(String(rawEnd), false) : undefined;
-
-                                const rangeLabel = (col.PropertyLabel && !['start date', 'startdate', 'start_date'].includes(col.PropertyLabel.toLowerCase()))
-                                    ? col.PropertyLabel
-                                    : (prefix || "Period");
-
-                                const fieldName = prefix || "dateRange";
-
-                                return {
-                                    key: `${groupName ?? "default"}_${fieldName}_dateRange_${index}`,
-                                    field: fieldName,
-                                    label: rangeLabel,
-                                    startLabel: "Start Date",
-                                    endLabel: "End Date",
-                                    datatype: '',
-                                    defaultvalue: (startValue || endValue) ? { startDate: startValue ?? '', endDate: endValue ?? '' } : undefined,
-                                    displaycontrol: isDisabled ? 'text' : measurementUnit?.toLowerCase() === "europe" ? 'europeanDateRange' : 'dateRange',
-                                    required: col.IsRequired ? true : false,
-                                    disabled: isDisabled,
-                                    displayunit: displayUnit,
-                                    max: col.MaxDate || undefined,
-                                    onChangedValue: isReadOnlyControl ? undefined : handleChangedControlValue
-                                };
-                            }
-                        }
+                    }
 
                     return {
                         key: `${groupName ?? "default"}_${col.Name}_${index}_${Array.isArray(col.Options) ? col.Options.length : 0}_${optionsData?.length ?? 0}`,

@@ -11,7 +11,7 @@ import { useCommonVariableContext } from '../../shared/context/hooks/CommonVaria
 import { useSelectedNodeContext } from '../../shared/context/hooks/SelectedNodeHooks'
 import { useSessionContext } from '../../shared/context/hooks/SessionHooks'
 import { useStatusBarContext } from '../../shared/context/hooks/StatusBarHooks'
-import { useFirestore, transferToClient, transferToProspect, type ITransferBidResult } from '@n20a/libfsdb'
+import { useFirestore, useBusinesses, useContacts, useProspects, transferToClient, transferToProspect, type ITransferBidResult } from '@n20a/libfsdb'
 import { type IAxiosInterceptorDeps } from '@n20a/libaxios'
 import { getFirebaseServices } from '@n20a/libauth'
 import { createCloudRunClientService, extractClientIdentityError } from '../../shared/allcommon/basic/FnClientIdentityService'
@@ -88,6 +88,9 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         contactList?: any[];
         targetNode: ITreeNode;
     } | null>(null);
+    const { deleteBusiness } = useBusinesses();
+    const { deleteProspect } = useProspects();
+    const { deleteContact } = useContacts(pendingPermanentDelete?.bid || '');
     // The feature-change effect that used to pick the explorer is commented out, so the BUSINESSTREE tree is always rendered.
     const [explorerToRender, setExplorerToRender] = useState<"BUSINESSTREE" | "NONE" | "MCS" | "SAASINSTANCE" | "CLIENTIDENTITY">("BUSINESSTREE");
     const [treeData, setTreeData] = useState<ITreeNode[]>();
@@ -262,16 +265,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 return info;
             });
         }
-        // Open sidebar on a user click, not on the tree's first auto-select.
-        // const isAutoSelection =
-        //     info.event === "auto-select"
-        //     || info.event === "found-select"
-        //     || info.event === "auto-select-expand";
-        // if (!isAutoSelection && (hasSidebarQa || isShowSidebar)) {
-        //     setIsShowSidebar(false);
-        //     setIsSidebar('SidebarOpen');
-        //     
-        // }
+
         if (info.event === "select" || info.nativeEvent) {
             setManuallyNodeSelected(true);
         }
@@ -623,6 +617,25 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 }
             }
 
+            // Keep selected node state in sync so Sidebar / PropertyFormContainer updates immediately
+            const updatedNode: ITreeNode = { ...targetNode };
+            const currentSelected = selectedNodeInfo?.node ?? selectedNodeContext.selectedNodeExplorer ?? selectedNodeContext.selectedNode;
+            const isSameSelectedNode = Boolean(
+                currentSelected &&
+                (
+                    (currentSelected.key && updatedNode.key && String(currentSelected.key) === String(updatedNode.key)) ||
+                    (isContact && cid && String(currentSelected.cid || currentSelected.NodeEntID || '').toLowerCase() === cid.toLowerCase()) ||
+                    (!isContact && String(currentSelected.bid || currentSelected.NodeEntID || '').toLowerCase() === String(updatedNode.bid || updatedNode.NodeEntID || updatedNode.key || '').toLowerCase())
+                )
+            );
+            if (isSameSelectedNode) {
+                selectedNodeContext.setSelectedNodeExplorer(updatedNode);
+                selectedNodeContext.setSelectedNode(updatedNode);
+                setSelectedNodeInfo((prev) =>
+                    prev ? { ...prev, node: updatedNode, selectedNodes: [updatedNode] } : prev
+                );
+            }
+
             // Log the status change
             const nodeTypeForLog = isContact ? 'contact' : 'business';
             const bidForLog = isContact ? parentBid : String(targetNode.bid || targetNode.NodeEntID || targetNode.key);
@@ -651,6 +664,8 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         statusBarContext?.setIsLoading?.(true);
         statusBarContext?.setLoadingLabel?.('Deleting...');
 
+        const isProspectFeature = FnIsProspectMenuFeature(explorerContainerProps.featureId);
+
         try {
             if (info.type === 'contact') {
                 const cid = info.cid!;
@@ -666,22 +681,39 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     return;
                 }
 
-                // Delete from businesses/{bid}/contacts/{cid}
-                try {
-                    await firestore.deleteDocument({
-                        pathSegments: ['businesses', bid, 'contacts', cid],
-                    });
-                } catch (e) {
-                    console.warn("firestore deleteDocument contact failed:", e);
-                }
-
-                // Delete from prospect/{cid}
-                try {
-                    await firestore.deleteDocument({
-                        pathSegments: ['prospect', cid],
-                    });
-                } catch (e) {
-                    console.warn("firestore deleteDocument prospect failed:", e);
+                if (isProspectFeature) {
+                    try {
+                        let res = await firestore.deleteDocument({
+                            pathSegments: ['prospects', bid, 'contacts', cid],
+                        }).catch(() => null);
+                        if (!res || !res.success) {
+                            const qRes = await firestore.queryDocuments({
+                                pathSegments: ['prospects', bid, 'contacts'],
+                                filters: [{ field: 'cid', op: '==', value: cid }],
+                                limit: 1,
+                            }).catch(() => null);
+                            const doc = qRes?.data?.[0] as Record<string, unknown> | undefined;
+                            const realDocId = String(doc?.id ?? doc?.docId ?? doc?._id ?? '').trim();
+                            if (realDocId && realDocId !== cid) {
+                                res = await firestore.deleteDocument({
+                                    pathSegments: ['prospects', bid, 'contacts', realDocId],
+                                });
+                            }
+                        }
+                    } catch (e) {
+                        console.warn("firestore deleteDocument prospect contact failed:", e);
+                    }
+                } else {
+                    try {
+                        const delRes = await deleteContact(cid);
+                        if (delRes && !delRes.success) {
+                            await firestore.deleteDocument({
+                                pathSegments: ['businesses', bid, 'contacts', cid],
+                            }).catch(() => null);
+                        }
+                    } catch (e) {
+                        console.warn("deleteContact hook failed:", e);
+                    }
                 }
 
                 // Update local datasets in smDataContext
@@ -690,12 +722,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                         (c) => String(c.cid).toLowerCase() !== cid.toLowerCase()
                     );
                     smDataContext.updateDataset('contacts', nextContacts);
-                }
-                if (smDataContext.datasets?.prospects) {
-                    const nextProspects = smDataContext.datasets.prospects.filter(
-                        (p) => String((p as any).cid || (p as any).id || (p as any).EntID).toLowerCase() !== cid.toLowerCase()
-                    );
-                    smDataContext.updateDataset('prospects', nextProspects);
                 }
 
                 // Log the permanent delete
@@ -728,34 +754,47 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     );
                 }
 
-                // Delete all contacts for the selected business from all tables
+                // Delete all contacts for the selected business/prospect
                 for (const contact of contactsToDelete) {
                     const cid = String(contact.cid || contact.EntID || contact.id || '');
                     if (cid) {
-                        try {
-                            await firestore.deleteDocument({
-                                pathSegments: ['businesses', bid, 'contacts', cid],
-                            });
-                        } catch (e) {
-                            console.warn(`firestore deleteDocument contact ${cid} failed:`, e);
-                        }
-                        try {
-                            await firestore.deleteDocument({
-                                pathSegments: ['prospect', cid],
-                            });
-                        } catch (e) {
-                            console.warn(`firestore deleteDocument prospect ${cid} failed:`, e);
+                        if (isProspectFeature) {
+                            try {
+                                await firestore.deleteDocument({
+                                    pathSegments: ['prospects', bid, 'contacts', cid],
+                                });
+                            } catch (e) {
+                                console.warn(`firestore deleteDocument prospect contact ${cid} failed:`, e);
+                            }
+                        } else {
+                            try {
+                                await deleteContact(cid);
+                            } catch (e) {
+                                console.warn(`deleteContact hook for ${cid} failed:`, e);
+                            }
                         }
                     }
                 }
 
-                // Delete the business document businesses/{bid}
-                try {
-                    await firestore.deleteDocument({
-                        pathSegments: ['businesses', bid],
-                    });
-                } catch (e) {
-                    console.warn(`firestore deleteDocument business ${bid} failed:`, e);
+                // Delete the business / prospect document using the respective delete hook
+                if (isProspectFeature) {
+                    try {
+                        const delRes = await deleteProspect(bid);
+                        if (delRes && !delRes.success) {
+                            console.warn(`deleteProspect hook failed for ${bid}:`, delRes.error);
+                        }
+                    } catch (e) {
+                        console.warn(`deleteProspect hook failed for ${bid}:`, e);
+                    }
+                } else {
+                    try {
+                        const delRes = await deleteBusiness(bid);
+                        if (delRes && !delRes.success) {
+                            console.warn(`deleteBusiness hook failed for ${bid}:`, delRes.error);
+                        }
+                    } catch (e) {
+                        console.warn(`deleteBusiness hook failed for ${bid}:`, e);
+                    }
                 }
 
                 // Update local datasets in smDataContext
@@ -768,13 +807,14 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                     );
                     smDataContext.updateDataset('contacts', nextContacts);
                 }
-                if (smDataContext.datasets?.prospects) {
+                if (isProspectFeature && smDataContext.datasets?.prospects) {
                     const nextProspects = smDataContext.datasets.prospects.filter(
-                        (p) => !deletedCidSet.has(String((p as any).cid || (p as any).id || (p as any).EntID).toLowerCase())
+                        (p) =>
+                            String((p as any).bid || (p as any).id || (p as any).EntID || '').toLowerCase() !== bid.toLowerCase() &&
+                            !deletedCidSet.has(String((p as any).cid || (p as any).id || (p as any).EntID || '').toLowerCase())
                     );
                     smDataContext.updateDataset('prospects', nextProspects);
-                }
-                if (smDataContext.datasets?.businesses) {
+                } else if (!isProspectFeature && smDataContext.datasets?.businesses) {
                     const nextBusinesses = smDataContext.datasets.businesses.filter(
                         (b) => String(b.bid).toLowerCase() !== bid.toLowerCase()
                     );
@@ -819,190 +859,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         setPendingStatusUpdate(null);
         setPendingPermanentDelete(null);
     };
-
-    const handleSplitTicket = async (_targetNode?: ITreeNode | null) => {
-        alert("Split ticket feature is not yet implemented.");
-        // statusBarContext?.setIsLoading?.(true);
-        // statusBarContext?.setLoadingLabel?.('Splitting ticket...');
-
-        // try {
-        //     // 1. Resolve source ticket record
-        //     let baseTicket: Partial<ITicketDoc> | null =
-        //         (targetNode?.ticketRecord as ITicketDoc) ||
-        //         (targetNode?.ticket as ITicketDoc) ||
-        //         null;
-
-        //     const rawKey = String(targetNode?.key ?? targetNode?.NodeEntID ?? '').trim();
-        //     const rawTicketId = String(targetNode?.ticketid ?? targetNode?.ticketId ?? '').trim();
-        //     const cleanIdFromKey = rawKey.includes('##') ? rawKey.split('##').pop()! : rawKey;
-
-        //     if (!baseTicket && smDataContext.datasets?.tickets) {
-        //         baseTicket = smDataContext.datasets.tickets.find((t) => {
-        //             const tid = String(t.ticketid ?? '').trim().toLowerCase();
-        //             if (!tid) return false;
-        //             return (
-        //                 tid === rawTicketId.toLowerCase() ||
-        //                 tid === rawKey.toLowerCase() ||
-        //                 tid === cleanIdFromKey.toLowerCase() ||
-        //                 rawKey.toLowerCase().includes(tid)
-        //             );
-        //         }) ?? null;
-        //     }
-
-        //     // Fallback: check selectedNodeContext or active node
-        //     if (!baseTicket) {
-        //         const activeNode = (selectedNodeContext?.selectedNode || selectedNodeContext?.selectedNodeExplorer) as any;
-        //         if (activeNode?.ticketRecord) {
-        //             baseTicket = activeNode.ticketRecord;
-        //         } else if (activeNode?.ticket) {
-        //             baseTicket = activeNode.ticket;
-        //         } else if (activeNode?.ticketid && smDataContext.datasets?.tickets) {
-        //             baseTicket = smDataContext.datasets.tickets.find(
-        //                 (t) => String(t.ticketid).toLowerCase() === String(activeNode.ticketid).toLowerCase()
-        //             ) ?? null;
-        //         }
-        //     }
-
-        //     // 2. Resolve business (bid) and contact (cid)
-        //     let bid = String(
-        //         baseTicket?.bid ||
-        //         targetNode?.bid ||
-        //         targetNode?.parentEntID ||
-        //         explorerContainerProps.bid ||
-        //         smDataContext.selection?.bid ||
-        //         mainAppContext.authSession?.bid ||
-        //         ''
-        //     ).trim();
-
-        //     if (!bid || bid.toLowerCase() === 'root-businesses' || bid.toLowerCase() === 'businesses') {
-        //         const match = String(baseTicket?.ticketid || rawKey || targetNode?.cid || '').match(/bid_([a-zA-Z0-9_-]+)/i);
-        //         if (match) {
-        //             bid = `bid_${match[1]}`;
-        //         } else if (smDataContext.selection?.bid) {
-        //             bid = smDataContext.selection.bid;
-        //         }
-        //     }
-
-        //     let cid = String(
-        //         baseTicket?.cid ||
-        //         targetNode?.cid ||
-        //         explorerContainerProps.cid ||
-        //         smDataContext.selection?.cid ||
-        //         mainAppContext.authSession?.cid ||
-        //         ''
-        //     ).trim();
-
-        //     // 3. If baseTicket still not found, try Firestore query with ticket id
-        //     const lookupTicketId = rawTicketId || cleanIdFromKey;
-        //     if (!baseTicket && bid && lookupTicketId) {
-        //         try {
-        //             const docRes = await firestore.getDocument({
-        //                 pathSegments: ['businesses', bid, 'tickets', lookupTicketId],
-        //             });
-        //             if (docRes?.data) {
-        //                 baseTicket = docRes.data as ITicketDoc;
-        //             }
-        //         } catch (err) {
-        //             console.warn('firestore getDocument ticket lookup failed:', err);
-        //         }
-        //     }
-
-        //     // 4. Generate new ticket id
-        //     const origTicketId = String(baseTicket?.ticketid || lookupTicketId || '').trim();
-        //     const timestamp = Date.now();
-        //     const newTicketId = origTicketId
-        //         ? `${origTicketId}_split_${timestamp}`
-        //         : `ticket_${bid || 'gen'}_${cid || 'split'}_${timestamp}`;
-
-        //     // 5. Construct cloned ticket record
-        //     const nowIso = new Date().toISOString();
-        //     const newTicketRecord: ITicketDoc = {
-        //         bid: bid,
-        //         cid: cid,
-        //         ticketid: newTicketId,
-        //         tickettype: baseTicket?.tickettype || 'support',
-        //         subscription: baseTicket?.subscription || '',
-        //         mfg: baseTicket?.mfg || (targetNode?.mfg ?? targetNode?.Name ?? ''),
-        //         eqtype: baseTicket?.eqtype || (targetNode?.eqtype ?? ''),
-        //         prodno: baseTicket?.prodno || (targetNode?.prodno ?? targetNode?.Name ?? ''),
-        //         moreinfo: baseTicket?.moreinfo || (targetNode?.Description ?? ''),
-        //         status: baseTicket?.status || 'Received',
-        //         daterequested: nowIso,
-        //         datereleased: baseTicket?.datereleased || '',
-        //         lastupdated: nowIso,
-        //         monitorupdated: nowIso,
-        //         monitor: baseTicket?.monitor ?? false,
-        //     };
-
-        //     if (baseTicket) {
-        //         Object.assign(newTicketRecord, {
-        //             ...baseTicket,
-        //             bid: bid,
-        //             cid: cid,
-        //             ticketid: newTicketId,
-        //             daterequested: nowIso,
-        //             lastupdated: nowIso,
-        //             monitorupdated: nowIso,
-        //             id: newTicketId,
-        //         });
-        //     }
-
-        //     // 6. Save copied record to tickets table (Firestore businesses/{bid}/tickets/{newTicketId})
-        //     if (bid) {
-        //         try {
-        //             await firestore.upsertDocument({
-        //                 pathSegments: ['businesses', bid, 'tickets', newTicketId],
-        //                 data: newTicketRecord as any,
-        //             });
-        //         } catch (e) {
-        //             console.warn('firestore upsertDocument ticket split failed:', e);
-        //         }
-        //     }
-
-        //     // 7. Add copied record to local tickets dataset in smDataContext
-        //     if (smDataContext.datasets?.tickets) {
-        //         const nextTickets = [...smDataContext.datasets.tickets, newTicketRecord];
-        //         smDataContext.updateDataset('tickets', nextTickets);
-        //     }
-        //     if (smDataContext.setDatasets) {
-        //         smDataContext.setDatasets((prev) => ({
-        //             ...prev,
-        //             tickets: [...(prev.tickets ?? []), newTicketRecord],
-        //         }));
-        //     }
-
-        //     // 8. Log the activity
-        //     const activityMessage = `Ticket split: created new ticket [${newTicketId}] from [${origTicketId || 'original'}] for business: ${bid}`;
-        //     await mainAppContext.createActivityLog?.(activityMessage);
-
-        //     // 9. Trigger tree reload / update
-        //     commonVariableContext.setReloadTreeFor({
-        //         featureId: String(explorerContainerProps.featureId),
-        //         entId: newTicketId,
-        //         dropNodeEntId: bid,
-        //         timestamp: Date.now(),
-        //     });
-
-        //     explorerContainerProps.handleReloadTree?.(String(explorerContainerProps.featureId), newTicketId);
-
-        //     // 10. User notifications
-        //     const userMsg = `Ticket split successfully. New Ticket ID: ${newTicketId}`;
-        //     if (explorerContainerProps.handleShowUserMessage) {
-        //         explorerContainerProps.handleShowUserMessage(userMsg);
-        //     }
-        //     statusBarContext?.setActionLogData?.(userMsg);
-        // } catch (error) {
-        //     console.error('handleSplitTicket error:', error);
-        //     const errMsg = `Failed to split ticket: ${error instanceof Error ? error.message : String(error)}`;
-        //     if (explorerContainerProps.handleShowUserMessage) {
-        //         explorerContainerProps.handleShowUserMessage(errMsg);
-        //     }
-        // } finally {
-        //     statusBarContext?.setIsLoading?.(false);
-        //     statusBarContext?.setLoadingLabel?.(undefined);
-        // }
-    };
-
     const handleKebabMenuSelect = async (selectedItem: any, selectedNodeInfoParam?: ISelectedNodeInfo) => {
         debugger
         const payload = selectedItem?.payload ?? selectedItem;
@@ -1125,13 +981,12 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
             return;
         }
 
-        if (isSplit) {
-            await handleSplitTicket(targetNode);
-            return;
-        }
+
 
         const isSettingDeleteFeature =
-            String(explorerContainerProps.featureId) === SettingEnums.Delete
+            String(explorerContainerProps.featureId) === SettingEnums.Delete ||
+            String(explorerContainerProps.featureId) === SettingEnums.DeleteClient ||
+            String(explorerContainerProps.featureId) === SettingEnums.DeleteProspect;
         if (isSettingDeleteFeature && isDelete) {
             if (!targetNode || FnIsRootBusinessNode(targetNode)) return;
 
@@ -1267,7 +1122,6 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
         (typeof activeSelectedNode?.title === "string" ? activeSelectedNode.title : "") ||
         "";
 
-    const hasSidebarQa = Boolean(featureQAData && featureQAData.length > 0);
     const isTicketsTreeFeature =
         explorerContainerProps.featureId === TicketsEnums.RequestsReceived ||
         explorerContainerProps.featureId === TicketsEnums.ApprovedTickets;
@@ -1279,7 +1133,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
     // Business node selected -> + btn with label "Add New Contact for <selected business name>"
     // Contact node selected -> hide + button
     // Sidebar QA not found -> hide + button completely
-    const allowTreeAdd = hasSidebarQa && !isContactNode && !isRmsEqid && !isTicketsTreeFeature && !isProspectPastOrReviewDeleted;
+    const allowTreeAdd = !isContactNode && !isRmsEqid && !isTicketsTreeFeature && !isProspectPastOrReviewDeleted;
     const addLabel = isRootNode
         ? "Add New Business"
         : selectedBusinessName
@@ -1526,7 +1380,7 @@ const ExplorerContainer = (explorerContainerProps: IExplorerContainer) => {
                 }}
                 hideBackdrop={true}
             >
-                <div style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
+                <div className='nz-add-bs-popup-form' style={{ flex: 1, overflow: "hidden", display: "flex", flexDirection: "column" }}>
                     {profileAddMode && (
                         <ProfileAddFormContainer
                             uniqueName={`profile-add-popup-${explorerContainerProps.uniqueName}`}

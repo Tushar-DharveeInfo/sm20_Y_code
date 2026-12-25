@@ -358,7 +358,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     const firestore = useFirestore();
     const { updateBusiness } = useBusinesses();
     const { updateProspect } = useProspects();
-    const { updateContact, deleteContact } = useContacts(effectiveBid);
+    const { updateContact } = useContacts(effectiveBid);
     const { createActivity } = useActivities(effectiveBid);
 
     const resolveContactDocId = async (parentBid: string, contactId: string): Promise<string | null> => {
@@ -404,26 +404,6 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         return { success: false, error: 'Failed to update contact' };
     };
 
-    const deleteContactWithFallback = async (parentBid: string, contactId: string) => {
-        try {
-            const res = isProspect
-                ? await firestore.deleteDocument({
-                    pathSegments: [contactRootCollection, parentBid, 'contacts', contactId],
-                })
-                : await deleteContact(contactId);
-            if (!res || res.success) return res;
-        } catch {
-            // Fall through to docId lookup when contact document was created with an auto-generated ID
-        }
-        const realDocId = await resolveContactDocId(parentBid, contactId);
-        if (realDocId && realDocId !== contactId) {
-            return firestore.deleteDocument({
-                pathSegments: [contactRootCollection, parentBid, 'contacts', realDocId],
-            });
-        }
-        return { success: false, error: 'Failed to delete contact' };
-    };
-
     const entityType = String(
         selectedNode?.NodeEntityname ||
         selectedNode?.NodeType ||
@@ -459,6 +439,10 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     const [isDeleteContactConfirmOpen, setIsDeleteContactConfirmOpen] = useState(false);
     const [deleteContactWarningMsg, setDeleteContactWarningMsg] = useState("");
     const [isDeleteWarningOpen, setIsDeleteWarningOpen] = useState(false);
+    const [deleteSuccessPopup, setDeleteSuccessPopup] = useState<{ isOpen: boolean; message: string }>({
+        isOpen: false,
+        message: "",
+    });
 
     const handleToggleVerified = () => {
         if (!isContact) return;
@@ -477,7 +461,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
         setFormElements((prev) => {
             if (!prev?.TableSections) return prev;
-            const newSections: Record<string, any[]> = {};
+            const newSections: typeof prev.TableSections = {};
             for (const [secKey, secElements] of Object.entries(prev.TableSections)) {
                 newSections[secKey] = secElements.map((el) => {
                     const fieldName = (el.field || "").toLowerCase();
@@ -554,7 +538,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
         statusBarContext.setLoadingLabel("Deleting contact...");
 
         try {
-            const nextStatus = "Inactive";
+            const nextStatus = "deleted";
             const nextVerified = false;
 
             const mergedRecord: Record<string, unknown> = {
@@ -574,33 +558,21 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 try {
                     const upRes = await updateContactWithFallback(parentBid, contactId, fsdbPayload);
                     if (upRes && !upRes.success) {
-                        statusBarContext.setFetchError([upRes.error ?? "Failed to update contact"]);
+                        statusBarContext.setFetchError([upRes.error ?? "Failed to delete contact"]);
                         return;
                     }
                 } catch (upErr) {
-                    console.warn("Failed to update status to Inactive before delete:", upErr);
-                    statusBarContext.setFetchError(["Failed to update contact"]);
-                    return;
-                }
-            }
-
-            if (contactId) {
-                try {
-                    const delRes = await deleteContactWithFallback(parentBid, contactId);
-                    if (delRes && !delRes.success) {
-                        statusBarContext.setFetchError([delRes.error ?? "Failed to delete contact"]);
-                        return;
-                    }
-                } catch (delErr) {
-                    console.warn("deleteContact hook failed:", delErr);
+                    console.warn("Failed to update status to deleted:", upErr);
                     statusBarContext.setFetchError(["Failed to delete contact"]);
                     return;
                 }
             }
 
             if (smDataContext?.updateDataset && smDataContext.datasets?.contacts) {
-                const nextContacts = smDataContext.datasets.contacts.filter(
-                    (c) => String(c.cid ?? "").toLowerCase() !== contactId.toLowerCase()
+                const nextContacts = smDataContext.datasets.contacts.map((c) =>
+                    String(c.cid ?? "").toLowerCase() === contactId.toLowerCase()
+                        ? ({ ...c, status: nextStatus, verified: nextVerified, monitor: nextVerified } as IContactDoc)
+                        : c
                 );
                 smDataContext.updateDataset("contacts", nextContacts);
             }
@@ -622,7 +594,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
             setFormElements((prev) => {
                 if (!prev?.TableSections) return prev;
-                const newSections: Record<string, any[]> = {};
+                const newSections: typeof prev.TableSections = {};
                 for (const [secKey, secElements] of Object.entries(prev.TableSections)) {
                     newSections[secKey] = secElements.map((el) => {
                         const fieldName = (el.field || "").toLowerCase();
@@ -673,7 +645,10 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             }
             propertyFormContainerProps.handleRefreshUpdatedRecord?.(contactId, contactName, "delete");
 
-            statusBarContext.setUserActionData(`Contact "${contactName}" deleted / status updated to Inactive.`);
+            setDeleteSuccessPopup({
+                isOpen: true,
+                message: `Contact "${contactName}" deleted successfully.`,
+            });
         } catch (err) {
             console.error("Error deleting contact:", err);
             statusBarContext.setFetchError(["Failed to delete contact"]);
@@ -1156,7 +1131,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             }
         }
 
-        let formSectionValues: Record<string, unknown> = {};
+        const formSectionValues: Record<string, unknown> = {};
         if (formData?.TableSections) {
             for (const sectionKey of Object.keys(formData.TableSections)) {
                 const sectionData = formData.TableSections[sectionKey];
@@ -1395,6 +1370,12 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                         selectedNode.btype = String(mergedRecord.btype);
                         selectedNode.Type = String(mergedRecord.btype);
                     }
+                    if (mergedRecord.address1 !== undefined) selectedNode.address1 = String(mergedRecord.address1);
+                    if (mergedRecord.address2 !== undefined) selectedNode.address2 = String(mergedRecord.address2);
+                    if (mergedRecord.city !== undefined) selectedNode.city = String(mergedRecord.city);
+                    if (mergedRecord.state !== undefined) selectedNode.state = String(mergedRecord.state);
+                    if (mergedRecord.country !== undefined) selectedNode.country = String(mergedRecord.country);
+                    if (mergedRecord.zip !== undefined) selectedNode.zip = String(mergedRecord.zip);
                 }
 
                 // 5. Update local kebabMenuData state
@@ -1516,6 +1497,12 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                         selectedNode.btype = String(mergedRecord.btype);
                         selectedNode.Type = String(mergedRecord.btype);
                     }
+                    if (mergedRecord.address1 !== undefined) selectedNode.address1 = String(mergedRecord.address1);
+                    if (mergedRecord.address2 !== undefined) selectedNode.address2 = String(mergedRecord.address2);
+                    if (mergedRecord.city !== undefined) selectedNode.city = String(mergedRecord.city);
+                    if (mergedRecord.state !== undefined) selectedNode.state = String(mergedRecord.state);
+                    if (mergedRecord.country !== undefined) selectedNode.country = String(mergedRecord.country);
+                    if (mergedRecord.zip !== undefined) selectedNode.zip = String(mergedRecord.zip);
                 }
 
                 // 5. Update local kebabMenuData state
@@ -1544,9 +1531,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     };
 
     // Saves dirty-flag property changes via add/update API with optional pg table follow-up.
-    const handleSaveProperties = (
-        _event: React.MouseEvent<HTMLDivElement>
-    ) => {
+    const handleSaveProperties = () => {
         if (autoSaveTimerRef.current) {
             clearTimeout(autoSaveTimerRef.current);
             autoSaveTimerRef.current = null;
@@ -1560,11 +1545,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
     };
 
     // Handles back button click by invoking the parent refresh callback.
-    const handleBackClick = (
-        _event?: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>,
-        _actionCode?: string,
-        _payload?: unknown
-    ): void => {
+    const handleBackClick = (): void => {
         handleRefreshUpdatedRecord?.("", "", 'back');
     };
     const handleValueChangeAddress = (address: IAddress) => {
@@ -1682,29 +1663,44 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                                 />
                                 {isContactVerified ? "Verified" : "Verify"}
                             </button>
-                            <button
-                                type="button"
-                                onClick={handleDeleteContactClick}
-                                title="Click to delete contact"
-                                style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "4px",
-                                    padding: "2px 8px",
-                                    fontSize: "12px",
-                                    fontWeight: 600,
-                                    borderRadius: "4px",
-                                    cursor: "pointer",
-                                    border: "1px solid #ef4444",
-                                    backgroundColor: "#fef2f2",
-                                    color: "#dc2626",
-                                    height: "var(--node_height, 26px)",
-                                    lineHeight: 1,
-                                }}
-                            >
-                                <Delete24x24 size={14} fill="none" strokeWidth={1.5} color="#dc2626" />
-                                Delete
-                            </button>
+                            {(() => {
+                                const contactStatusStr = String(
+                                    oldPgClassRow?.status ??
+                                    oldPgClassRow?.Status ??
+                                    selectedNode?.status ??
+                                    selectedNode?.NodeState ??
+                                    selectedNode?.Description ??
+                                    ""
+                                ).trim().toLowerCase();
+                                const isContactDeleted =
+                                    contactStatusStr === "delete" || contactStatusStr === "deleted";
+                                if (isContactDeleted) return null;
+                                return (
+                                    <button
+                                        type="button"
+                                        onClick={handleDeleteContactClick}
+                                        title="Click to delete contact"
+                                        style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            gap: "4px",
+                                            padding: "2px 8px",
+                                            fontSize: "12px",
+                                            fontWeight: 600,
+                                            borderRadius: "4px",
+                                            cursor: "pointer",
+                                            border: "1px solid #ef4444",
+                                            backgroundColor: "#fef2f2",
+                                            color: "#dc2626",
+                                            height: "var(--node_height, 26px)",
+                                            lineHeight: 1,
+                                        }}
+                                    >
+                                        <Delete24x24 size={14} fill="none" strokeWidth={1.5} color="#dc2626" />
+                                        Delete
+                                    </button>
+                                );
+                            })()}
                         </>
                     )}
                     <div style={{ width: 'var(--node_height)' }}>
@@ -1726,6 +1722,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
             <div className={'nz-prop-form-content' + (isOneToManyPgTable || isAddressFormShow ? " nz-prop-form-with-onetomany-grid" : "")} onKeyDownCapture={handleFormControlsKeyDown}
                 onKeyDown={handleFormControlsBubbleKeyDown}>
                 {renderedFormElements ? <FormElementsRenderer
+                    key={`${propertyFormContainerProps.uniqueName}-${selectedNodeKey.entId || 'none'}`}
                     formElements={renderedFormElements}
                     onValuesChange={handleValueChange}
                     embedded={isAddressFormShow ? true : false}
@@ -1733,7 +1730,7 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
 
                 {updatedAddress && isAddressFormShow ? <div style={{ margin: "6px 0px" }}>
                     <AddressForm
-                        key={"address-form"}
+                        key={`address-form-${selectedNodeKey.entId || 'none'}`}
                         initialAddress={updatedAddress}
                         onChange={handleValueChangeAddress}
                         showDerivedFields={false}
@@ -1757,6 +1754,16 @@ const PropertyFormContainer = (propertyFormContainerProps: IPropertyFormContaine
                 handleOkButtonClick={() => setIsDeleteWarningOpen(false)}
                 handleYesButtonClick={() => setIsDeleteWarningOpen(false)}
                 handleNoButtonClick={() => setIsDeleteWarningOpen(false)}
+            />
+            <YesNoFormContainer
+                uniqueName={`${propertyFormContainerProps.uniqueName}-delete-success`}
+                isOpen={deleteSuccessPopup.isOpen}
+                dialogTitle="Success"
+                message={deleteSuccessPopup.message}
+                showOkButton={true}
+                handleOkButtonClick={() => setDeleteSuccessPopup({ isOpen: false, message: "" })}
+                handleYesButtonClick={() => setDeleteSuccessPopup({ isOpen: false, message: "" })}
+                handleNoButtonClick={() => setDeleteSuccessPopup({ isOpen: false, message: "" })}
             />
         </div>
     );

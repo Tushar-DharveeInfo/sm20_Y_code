@@ -315,12 +315,15 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
 
             const isSettingDeleteFeature =
                 targetFeatureId === "920" ||
+                targetFeatureId === "922" ||
+                targetFeatureId === "924" ||
+                targetFeatureId === "925" ||
                 targetFeatureId.toLowerCase() === "delete";
 
             const matchesMenuId =
                 !targetFeatureId ||
                 itemMenuId === targetFeatureId ||
-                (isSettingDeleteFeature && itemMenuId === "920");
+                (isSettingDeleteFeature && (itemMenuId === "920" || itemMenuId === "900"));
 
             if (
                 matchesMenuId &&
@@ -544,6 +547,9 @@ const NodeMenu = (nodeMenuProps: INodeMenu) => {
 
     const isSettingDeleteFeatureForMenu =
         nodeMenuProps.featureId === "920" ||
+        nodeMenuProps.featureId === "922" ||
+        nodeMenuProps.featureId === "924" ||
+        nodeMenuProps.featureId === "925" ||
         String(nodeMenuProps.featureId ?? "").toLowerCase() === "delete";
 
     const manufacturerNodeType = String(activeNodeForMenu?.NodeType ?? "").toLowerCase();

@@ -480,11 +480,11 @@ const TreeControl = (treeControlProps: ITreeControl) => {
           ".rc-tree-node-selected"
         ) as HTMLElement | null;
 
-        const containerEl = container.querySelector(
-          ".rc-tree-list-holder-inner"
-        ) as HTMLElement | null;
+        const containerEl = (container.querySelector(
+          ".rc-tree-list-holder"
+        ) ?? container) as HTMLElement;
 
-        if (!nodeEl || !containerEl) return;
+        if (!nodeEl) return;
 
         const nodeRect = nodeEl.getBoundingClientRect();
         const containerRect = containerEl.getBoundingClientRect();

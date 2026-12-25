@@ -86,6 +86,8 @@ const FnMapBusinessesToTreeNodes = (
         if (featureTreeProps && featureId) {
             const isSettingDeleteFeature =
                 featureId === SettingEnums.Delete ||
+                featureId === SettingEnums.DeleteClient ||
+                featureId === SettingEnums.DeleteProspect ||
                 featureId === "920" ||
                 String(featureId).toLowerCase() === "delete";
             const allowKebab = (isSettingDeleteFeature || FnIsClientOrProspectFeature(featureId))

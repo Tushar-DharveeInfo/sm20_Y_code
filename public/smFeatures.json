@@ -106,7 +106,7 @@
     "EntityName": "Feature",
     "MenuID": "10",
     "Feature": "50",
-    "NodeType": "fnAdmin",
+    "NodeType": "",
     "Label": "Report",
     "Tooltip": "Available Reports",
     "SortOrder": "8",
@@ -504,7 +504,7 @@
     "DefaultQA": "1",
     "Alias": "Theme",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -521,7 +521,7 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -538,7 +538,7 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -555,7 +555,7 @@
     "DefaultQA": "",
     "Alias": "BusinessServiceNodeLink",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -572,7 +572,7 @@
     "DefaultQA": "",
     "Alias": "BusinessServices",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -589,7 +589,7 @@
     "DefaultQA": "",
     "Alias": "BusinessServiceNodeLink",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -606,7 +606,7 @@
     "DefaultQA": "",
     "Alias": "Server",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -623,7 +623,7 @@
     "DefaultQA": "",
     "Alias": "LibraryColor",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -640,7 +640,7 @@
     "DefaultQA": "",
     "Alias": "Visio",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -657,7 +657,7 @@
     "DefaultQA": "",
     "Alias": "FindinInventory",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
     "mcs": "1",
     "gd": "1"
@@ -752,16 +752,16 @@
     "EntityName": "Feature",
     "MenuID": "900",
     "Feature": "900",
-    "NodeType": "fnAdmin",
+    "NodeType": "",
     "Label": "Setting",
     "Tooltip": "Settings",
     "SortOrder": "900",
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -769,16 +769,16 @@
     "EntityName": "Feature",
     "MenuID": "900",
     "Feature": "918",
-    "NodeType": "Separator; fnAdmin",
+    "NodeType": "Separator; ",
     "Label": "Export",
     "Tooltip": "Export Collections to .xlsx",
     "SortOrder": "5",
     "DefaultQA": "",
     "Alias": "Export",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -827,9 +827,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -844,9 +844,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -861,9 +861,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -878,9 +878,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -895,9 +895,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -912,9 +912,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -929,9 +929,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -946,9 +946,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -963,9 +963,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -980,9 +980,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -997,9 +997,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1014,9 +1014,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1031,9 +1031,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1048,9 +1048,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1065,9 +1065,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1082,9 +1082,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1099,9 +1099,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1116,9 +1116,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1133,9 +1133,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1150,9 +1150,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1167,9 +1167,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1184,9 +1184,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1201,9 +1201,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1218,9 +1218,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1235,9 +1235,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1252,9 +1252,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1269,9 +1269,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1286,9 +1286,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1303,9 +1303,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1320,9 +1320,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1337,9 +1337,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1354,9 +1354,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1371,9 +1371,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1388,9 +1388,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1405,9 +1405,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1422,9 +1422,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1439,9 +1439,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1456,9 +1456,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1473,9 +1473,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1490,9 +1490,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1507,9 +1507,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1524,9 +1524,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1541,9 +1541,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1558,9 +1558,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1575,9 +1575,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1592,9 +1592,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1609,9 +1609,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1626,9 +1626,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1643,9 +1643,9 @@
     "DefaultQA": "1",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1660,9 +1660,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1677,9 +1677,9 @@
     "DefaultQA": "1",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1694,9 +1694,9 @@
     "DefaultQA": "",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1711,9 +1711,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1728,9 +1728,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1745,9 +1745,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1762,9 +1762,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1779,9 +1779,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1796,9 +1796,9 @@
     "DefaultQA": "1",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1813,9 +1813,9 @@
     "DefaultQA": "",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1830,9 +1830,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1847,9 +1847,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1864,9 +1864,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1881,9 +1881,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1898,9 +1898,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1915,9 +1915,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1932,9 +1932,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1949,9 +1949,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1966,9 +1966,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -1983,9 +1983,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2000,9 +2000,9 @@
     "DefaultQA": "",
     "Alias": "SelectColumns",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2017,9 +2017,9 @@
     "DefaultQA": "",
     "Alias": "ManageDeviceData",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2034,9 +2034,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2051,9 +2051,9 @@
     "DefaultQA": "1",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2068,9 +2068,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2085,9 +2085,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2102,9 +2102,9 @@
     "DefaultQA": "",
     "Alias": "BlockAll",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2119,9 +2119,9 @@
     "DefaultQA": "",
     "Alias": "OptIn",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2136,9 +2136,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2153,9 +2153,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2170,9 +2170,9 @@
     "DefaultQA": "",
     "Alias": "BlockAll",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2187,9 +2187,9 @@
     "DefaultQA": "",
     "Alias": "OptIn",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2204,9 +2204,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2221,9 +2221,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2238,9 +2238,9 @@
     "DefaultQA": "",
     "Alias": "BlockAll",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2255,9 +2255,9 @@
     "DefaultQA": "",
     "Alias": "OptIn",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2272,9 +2272,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2289,9 +2289,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2306,9 +2306,9 @@
     "DefaultQA": "",
     "Alias": "BlockAll",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2323,9 +2323,9 @@
     "DefaultQA": "",
     "Alias": "OptIn",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2340,9 +2340,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2357,9 +2357,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2374,9 +2374,9 @@
     "DefaultQA": "",
     "Alias": "BlockAll",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2391,9 +2391,9 @@
     "DefaultQA": "",
     "Alias": "OptIn",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2408,9 +2408,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2425,9 +2425,9 @@
     "DefaultQA": "",
     "Alias": "Manufacturer",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2442,9 +2442,9 @@
     "DefaultQA": "",
     "Alias": "Manufacturer",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2459,9 +2459,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2476,9 +2476,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2493,9 +2493,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2510,9 +2510,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2527,9 +2527,9 @@
     "DefaultQA": "",
     "Alias": "Unapprove",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2544,9 +2544,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2561,9 +2561,9 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2578,9 +2578,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2595,9 +2595,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2612,9 +2612,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2629,9 +2629,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2646,9 +2646,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2663,9 +2663,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2680,9 +2680,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2697,9 +2697,9 @@
     "DefaultQA": "",
     "Alias": "Service",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2714,9 +2714,9 @@
     "DefaultQA": "",
     "Alias": "Details",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2731,9 +2731,9 @@
     "DefaultQA": "",
     "Alias": "ChosenPlacement",
     "admin": "1",
-    "se": "",
+    "se": "1",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
     "gd": ""
   },
   {
@@ -2748,9 +2748,43 @@
     "DefaultQA": "",
     "Alias": "",
     "admin": "1",
+    "se": "1",
+    "sse": "",
+    "mcs": "1",
+    "gd": ""
+  },
+  {
+    "Secured": "1",
+    "EntityName": "Feature",
+    "MenuID": "900",
+    "Feature": "924",
+    "NodeType": "Separator;",
+    "Label": "Delete",
+    "Tooltip": "Permanently Delete Client",
+    "SortOrder": "8",
+    "DefaultQA": "",
+    "Alias": "Delete",
+    "admin": "1",
     "se": "",
     "sse": "",
-    "mcs": "",
+    "mcs": "1",
+    "gd": ""
+  },
+  {
+    "Secured": "1",
+    "EntityName": "Feature",
+    "MenuID": "900",
+    "Feature": "925",
+    "NodeType": "Separator;",
+    "Label": "Delete",
+    "Tooltip": "Permanently Delete Prospect",
+    "SortOrder": "9",
+    "DefaultQA": "",
+    "Alias": "Delete",
+    "admin": "1",
+    "se": "",
+    "sse": "",
+    "mcs": "1",
     "gd": ""
   }
 ]

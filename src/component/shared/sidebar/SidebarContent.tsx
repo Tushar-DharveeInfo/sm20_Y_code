@@ -160,8 +160,12 @@ const SidebarContent = (sidebarProps: ISidebarContent) => {
         selectedNode?.status,
         selectedNode?.verified,
         selectedNode?.salesExec,
+        selectedNode?.address1,
+        selectedNode?.address2,
+        selectedNode?.city,
         selectedNode?.country,
         selectedNode?.state,
+        selectedNode?.zip,
         selectedNode?.daysNoticePeriod,
         selectedNode?.mmFinYear,
         selectedNode?.relatedBids,
@@ -222,7 +226,7 @@ const SidebarContent = (sidebarProps: ISidebarContent) => {
                         handleRefreshUpdatedRecord={(
                             newAddedId: string,
                             _newAddedName: string,
-                            action?: "save" | "back"
+                            action?: "save" | "back" | "delete"
                         ) => {
                             if (
                                 newAddedId &&

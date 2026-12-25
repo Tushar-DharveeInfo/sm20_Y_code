@@ -24,7 +24,8 @@ interface IPropertyFormContainer {
     entityTables?: Record<string, unknown>[];
     handlePropertyChange?: (propertyData?: Record<string, any>) => boolean;
     handleValueChange?: (value: any, EntID: string, event: unknown, selectedData: unknown, instanceName?: string) => void; // ap form value change
-    handleRefreshUpdatedRecord?: (newAddedId: string, newAddedName: string, action?: 'save' | 'back') => void;
+    handleReloadTree?: (featureId: string, entID?: string) => void;
+    handleRefreshUpdatedRecord?: (newAddedId: string, newAddedName: string, action?: 'save' | 'back' | 'delete') => void;
 }
 
 interface IPropertyColumn {

@@ -122,3 +122,7 @@
     align-items: stretch;
     margin: 0 !important;
 }
+
+.nz-add-bs-popup-form .nz-settings-lib-form-content {
+    margin: var(--spacing-1) !important;
+}

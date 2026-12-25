@@ -3,7 +3,7 @@ import { Splitter, SplitterPanel } from 'primereact/splitter';
 import { TicketCardList } from './TicketCardList';
 import { TicketNotesList } from './TicketNotesList';
 import { TicketDetailPane } from '../allcommon/TicketDetailPane';
-import { TicketAndEqidForm } from '../allcommon/ticketAndEqidForm';
+import { TicketAndEqidForm } from '../../tickets/allcommon/TicketAndEqidForm';
 import type { ITicketDoc, IContactDoc, ITicketNoteDoc, IEqidDoc } from '@n20a/libfsdb';
 import { ITreeNode } from '../../../shared/allinterface/tree/ITreeControl';
 import { ILibraryTicketMode, filterTicketsByLibraryMode } from '../../appqa/allcommon/FnBuildTicketTree';
@@ -33,7 +33,7 @@ import {
     filterTicketsByFeature,
     normalizeBidKey,
 } from '../allcommon/FnFilterTicketTree';
-import { isTicketInProcess, isTicketClosed, isTicketCompleted, hasTicketEqid } from '../../rms/allcommon/FnFilterRmsEqidTree';
+import { isTicketInProcess, hasTicketEqid } from '../../rms/allcommon/FnFilterRmsEqidTree';
 import { isTicketInProgressOrPending } from '../../rms/eqidbymfg/EqidByMfgTree';
 import { RmsEqidDevicePane } from '../../rms/allcommon/RmsEqidDevicePane';
 import { formatActivityActor } from '../../../shared/allcommon/basic/FnLogActivity';
@@ -885,7 +885,7 @@ const TicketCardsPane: React.FC<ITicketCardsPaneProps> = (props) => {
 
     const logTicketActivityImplRef = useRef<
         (actionMessage: (actorLogin: string, actor: string) => string, cid?: string, bid?: string) => Promise<void>
-    >(async () => {});
+    >(async () => { });
 
     logTicketActivityImplRef.current = async (
         actionMessage: (actorLogin: string, actor: string) => string,

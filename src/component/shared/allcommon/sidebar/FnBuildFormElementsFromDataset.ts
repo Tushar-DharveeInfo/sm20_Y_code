@@ -101,70 +101,11 @@ const handleInputMask = async (
             }
             if (inputMask.trim().toLowerCase().startsWith("reflib")) {
                 // API
-                // return new Promise((resolve) => {
-                //     axiosInterceptor(
-                //         {
-                //             url: MISC.GetLibRefList,
-                //             data: { groupName: inputMask },
-                //             disableLog: true,
-                //             setFetchData: (response: any) => {
-                //                 try {
-                //                     if (!response?.jsonString) {
-                //                         resolve(null);
-                //                         return;
-                //                     }
 
-                //                     const parsed: IRefData[] = JSON.parse(response.jsonString);
-                //                     if (parsed?.length && controlName !== DisplayControlEnums.EditTextControl && controlName !== DisplayControlEnums.ComboBoxControl && controlName !== DisplayControlEnums.ListBoxControl) {
-                //                         resolve(parsed);
-                //                     }
-                //                     else {
-                //                         resolve(normalizeValues(parsed));
-                //                     }
-
-                //                 } catch (err) {
-                //                     console.error("RefList parse failed", err);
-                //                     resolve(null);
-                //                 }
-                //             }
-                //         },
-                //         statusBarContext
-                //     );
-                // });
                 return null
             }
             else {
-                // API
-                // return new Promise((resolve) => {
-                //     axiosInterceptor(
-                //         {
-                //             url: MISC.GetRefList,
-                //             data: { groupNameCollection: inputMask },
-                //             disableLog: true,
-                //             setFetchData: (response: any) => {
-                //                 try {
-                //                     if (!response?.jsonString) {
-                //                         resolve(null);
-                //                         return;
-                //                     }
 
-                //                     const parsed: IRefData[] = JSON.parse(response.jsonString);
-                //                     if (parsed?.length && controlName !== DisplayControlEnums.EditTextControl && controlName !== DisplayControlEnums.ComboBoxControl && controlName !== DisplayControlEnums.ListBoxControl) {
-                //                         resolve(parsed);
-                //                     }
-                //                     else {
-                //                         resolve(normalizeValues(parsed));
-                //                     }
-
-                //                 } catch (err) {
-                //                     console.error("RefList parse failed", err);
-                //                     resolve(null);
-                //                 }
-                //             }
-                //         },
-                //         statusBarContext
-                //     );
-                // });
                 return null;
             }
 

@@ -320,6 +320,12 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
         return FnCheckPermissionToEditName(session);
     }, [sessionEditPermissionKey]);
 
+    useEffect(() => {
+        if (isFormValueChangedExternal !== undefined) {
+            toggleOwnSaveIcon(isFormValueChangedExternal ? 'show' : 'hide');
+        }
+    }, [isFormValueChangedExternal, toggleOwnSaveIcon]);
+
     // Clears saved overlay timer on unmount.
     useEffect(() => {
         return () => {
@@ -356,7 +362,9 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
 
         updatedValuesRef.current = undefined;
         setIsDirty(false);
-        toggleOwnSaveIcon('hide');
+        if (isFormValueChangedExternal === undefined) {
+            toggleOwnSaveIcon('hide');
+        }
         prevDeps.current = currentDeps;
 
         if (!controls) return;
@@ -618,7 +626,9 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
         if (prevId.current !== id) {
             setJsonForView(undefined);
             setIsDirty(false);
-            toggleOwnSaveIcon('hide');
+            if (isFormValueChangedExternal === undefined) {
+                toggleOwnSaveIcon('hide');
+            }
             prevId.current = id;
             return;
         }
@@ -841,7 +851,9 @@ const SettingsLibForm = ({ id, container, refDataObject, uniqueName, allowShowSe
             id
         );
         setIsDirty(false);
-        toggleOwnSaveIcon('hide');
+        if (isFormValueChangedExternal === undefined) {
+            toggleOwnSaveIcon('hide');
+        }
     };
 
     // Validates required controls against current form values and address values.

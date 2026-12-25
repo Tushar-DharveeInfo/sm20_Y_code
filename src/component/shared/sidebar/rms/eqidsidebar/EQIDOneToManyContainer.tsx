@@ -16,6 +16,8 @@ import { ActivityLogMessages } from "../../../allcommon/basic/ActivityLogMessage
 import {
   deleteDataPort,
   deletePowerPort,
+  getNetworkPorts,
+  getPowerPorts,
   setNetworkPorts,
   setPowerPorts,
   setRelatedEQID,
@@ -94,6 +96,38 @@ function sanitizeRow(row: Record<string, unknown>, tableName: string, defaultSha
   }
 
   return sanitized as IPortOrSlotRow;
+}
+
+function mapSpPortRow(row: Record<string, unknown>, fieldKey: string, idx: number): IPortOrSlotRow {
+  const shapeId = String(row.ShapeID ?? row.shapeId ?? "").trim();
+  const portName = String(
+    row.Name ?? row.PortName ?? row.PowerPortName ?? row.DataPortName ?? row.portName ?? ""
+  ).trim();
+  const portIndex = Number(row.PortIndex ?? row.portIndex ?? 0);
+  const recId = String(
+    row.RecID ?? row.ID ?? row.id ?? `${fieldKey.toLowerCase()}_${shapeId || "shape"}_${portName || idx + 1}`
+  );
+
+  const mapped: IPortOrSlotRow = {
+    ...row,
+    RecID: recId,
+    ShapeID: shapeId,
+    Name: portName,
+    PortIndex: Number.isNaN(portIndex) ? 0 : portIndex,
+    Gender: String(row.Gender ?? row.gender ?? "").trim(),
+  };
+
+  if (fieldKey === "NetworkPorts") {
+    const rawFiber = row.IsPortFiber ?? row.isFiber ?? row.IsFiber;
+    mapped.PortType = String(row.PortType ?? row.portType ?? "").trim();
+    mapped.IsPortFiber =
+      rawFiber === true ||
+      rawFiber === 1 ||
+      String(rawFiber ?? "").trim().toLowerCase() === "true" ||
+      String(rawFiber ?? "").trim() === "1";
+  }
+
+  return mapped;
 }
 
 export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
@@ -180,47 +214,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
     return getEQIDMenuConfig(menuKey);
   }, [menuKey]);
 
-  // 2. Direct document fetch fallback for instant retrieval from eqid collection
-  const [directDoc, setDirectDoc] = useState<any>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    const docKey = ticketEqid || rawTicketEqid || ticketId;
-    if (!docKey || !firestore) return;
-
-    const fetchDirect = async () => {
-      try {
-        const res = await firestore.getDocument({ pathSegments: ["eqid", docKey] });
-        if (isMounted && res?.data) {
-          setDirectDoc(res.data);
-          if (rmsContext?.setEqid) {
-            rmsContext.setEqid((prev: any[]) => {
-              const list = prev ?? [];
-              const exists = list.some(
-                (e: any) =>
-                  (e.ticketid && ticketId && e.ticketid === ticketId) ||
-                  (e.eqid && (getLastValue(e.eqid) === docKey || e.eqid === docKey)) ||
-                  (e.EQID && (getLastValue(e.EQID) === docKey || e.EQID === docKey))
-              );
-              if (!exists) {
-                return [...list, res.data];
-              }
-              return list;
-            });
-          }
-        }
-      } catch (err) {
-        console.warn(`Direct fetch eqid doc ${docKey} failed:`, err);
-      }
-    };
-
-    void fetchDirect();
-    return () => {
-      isMounted = false;
-    };
-  }, [ticketEqid, rawTicketEqid, ticketId, firestore, rmsContext]);
-
-  // Locate the EQID record for this ticket from RMS context or directDoc
+  // Locate the EQID record for this ticket from RMS context
   const currentEqidRecord = useMemo(() => {
     const list = rmsContext?.eqid ?? [];
     const found = list.find((e: any) => {
@@ -237,10 +231,6 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
       return found;
     }
 
-    if (directDoc) {
-      return directDoc;
-    }
-
     return {
       bid: activeTicket?.bid ?? "",
       cid: activeTicket?.cid ?? "",
@@ -248,7 +238,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
       eqid: ticketEqid || rawTicketEqid || ticketId,
       EQID: ticketEqid || rawTicketEqid || ticketId,
     };
-  }, [rmsContext?.eqid, ticketId, ticketEqid, rawTicketEqid, activeTicket, directDoc]);
+  }, [rmsContext?.eqid, ticketId, ticketEqid, rawTicketEqid, activeTicket]);
 
   const effectiveEqid = useMemo(() => {
     const raw = String(
@@ -381,6 +371,84 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
     tableDataRef.current = initialRecords;
   }, [initialRecords]);
 
+  const fetchPortsFromSp = useCallback(async (): Promise<IPortOrSlotRow[] | null> => {
+    if (
+      (menuConfig.fieldKey !== "PowerPorts" && menuConfig.fieldKey !== "NetworkPorts") ||
+      !effectiveEqid ||
+      effectiveEqid === "default"
+    ) {
+      return null;
+    }
+
+    const rows =
+      menuConfig.fieldKey === "PowerPorts"
+        ? await getPowerPorts(effectiveEqid)
+        : await getNetworkPorts(effectiveEqid);
+
+    const mapped = (rows ?? []).map((row, idx) =>
+      mapSpPortRow(row as Record<string, unknown>, menuConfig.fieldKey, idx)
+    );
+    tableDataRef.current = mapped;
+    setTableData(mapped);
+
+    if (rmsContext?.setEqid) {
+      rmsContext.setEqid((prev: any[]) => {
+        const list = prev ?? [];
+        const idx = list.findIndex((e: any) => {
+          const eEqid = String(e.eqid || e.EQID || e.id || "").trim();
+          const eEqidLast = getLastValue(eEqid);
+          return (
+            (e.ticketid && ticketId && e.ticketid === ticketId) ||
+            (effectiveEqid && (eEqid === effectiveEqid || eEqidLast === effectiveEqid))
+          );
+        });
+        if (idx >= 0) {
+          const next = [...list];
+          next[idx] = { ...next[idx], [menuConfig.fieldKey]: mapped };
+          return next;
+        }
+        return list;
+      });
+    }
+
+    return mapped;
+  }, [menuConfig.fieldKey, effectiveEqid, ticketId, rmsContext?.setEqid]);
+
+  useEffect(() => {
+    if (
+      (menuConfig.fieldKey !== "PowerPorts" && menuConfig.fieldKey !== "NetworkPorts") ||
+      !effectiveEqid ||
+      effectiveEqid === "default"
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const loadPorts = async () => {
+      try {
+        const rows =
+          menuConfig.fieldKey === "PowerPorts"
+            ? await getPowerPorts(effectiveEqid)
+            : await getNetworkPorts(effectiveEqid);
+        if (cancelled) return;
+        const mapped = (rows ?? []).map((row, idx) =>
+          mapSpPortRow(row as Record<string, unknown>, menuConfig.fieldKey, idx)
+        );
+        tableDataRef.current = mapped;
+        setTableData(mapped);
+      } catch (err) {
+        if (!cancelled) {
+          console.error(`Failed to load ${menuConfig.fieldKey} for EQID "${effectiveEqid}":`, err);
+        }
+      }
+    };
+
+    void loadPorts();
+    return () => {
+      cancelled = true;
+    };
+  }, [menuConfig.fieldKey, effectiveEqid]);
+
   // 4. Persist the updated port/slot list to Firestore eqid collection and RMS context
   const persistRecords = useCallback(
     async (updatedList: IPortOrSlotRow[]) => {
@@ -490,8 +558,6 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
         throw err;
       }
 
-      setDirectDoc((prev: any) => ({ ...(prev || {}), ...payload }));
-
       if (rmsContext?.setEqid) {
         rmsContext.setEqid((prev: any[]) => {
           const list = prev ?? [];
@@ -573,8 +639,12 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
         }
 
         await persistRecords(nextList);
-        tableDataRef.current = nextList;
-        setTableData(nextList);
+        if (menuConfig.fieldKey === "PowerPorts" || menuConfig.fieldKey === "NetworkPorts") {
+          await fetchPortsFromSp();
+        } else {
+          tableDataRef.current = nextList;
+          setTableData(nextList);
+        }
 
         // Log Add or Edit operation
         await logOperation(isUpdate ? "updated" : "added", sanitized);
@@ -585,7 +655,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
         statusBarContext?.setLoadingLabel?.(undefined);
       }
     },
-    [menuConfig.tableName, selectedShapeId, persistRecords, logOperation, statusBarContext]
+    [menuConfig.tableName, menuConfig.fieldKey, selectedShapeId, persistRecords, fetchPortsFromSp, logOperation, statusBarContext]
   );
 
   // 6. Delete handler invoked by OneToManyFormContainer
@@ -627,8 +697,12 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
         } else {
           await persistRecords(nextList);
         }
-        tableDataRef.current = nextList;
-        setTableData(nextList);
+        if (menuConfig.fieldKey === "PowerPorts" || menuConfig.fieldKey === "NetworkPorts") {
+          await fetchPortsFromSp();
+        } else {
+          tableDataRef.current = nextList;
+          setTableData(nextList);
+        }
 
         // Log Delete operation
         await logOperation("deleted", recordToDelete);
@@ -637,7 +711,7 @@ export const EQIDOneToManyContainer: React.FC<IEQIDOneToManyContainerProps> = ({
         statusBarContext?.setLoadingLabel?.(undefined);
       }
     },
-    [menuConfig.fieldKey, persistRecords, logOperation, statusBarContext]
+    [menuConfig.fieldKey, persistRecords, fetchPortsFromSp, logOperation, statusBarContext]
   );
 
   // Synchronize internal state when grid updates without duplicate Firestore writes

@@ -4,7 +4,8 @@ import { saveAs } from 'file-saver'
 import { AgGridReact } from 'ag-grid-react'
 import type { ICellRendererParams } from 'ag-grid-community'
 import { Filter24x24 } from '@n20a/libicon'
-import { useActivities, type IFirestoreQueryFilter, type IFirestoreOrderBy } from '@n20a/libfsdb'
+import { useActivities, useFirestore, type IFirestoreQueryFilter, type IFirestoreOrderBy } from '@n20a/libfsdb'
+import { FnIsProspectMenuFeature } from '../../../shared/allcommon/searchfilter/FnGetClientExplorerAutoFilter'
 import { Label } from '../../../shared/basic/label/Label'
 import { ActionImage } from '../../../shared/basic/actionimage/ActionImage'
 import { DisplayControlEnums } from '../../../shared/alldefaultprops/basic/DefaultPropsFormContainer'
@@ -190,7 +191,9 @@ const Log = (logProps: ILog) => {
     // If found in selectedNode, do not use bid from userInfo
     const bid = nodeBid || userBid;
 
-    const { getActivities } = useActivities(bid);
+    const firestore = useFirestore();
+    const isProspect = FnIsProspectMenuFeature(logProps.featureId);
+    const { getActivities } = useActivities(isProspect ? '' : bid);
 
     const [activities, setActivities] = useState<Record<string, unknown>[] | null>(null);
     const [loading, setLoading] = useState<boolean>(false);
@@ -242,18 +245,29 @@ const Log = (logProps: ILog) => {
                     filters.push({ field: 'datecreated', op: '<=', value: new Date(endTs).toISOString() });
                 }
             }
-            const data = await (getActivities as (
-                filters?: IFirestoreQueryFilter[],
-                fetchByFilter?: unknown,
-                limit?: number,
-                orderBy?: IFirestoreOrderBy
-            ) => Promise<Record<string, unknown>[] | null>)(
-                filters,
-                undefined,
-                limitcount,
-                { field: 'datecreated', direction: 'desc' }
-            );
-            const rows = data ?? [];
+            let rows: Record<string, unknown>[] = [];
+            if (isProspect) {
+                const res = await firestore.queryDocuments({
+                    pathSegments: ['prospects', bidRef.current, 'activities'],
+                    filters,
+                    limit: limitcount,
+                    orderBy: { field: 'datecreated', direction: 'desc' },
+                });
+                rows = (res?.data ?? []) as Record<string, unknown>[];
+            } else {
+                const data = await (getActivities as (
+                    filters?: IFirestoreQueryFilter[],
+                    fetchByFilter?: unknown,
+                    limit?: number,
+                    orderBy?: IFirestoreOrderBy
+                ) => Promise<Record<string, unknown>[] | null>)(
+                    filters,
+                    undefined,
+                    limitcount,
+                    { field: 'datecreated', direction: 'desc' }
+                );
+                rows = data ?? [];
+            }
             setActivities(rows);
             return rows;
         } catch (err) {
@@ -263,7 +277,7 @@ const Log = (logProps: ILog) => {
         } finally {
             setLoading(false);
         }
-    }, [getActivities, maxLogFetch]);
+    }, [isProspect, firestore, getActivities, maxLogFetch]);
 
     useEffect(() => {
         hasCheckedInitialLoadRef.current = false;

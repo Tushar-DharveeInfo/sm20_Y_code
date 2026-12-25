@@ -10,8 +10,8 @@ function FnSearchKeywordInLocalTree(
 ): { foundNode: ITreeNode | null, parentNodes: ITreeNode[] } {
     try {
         for (const node of treeData) {
-            // Check if the searchText matches the Name
-            if (node.Name && node.Name?.toLowerCase() === searchText?.toLowerCase()) {
+            // Check if the searchText matches the Name or NodeEntID
+            if (node.Name && node.Name?.toLowerCase().includes(searchText?.toLowerCase())) {
                 if ((node.NodeEntID && excludeEntIDs.includes(node.NodeEntID)) || excludeEntIDs.includes(node.key)) {
                     continue;
                 } else {

@@ -93,6 +93,9 @@ enum FAQEnums {
 enum SettingEnums {
     Setting = "900",
     ExportCollections = "918",
+    Delete = "922",
+    DeleteClient = "924",
+    DeleteProspect = "925",
 }
 
 // About menu feature ids — match public/smFeatures.json MenuID 990

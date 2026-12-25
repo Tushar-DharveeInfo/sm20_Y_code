@@ -243,27 +243,46 @@ const FqaNotes = (props: IFqaNotes) => {
 
 	const createProspectNote = useCallback(async (data: Parameters<typeof businessNotesHook.createNote>[0]) => {
 		if (!businessId) return { success: false, error: 'Missing businessId' };
-		return firestore.createDocument({
+		const res = await firestore.createDocument({
 			pathSegments: ['prospects', businessId, 'notes'],
 			data: data as unknown as Record<string, unknown>,
 			allowedKeys: Object.keys(data),
 		});
+		if (res && res.success !== false) {
+			const createdId = String((res as { id?: string }).id ?? (data as unknown as Record<string, unknown>).noteid ?? '');
+			setProspectNotes((prev) => [...(prev ?? []), { ...(data as unknown as Record<string, unknown>), id: createdId }]);
+		}
+		return res;
 	}, [firestore, businessId]);
 
 	const updateProspectNote = useCallback(async (noteId: string, data: Record<string, unknown>) => {
 		if (!businessId || !noteId) return { success: false, error: 'Missing noteId' };
-		return firestore.updateDocument({
+		const res = await firestore.updateDocument({
 			pathSegments: ['prospects', businessId, 'notes', noteId],
 			data,
 			allowedKeys: Object.keys(data),
 		});
+		if (res && res.success !== false) {
+			setProspectNotes((prev) =>
+				(prev ?? []).map((n: any) =>
+					String(n.id ?? n.noteid ?? '') === noteId ? { ...n, ...data } : n
+				)
+			);
+		}
+		return res;
 	}, [firestore, businessId]);
 
 	const deleteProspectNote = useCallback(async (noteId: string) => {
 		if (!businessId || !noteId) return { success: false, error: 'Missing noteId' };
-		return firestore.deleteDocument({
+		const res = await firestore.deleteDocument({
 			pathSegments: ['prospects', businessId, 'notes', noteId],
 		});
+		if (res && res.success !== false) {
+			setProspectNotes((prev) =>
+				(prev ?? []).filter((n: any) => String(n.id ?? n.noteid ?? '') !== noteId)
+			);
+		}
+		return res;
 	}, [firestore, businessId]);
 
 	const loading = isProspect ? prospectLoading : businessNotesHook.loading;
@@ -704,6 +723,9 @@ const FqaNotes = (props: IFqaNotes) => {
 				};
 				const result = await updateNote(noteIdToUpdate, updatePayload);
 				if (result && result.success !== false) {
+					if (getNotes) {
+						void getNotes();
+					}
 					try {
 						const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || userName || '').trim();
 						const actorBid = String(authSession?.bid || businessId || '').trim();
@@ -781,6 +803,9 @@ const FqaNotes = (props: IFqaNotes) => {
 		if (businessId && createNote) {
 			const result = await createNote(notePayload as unknown as Parameters<typeof createNote>[0]);
 			if (result && result.success !== false) {
+				if (getNotes) {
+					void getNotes();
+				}
 				const createdId = result.id || noteid;
 				try {
 					const actorCid = String(authSession?.cid || authSession?.email || authSession?.username || userName || '').trim();
@@ -813,7 +838,7 @@ const FqaNotes = (props: IFqaNotes) => {
 				console.error('FqaNotes: createNote failed', result?.error);
 			}
 		}
-	}, [editingItem, resetEditor, updateNote, businessId, cid, sessionContext.SessionList, authSession, props.selectedNode, createNote, uploadRemoteFile, bucketName, baseFolder, getStoragePath, deleteFiles, statusBarContext, mainAppContext]);
+	}, [editingItem, resetEditor, updateNote, getNotes, businessId, cid, sessionContext.SessionList, authSession, props.selectedNode, createNote, uploadRemoteFile, bucketName, baseFolder, getStoragePath, deleteFiles, statusBarContext, mainAppContext]);
 
 	// When user sends a note, display a popup asking if the note is important
 	const sendNotes = useCallback((message: INote) => {

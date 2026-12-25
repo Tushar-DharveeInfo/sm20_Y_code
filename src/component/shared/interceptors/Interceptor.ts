@@ -6,18 +6,36 @@
  *   - import createFetchInterceptor from the library package
  *   - keep the same exports below (typed with host IApiResponse / IFetchProps / IStatusBar)
  */
-import type {
-    IFetchProps,
-    IFetchStatusbarContainer,
-} from "../../appcontainer/allinterface/IStatusBarContainer";
+
 import { FnGetEntityErrorMessage } from "../allcommon/FnGetEntityErrorMessage";
 import { FnGetTodayTimeString } from "../allcommon/FnGetTodayTimeString";
 import type { IApiResponse } from "../allinterface/IApiResponse";
-import type { IStatusBar } from "../context/allinterface/IStatusBar";
+import type { IErrorData, IStatusBar } from "../context/allinterface/IStatusBar";
 import { getDiagnosticLevelData } from "../context/contextandprovider/CommonVariable";
 import { createAxiosInterceptor } from '@n20a/libaxios'
 import { FnGetUserSessionId } from "../context/contextandprovider/StatusBar";
+interface IFetchProps {
+    url: string,
+    method?: string | "GET" | "POST",
+    customBaseUrl?: string;
+    data?: unknown; //requested payload
+    allowShowLoader?: boolean;
+    disableLog?: boolean;
+    customHeader?: Record<string, string>;
+    callSilently?: boolean,
+    timeout?: number; // Custom timeout in milliseconds (default: 60000)
+    signal?: AbortSignal; // Optional AbortSignal to cancel the in-flight request
+    setFetchData: (data: any, status?: string, errData?: IErrorData[]) => void,   //set data from fetch response
+}
 
+
+interface IFetchStatusbarContainer {
+    FetchProps: IFetchProps;
+    setFetchDataError: (data: IErrorData[] | null) => void;
+    setFetchError: (data: string | string[] | null) => void;
+    setFetchPercentCompleted?: (data: number) => void;
+    signal?: AbortSignal; // Optional external abort signal for cleanup
+}
 const getBaseApiUrl = (customBaseUrl?: string): string => {
     if (customBaseUrl) return customBaseUrl;
 

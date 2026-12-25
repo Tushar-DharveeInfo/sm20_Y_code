@@ -1325,6 +1325,26 @@ export async function setPowerPorts(
     return parseSpSetResult(res, 'Failed to save power ports.');
 }
 
+/* RMS_spGetPowerPorts */
+export async function getPowerPorts(EQID: string): Promise<RmsRecord[]> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spGetPowerPorts',
+        { EQID },
+        { OutputJson: 'nvarchar', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpOutputJson(res);
+}
+
+/* RMS_spGetNetworkPorts */
+export async function getNetworkPorts(EQID: string): Promise<RmsRecord[]> {
+    const res = await rmsdbapiService.executeStoredProcedure(
+        'RMS_spGetNetworkPorts',
+        { EQID },
+        { OutputJson: 'nvarchar', ErrorMsg: 'nvarchar' }
+    );
+    return parseSpOutputJson(res);
+}
+
 /* 24. RMS_spDeleteShapeStyle */
 export async function deleteShapeStyle(ShapeID: string): Promise<ISpDeleteResult> {
     const res = await rmsdbapiService.executeStoredProcedure(

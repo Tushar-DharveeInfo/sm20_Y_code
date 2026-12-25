@@ -95,7 +95,9 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
       (activeTicket as any)?.TicketId ||
       (activeTicket as any)?.TicketID ||
       (activeTicket as any)?.ticketId ||
-      activeTicket?.id ||
+      (String((activeTicket as any)?.NodeType || (activeTicket as any)?.treetype || '').toLowerCase() === 'ticket'
+        ? activeTicket?.id
+        : '') ||
       ''
     ).trim();
   const targetEqid = isNewRecord
@@ -492,8 +494,8 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
       const responseEqid = String(spExtra.EQID ?? spExtra.eqid ?? eqidKey).trim() || eqidKey;
 
       // Update ticket with the saved EQID and device fields in Firestore, TicketsDataStore, and smDataContext
-      if (ticketId) {
-        const ticketBid = String(activeTicket?.bid || targetBid || '').trim();
+      const ticketBid = String(activeTicket?.bid || '').trim();
+      if (ticketId && ticketBid) {
         const nowIso = new Date().toISOString();
         const resolvedEqType = String(
           (dataToSave as any).MfgEqtype || (dataToSave as any).MfgEQType || (dataToSave as any).Eqtype || ''
@@ -508,16 +510,25 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
           ...(resolvedProdLine ? { mfgprodline: resolvedProdLine } : {}),
           ...(resolvedProdNo ? { prodno: resolvedProdNo } : {}),
         };
-        if (ticketBid) {
-          try {
-            await firestore.updateDocument({
-              pathSegments: ['businesses', ticketBid, 'tickets', ticketId],
-              data: ticketPatch,
-              allowedKeys: ['eqid', 'lastupdated', 'mfg', 'eqtype', 'mfgeqtype', 'mfgprodline', 'prodno'],
-            });
-          } catch (ticketErr) {
-            console.warn('EQIDPropertiesPane: Failed to update ticket EQID in Firestore:', ticketErr);
+        try {
+          const ticketUpdateRes = await firestore.updateDocument({
+            pathSegments: ['businesses', ticketBid, 'tickets', ticketId],
+            data: ticketPatch,
+            allowedKeys: ['eqid', 'lastupdated', 'mfg', 'eqtype', 'mfgeqtype', 'mfgprodline', 'prodno'],
+          });
+          if (ticketUpdateRes && !ticketUpdateRes.success) {
+            const errMsg = String(ticketUpdateRes.error || 'Failed to update ticket EQID.');
+            console.warn('EQIDPropertiesPane: Failed to update ticket EQID in Firestore:', ticketUpdateRes.error);
+            statusBarContext?.setFetchError?.([errMsg]);
+            showMessageDialog(errMsg, 'Error');
+            return;
           }
+        } catch (ticketErr) {
+          console.warn('EQIDPropertiesPane: Failed to update ticket EQID in Firestore:', ticketErr);
+          const errMsg = ticketErr instanceof Error ? ticketErr.message : 'Failed to update ticket EQID.';
+          statusBarContext?.setFetchError?.([errMsg]);
+          showMessageDialog(errMsg, 'Error');
+          return;
         }
         updateTicketInStore(ticketId, ticketPatch);
         if (smDataContext?.updateDataset && Array.isArray(smDataContext?.datasets?.tickets)) {
@@ -607,7 +618,7 @@ export const EQIDPropertiesPane: React.FC<IEQIDPropertiesPaneProps> = ({ ticket,
         dropNodeEntId: String(targetBid || activeTicket?.bid || ''),
         timestamp: Date.now(),
       });
-      showMessageDialog(message);
+      showMessageDialog(`EQID "${eqidKey}" saved successfully.`);
     } catch (err) {
       console.error('Failed to save EQID to cloud:', err);
       showMessageDialog('Failed to save EQID record to cloud.');

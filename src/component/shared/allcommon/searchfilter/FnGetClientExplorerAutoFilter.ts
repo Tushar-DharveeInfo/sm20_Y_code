@@ -36,6 +36,8 @@ const FnGetClientExplorerAutoFilter = (
 
         // [Prospect] Review Deleted & [Setting] Delete: businesses that have at least one contact where status == deleted
         case ProspectEnums.ReviewDeleted:
+        case SettingEnums.DeleteClient:
+        case SettingEnums.DeleteProspect:
             return {};
 
         default:
@@ -66,6 +68,7 @@ const FnIsProspectMenuFeature = (featureId?: string): boolean => {
         || featureId === ProspectEnums.Recent
         || featureId === ProspectEnums.Past
         || featureId === ProspectEnums.ReviewDeleted
+        || featureId === SettingEnums.DeleteProspect
         || String(featureId).toLowerCase() === "review deleted"
     );
 };
@@ -77,7 +80,12 @@ const FnIsClientOrProspectFeature = (
 ): boolean => {
     if (!featureId) return false;
 
-    if (FnIsClientMenuFeature(featureId) || FnIsProspectMenuFeature(featureId)) {
+    if (
+        FnIsClientMenuFeature(featureId) ||
+        FnIsProspectMenuFeature(featureId) ||
+        featureId === SettingEnums.DeleteClient ||
+        featureId === SettingEnums.DeleteProspect
+    ) {
         return true;
     }
     if (featureRecords?.length) {

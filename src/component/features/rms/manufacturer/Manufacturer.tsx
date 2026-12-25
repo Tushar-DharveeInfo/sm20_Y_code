@@ -69,44 +69,6 @@ function eqtypeNodeKey(acronym: string, prodline: string, eqtype: string): strin
     return `eqtype__${normalizeMfgKey(acronym)}__${encodeURIComponent(prodline)}__${encodeURIComponent(eqtype)}`;
 }
 
-/*
-function productNodeKey(acronym: string, prodline: string, eqtype: string, eqid: string): string {
-    return `product__${normalizeMfgKey(acronym)}__${encodeURIComponent(prodline)}__${encodeURIComponent(eqtype)}__${encodeURIComponent(eqid)}`;
-}
-*/
-
-/* Commented out while tree is limited to Mfg -> Product Line level
-function viewNodeKey(eqid: string, shapeId: string): string {
-    return `view__${encodeURIComponent(eqid)}__${encodeURIComponent(shapeId)}`;
-}
-
-const SHAPE_VIEW_MAP: Record<string, { shortName: string; label: string }> = {
-    'F': { shortName: 'F', label: 'Front' },
-    'FRONT': { shortName: 'F', label: 'Front' },
-    'R': { shortName: 'R', label: 'Rear' },
-    'REAR': { shortName: 'R', label: 'Rear' },
-    'T': { shortName: 'T', label: 'Top' },
-    'TOP': { shortName: 'T', label: 'Top' },
-    'B': { shortName: 'B', label: 'Bottom' },
-    'BOTTOM': { shortName: 'B', label: 'Bottom' },
-    'L': { shortName: 'L', label: 'Left' },
-    'LEFT': { shortName: 'L', label: 'Left' },
-    'RT': { shortName: 'RT', label: 'Right' },
-    'RIGHT': { shortName: 'RT', label: 'Right' },
-    'I': { shortName: 'I', label: 'Iso' },
-    'ISO': { shortName: 'I', label: 'Iso' },
-};
-
-function getShapeViewMeta(shapeIdOrShort: string): { shortName: string; label: string } {
-    const trimmed = shapeIdOrShort?.trim() ?? '';
-    if (!trimmed) return { shortName: 'F', label: 'Front' };
-    const upper = trimmed.toUpperCase();
-    if (SHAPE_VIEW_MAP[upper]) return SHAPE_VIEW_MAP[upper];
-    const suffix = upper.slice(-1);
-    return SHAPE_VIEW_MAP[suffix] ?? { shortName: suffix, label: suffix };
-}
-*/
-
 function updateNodeChildrenInTree(
     tree: ITreeNode[],
     targetKey: Key,
@@ -2395,53 +2357,7 @@ const Manufacturer = (props: IManufacturerProps) => {
         setFormSessionId(`node-${String(info.node.key)}`);
     }, [applySelection, setStatusMessage]);
 
-    /* Commented out while tree is limited to Mfg -> Product Line level
-    const buildProductNodesFromRows = useCallback((
-        rows: RmsRecord[],
-        acronym: string,
-        mfgName: string,
-        prodline: string,
-        eqtype: string,
-        parentKey: string
-    ): ITreeNode[] => {
-        const nodes: ITreeNode[] = [];
-        const seen = new Set<string>();
-        for (let i = 0; i < rows.length; i++) {
-            const row = rows[i];
-            const eqid = extractEqid(row);
-            const prodNo = extractProdNo(row);
-            const desc = extractMfgDesc(row);
-            const displayLabel = prodNo ? (eqid ? `${prodNo} (${eqid})` : prodNo) : (eqid || desc);
-            if (!displayLabel) continue;
-            const nodeId = eqid || prodNo || `${i}`;
-            if (seen.has(nodeId)) continue;
-            seen.add(nodeId);
-            nodes.push({
-                key: productNodeKey(acronym, prodline, eqtype, nodeId),
-                NodeEntityname: 'Product',
-                NodeEntID: eqid || nodeId,
-                stepNo: 4,
-                parentEntID: parentKey,
-                Description: desc || displayLabel,
-                title: displayLabel,
-                children: [],
-                treetype: 'Product',
-                Name: displayLabel,
-                Type: 'Product',
-                icon: productIcon,
-                HasChildren: eqid ? 1 : 0,
-                isLeaf: !eqid,
-                NodeType: 'Product',
-                mfgAcronym: acronym,
-                mfgName,
-                prodline,
-                eqtype,
-                EQID: eqid,
-            });
-        }
-        return nodes.sort((a, b) => String(a.title ?? '').localeCompare(String(b.title ?? '')));
-    }, [productIcon]);
-    */
+
 
     // Load immediate children for a single tree node via RMS SPs
     const loadChildrenForTreeNode = useCallback(async (
@@ -2486,105 +2402,6 @@ const Manufacturer = (props: IManufacturerProps) => {
             }));
         }
 
-        /* Tree limited to Mfg -> Product Line level; deeper levels commented out:
-        if (nodeTypeLower === 'prodline') {
-            const prodline = String(node.prodline ?? node.NodeEntID ?? '').trim();
-            const pKey = prodlineNodeKey(acronym, prodline);
-            if (activeFilter) {
-                const deviceRows = await searchByKeyword(activeFilter, `${mfgName}|${prodline}`, 'Device');
-                return buildProductNodesFromRows(deviceRows, acronym, mfgName, prodline, '', pKey);
-            }
-            const eqtypes = await loadEqtypes(acronym, prodline, mfgName);
-            return eqtypes.map((et) => ({
-                key: eqtypeNodeKey(acronym, prodline, et),
-                NodeEntityname: 'MfgEqtype',
-                NodeEntID: et,
-                stepNo: 3,
-                parentEntID: pKey,
-                Description: et,
-                title: et,
-                children: [],
-                treetype: 'MfgEqtype',
-                Name: et,
-                Type: 'MfgEqtype',
-                icon: eqtypeIcon,
-                HasChildren: 1,
-                isLeaf: false,
-                NodeType: 'MfgEqtype',
-                mfgAcronym: acronym,
-                mfgName,
-                prodline,
-                eqtype: et,
-            }));
-        }
-
-        if (nodeTypeLower === 'mfgeqtype') {
-            const prodline = String(node.prodline ?? '').trim();
-            const eqtype = String(node.eqtype ?? node.NodeEntID ?? '').trim();
-            const eKey = eqtypeNodeKey(acronym, prodline, eqtype);
-            const prodRows = await loadProdNos(acronym, prodline, eqtype, mfgName);
-            return buildProductNodesFromRows(prodRows, acronym, mfgName, prodline, eqtype, eKey);
-        }
-
-        if (nodeTypeLower === 'product') {
-            const eqid = String(node.EQID ?? node.NodeEntID ?? '').trim();
-            const pKey = String(node.key);
-            if (!eqid) return [];
-            const shapeRows: RmsRecord[] = activeFilter
-                ? await searchByKeyword(activeFilter, eqid, 'shapeview')
-                : await loadShapes(eqid);
-            return shapeRows
-                .map((row) => {
-                    const shapeId = String(row.ShapeID ?? row.shapeId ?? row.ShapeName ?? row.shapeName ?? '').trim();
-                    if (!shapeId) return null;
-                    const shapeName = String(row.ShapeName ?? row.shapeName ?? '').trim();
-                    const { shortName, label } = getShapeViewMeta(shapeName || shapeId);
-                    const vKey = viewNodeKey(eqid, shapeId);
-                    const iconNode = featureTreeProps.allowIcon
-                        ? TreeNodeIcon(
-                            {
-                                key: vKey,
-                                treetype: 'View',
-                                NodeType: 'View',
-                                ViewShortName: shortName,
-                                Name: label,
-                            } as ITreeNode,
-                            featureTreeProps.instanceName ?? ''
-                        )
-                        : null;
-                    return {
-                        key: vKey,
-                        NodeEntityname: 'View',
-                        NodeEntID: shapeId,
-                        stepNo: 5,
-                        parentEntID: pKey,
-                        Description: label,
-                        title: label,
-                        children: [],
-                        treetype: 'View',
-                        Name: label,
-                        Type: 'View',
-                        ViewShortName: shortName,
-                        icon: iconNode,
-                        HasChildren: 0,
-                        isLeaf: true,
-                        NodeType: 'View',
-                        EQID: eqid,
-                        ShapeID: shapeId,
-                        mfgAcronym: node.mfgAcronym,
-                        mfgName: node.mfgName,
-                        prodline: node.prodline,
-                        eqtype: node.eqtype,
-                    } as ITreeNode;
-                })
-                .filter((n): n is ITreeNode => n !== null)
-                .sort((a, b) =>
-                    String(a.ViewShortName ?? a.Name ?? '').localeCompare(
-                        String(b.ViewShortName ?? b.Name ?? '')
-                    )
-                );
-        }
-        */
 
         return [];
     }, [findMfg, loadProdlines, prodlineIcon, searchByKeyword, spSearchFilter]);

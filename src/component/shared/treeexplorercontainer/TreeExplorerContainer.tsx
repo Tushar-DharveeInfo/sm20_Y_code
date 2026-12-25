@@ -71,6 +71,8 @@ const isReviewDeletedFeature = (featureId?: string) => {
   return (
     featureId === ProspectEnums.ReviewDeleted ||
     featureId === SettingEnums.Delete ||
+    featureId === SettingEnums.DeleteClient ||
+    featureId === SettingEnums.DeleteProspect ||
     fid === 'review deleted' ||
     fid === 'delete'
   );
@@ -848,21 +850,22 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
         if (isReviewDeleted) {
           const fallbackBids = uniqueBusinesses.map((b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim()).filter(Boolean);
-          const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids);
+          const allFetchedContacts = await loadAllContacts(firestore, true, fallbackBids);
+          const mergedContacts = mergeContactsIntoDataset(allFetchedContacts, smDataContext.datasets.contacts ?? []);
 
           smDataContext.setDatasets((prev) => ({
             ...prev,
-            contacts: mergeContactsIntoDataset(prev.contacts ?? [], allFetchedContacts),
+            contacts: mergeContactsIntoDataset(prev.contacts ?? [], mergedContacts),
           }));
 
           const deletedBids = new Set(
-            allFetchedContacts
-              .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).Status ?? (c as any).NodeState))
+            mergedContacts
+              .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).status ?? (c as any).Status ?? (c as any).NodeState))
               .map((c) => String(c.bid ?? '').trim().toLowerCase())
           );
           businesses = businesses.filter((business) => {
             const bid = String(business.bid || (business as any).EntID || (business as any).id || '').toLowerCase();
-            const isBsDeleted = isRecordDeleted(business.bstatus ?? (business as any).Status ?? (business as any).NodeState);
+            const isBsDeleted = isRecordDeleted(business.bstatus ?? (business as any).status ?? (business as any).Status ?? (business as any).NodeState);
             return isBsDeleted || deletedBids.has(bid);
           });
         } else if (hasActiveContactFilters(mergedForm)) {
@@ -1004,7 +1007,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
         } else {
           const isReviewDeletedNode = isReviewDeletedFeature(treeExplorerContainerProps.featureId);
           const contactsToFilterForBid = isReviewDeletedNode
-            ? uniqueContactsForBid.filter((c) => isRecordDeleted(c.cstatus ?? (c as any).Status ?? (c as any).NodeState))
+            ? uniqueContactsForBid.filter((c) => isRecordDeleted(c.cstatus ?? (c as any).status ?? (c as any).Status ?? (c as any).NodeState))
             : uniqueContactsForBid;
 
           filteredContacts = filterContactRecords(
@@ -1083,6 +1086,10 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
 
         if (nodeToSelect) {
           selectNode(nodeToSelect, nextExpandedKeys, updatedTreeData, 'select');
+        } else if (updatedTreeData.length > 0) {
+          const rootKey = [updatedTreeData[0].key];
+          setDefaultExpandedKeys(rootKey);
+          selectNode(updatedTreeData[0], rootKey, updatedTreeData, 'auto-select');
         }
       } else {
         setBusinessTree(businessNodes, cleanTargetId);
@@ -1370,12 +1377,12 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     if (isReviewDeleted) {
       const deletedBids = new Set(
         (smDataContext.datasets.contacts ?? [])
-          .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).Status ?? (c as any).NodeState))
+          .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).status ?? (c as any).Status ?? (c as any).NodeState))
           .map((contact) => String(contact.bid ?? '').toLowerCase())
       );
       businesses = businesses.filter((business) => {
         const bid = String(business.bid || (business as any).EntID || (business as any).id || '').toLowerCase();
-        const isBsDeleted = isRecordDeleted(business.bstatus ?? (business as any).Status ?? (business as any).NodeState);
+        const isBsDeleted = isRecordDeleted(business.bstatus ?? (business as any).status ?? (business as any).Status ?? (business as any).NodeState);
         return isBsDeleted || deletedBids.has(bid);
       });
     } else if (hasActiveContactFilters(mergedForm)) {
@@ -1455,22 +1462,23 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
             }
 
             const fallbackBids = currentBusinesses.map((b) => String(b.bid || (b as any).EntID || (b as any).id || '').trim()).filter(Boolean);
-            const allFetchedContacts = await loadAllContacts(firestore, false, fallbackBids);
+            const allFetchedContacts = await loadAllContacts(firestore, true, fallbackBids);
+            const mergedContacts = mergeContactsIntoDataset(allFetchedContacts, smDataContext.datasets.contacts ?? []);
 
             smDataContext.setDatasets((prev) => ({
               ...prev,
-              contacts: mergeContactsIntoDataset(prev.contacts ?? [], allFetchedContacts),
+              contacts: mergeContactsIntoDataset(prev.contacts ?? [], mergedContacts),
             }));
 
             const deletedBids = new Set(
-              allFetchedContacts
-                .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).Status ?? (c as any).NodeState))
+              mergedContacts
+                .filter((c) => isRecordDeleted(c.cstatus ?? (c as any).status ?? (c as any).Status ?? (c as any).NodeState))
                 .map((c) => String(c.bid ?? '').trim().toLowerCase())
             );
 
             const matchingBusinesses = currentBusinesses.filter((b) => {
               const bid = String(b.bid || (b as any).EntID || (b as any).id || '').trim().toLowerCase();
-              const isBsDeleted = isRecordDeleted(b.bstatus ?? (b as any).Status ?? (b as any).NodeState);
+              const isBsDeleted = isRecordDeleted(b.bstatus ?? (b as any).status ?? (b as any).Status ?? (b as any).NodeState);
               return isBsDeleted || deletedBids.has(bid);
             });
 
@@ -1770,7 +1778,7 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
     const isReviewDeletedNode = isReviewDeletedFeature(treeExplorerContainerProps.featureId);
 
     const contactsToFilter = isReviewDeletedNode
-      ? mappedContacts.filter((c) => isRecordDeleted(c.cstatus ?? (c as any).Status ?? (c as any).NodeState))
+      ? mappedContacts.filter((c) => isRecordDeleted(c.cstatus ?? (c as any).status ?? (c as any).Status ?? (c as any).NodeState))
       : mappedContacts;
 
     let filteredContacts: IContactDoc[];
@@ -2102,15 +2110,24 @@ const TreeExplorerContainer = (treeExplorerContainerProps: ITreeExplorerContaine
   }
 
   const handleKeywordSearch = (value: string) => {
-    if (!treeData) return
-    const foundedNode = value.includes(':')
-      ? FnSearchByKeyValueInTree(value, treeData)
-      : FnSearchKeywordInLocalTree(value, treeData, searchHistory)
+    const query = value.trim()
+    if (!treeData || !query) return
+    const isKeyVal = query.includes(':')
+    const result = isKeyVal
+      ? FnSearchByKeyValueInTree(query, treeData)
+      : FnSearchKeywordInLocalTree(query, treeData, searchHistory)
+    const foundedNode = result?.foundNode
+      ? result
+      : (isKeyVal ? result : FnSearchKeywordInLocalTree(query, treeData, []))
     if (foundedNode?.foundNode) {
       const parentKeys = foundedNode.parentNodes?.map((node) => node.key) ?? []
       setDefaultExpandedKeys(parentKeys)
       selectNode(foundedNode.foundNode, parentKeys, treeData, 'found-select')
-      setSearchHistory((prev) => [...prev, value])
+      const matchedIds = [
+        String(foundedNode.foundNode.key || ''),
+        String(foundedNode.foundNode.NodeEntID || ''),
+      ].filter(Boolean)
+      setSearchHistory((prev) => (result?.foundNode ? [...prev, ...matchedIds] : matchedIds))
     } else {
       setNoSearchResultsOpen(true)
     }

@@ -30,6 +30,8 @@ const FnUpdateTreeNodeBasedOnKey = async (
                 );
                 const isSettingDeleteFeature =
                     treeContainerProps.featureId === SettingEnums.Delete ||
+                    treeContainerProps.featureId === SettingEnums.DeleteClient ||
+                    treeContainerProps.featureId === SettingEnums.DeleteProspect ||
                     treeContainerProps.featureId === "920" ||
                     String(treeContainerProps.featureId).toLowerCase() === "delete";
                 const isBusinessNode = Boolean(
